@@ -580,7 +580,9 @@ table.t .nowrap { white-space: nowrap; }
   table.t.cards td[data-m="hide"] { display: none; }
   table.t.cards td[data-m="title"] { grid-column: 1 / 2; font-weight: 600; }
   table.t.cards td[data-m="right"] { grid-column: 2; grid-row: 1 / span 2; text-align: right; align-self: center; }
-  table.t.cards td[data-m="meta"] { grid-column: 1 / 2; font-size: 12px; color: var(--secondary); }
+  table.t.cards td[data-m="meta"] { grid-column: 1 / 2; font-size: 13px; color: var(--secondary); }
+  table.t.cards td[data-m="acts"] { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 6px; text-align: left; }
+  table.t.cards td[data-m="acts"] .btn { flex: 1; }
 }
 /* =========================================================================
    Glass + Neumorphism theme
@@ -758,6 +760,71 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .5; }
 }
 @media (max-width: 640px) {
   .modal { border-radius: 24px 24px 0 0; }
+}
+
+/* =========================================================================
+   Readability (v1.3) — ตัวอักษรไทยใหญ่ขึ้น ระยะบรรทัดโปร่ง จัดกลุ่มฟอร์มชัดเจน
+   ========================================================================= */
+body { font-size: 14.5px; line-height: 1.55; }
+.field { gap: 6px; }
+.field label { font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.field .hint { font-size: 12.5px; line-height: 1.45; }
+.muted.small, .small { font-size: 12.5px; line-height: 1.45; }
+.step-title { font-size: 15px; margin-bottom: 8px; }
+.section-title { font-size: 12.5px; }
+.prod-card .nm { font-size: 15px; line-height: 1.4; }
+.form-grid { gap: 14px 16px; }
+.dd-item { padding: 9px 10px; }
+.dd-item .t { font-weight: 600; line-height: 1.35; }
+.kv .k { font-size: 13px; }
+table.t td, table.t th { line-height: 1.45; }
+
+/* กลุ่มหัวข้อย่อยในฟอร์ม */
+.fgroup-title { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--text); margin: 18px 0 10px; letter-spacing: .01em; }
+.fgroup-title:first-child { margin-top: 2px; }
+.fgroup-title > span:first-child { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: var(--surface, #fff); box-shadow: var(--raise-sm); color: var(--secondary); flex: none; }
+.fgroup-title .req { margin-left: -4px; }
+
+/* ข้อมูลคุณภาพ Lot (พับได้) */
+details.lot-q { margin-top: 18px; border-radius: 14px; padding: 4px 14px 14px; background: rgba(255, 255, 255, .45); border: 1px solid rgba(255, 255, 255, .8); box-shadow: var(--inset); }
+details.lot-q > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 10px 0 6px; }
+details.lot-q > summary::-webkit-details-marker { display: none; }
+details.lot-q > summary::after { content: '▾'; color: var(--secondary); font-size: 14px; transition: transform .2s; margin-left: auto; }
+details.lot-q[open] > summary::after { transform: rotate(180deg); }
+details.lot-q[open] > summary { margin-bottom: 4px; }
+.lot-q-note { margin: 0 0 12px; }
+
+/* ป้ายคุณภาพ Lot */
+.lq-row { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; vertical-align: middle; }
+.lq { display: inline-block; font-size: 12px; line-height: 1.5; padding: 0 8px; border-radius: 999px; background: rgba(23, 43, 77, .06); color: var(--secondary); white-space: nowrap; }
+.lq.bad { background: rgba(220, 38, 38, .1); color: var(--danger); font-weight: 600; }
+
+/* Stock Out — ค้นหา Lot */
+.lot-find { position: relative; margin-bottom: 10px; }
+.lot-find > svg.i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--secondary); pointer-events: none; }
+.lot-find .input { padding-left: 38px; }
+.lot-opt { padding: 11px 12px; }
+.lot-opt .l1 { font-size: 14.5px; font-weight: 600; }
+.lot-opt .l2 { font-size: 12.5px; }
+.lot-opt .l3 { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.lot-opt.exp { border-color: rgba(220, 38, 38, .35); }
+
+/* ตัวเลือก "เพิ่มสินค้าใหม่" ใน dropdown */
+.dd-item.dd-new { border-top: 1px dashed var(--border-strong, #cbd5e1); margin-top: 4px; color: var(--primary); }
+.dd-item.dd-new > svg.i { width: 18px; height: 18px; flex: none; }
+.dd-item.dd-new .t { color: var(--primary); }
+.np-sec { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; }
+
+.lot-table td { vertical-align: middle; }
+
+@media (max-width: 900px) {
+  body { font-size: 15px; }
+  .field label { font-size: 14px; }
+  .fgroup-title { font-size: 14px; margin-top: 16px; }
+  .form-grid, .form-grid.c3 { gap: 12px 12px; }
+  .lot-opt .l2 { white-space: normal; }
+  details.lot-q { padding: 2px 12px 12px; }
 }
 
 @media print {

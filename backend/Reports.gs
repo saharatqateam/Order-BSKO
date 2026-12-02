@@ -68,18 +68,21 @@ function apiGetReport_(p) {
       return [r.company, cname(r.company), r.category, r.items, round4_(r.inR), round4_(r.outR), round4_(r.bal), r.low, r.out];
     });
   } else if (type === 'LOTS') {
-    columns = ['Company', 'Company Name', 'Product Code', 'Product Name', 'Category', 'Unit', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Received', 'Issued', 'Lot Balance'];
-    var byProduct = {};
+    columns = ['Company', 'Company Name', 'Product Code', 'Product Name', 'Category', 'Unit', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date',
+      'Expiry / Retest', 'Germination %', 'Purity %', 'Moisture %', 'Supplier / Source', 'Storage Location', 'Received', 'Issued', 'Lot Balance'];
+    var byProduct = {}, lotInfo = loadLotInfo_();
     txns.forEach(function (t) {
       if (to && t.day > to) return;
       (byProduct[key_(t.company, t.code)] = byProduct[key_(t.company, t.code)] || []).push(t);
     });
     rows = [];
     products.slice().sort(sortP).forEach(function (x) {
-      computeLots_(x, byProduct[key_(x.company, x.code)] || []).forEach(function (L) {
+      attachLotInfo_(x.company, x.code, computeLots_(x, byProduct[key_(x.company, x.code)] || []), lotInfo).forEach(function (L) {
         if (Math.abs(L.balance) < 1e-9) return;
+        var pct = function (v) { return v == null ? '' : v; };
         rows.push([x.company, cname(x.company), x.code, x.name, x.category, x.unit,
           L.lot || 'ยอดยกมา / ไม่ระบุ Lot', L.crop, L.variety, L.receivedDate,
+          L.expiry || '', pct(L.germination), pct(L.purity), pct(L.moisture), L.supplier || '', L.location || '',
           round4_(L.opening + L.inQty), L.outQty, L.balance]);
       });
     });

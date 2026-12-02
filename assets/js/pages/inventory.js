@@ -34,7 +34,7 @@
 
       view.innerHTML =
         '<div class="page-head"><div><h1>รายการสินค้า</h1><div class="sub" id="invSub"></div></div>' +
-        '<div class="actions"><button class="btn" data-exp="csv">' + I('download') + ' CSV</button><button class="btn" data-exp="xlsx">' + I('sheet') + ' Excel</button></div></div>' +
+        '<div class="actions"><button class="btn primary" id="invNew">' + I('plus') + ' สินค้าใหม่</button><button class="btn" data-exp="csv">' + I('download') + ' CSV</button><button class="btn" data-exp="xlsx">' + I('sheet') + ' Excel</button></div></div>' +
         '<div class="card">' +
         '<div class="toolbar">' +
         '<div class="grow">' + I('search') + '<input class="input" id="invQ" type="search" placeholder="ค้นหา Product Code, ชื่อสินค้า หรือ Barcode" value="' + U.esc(f.q) + '" autocomplete="off"></div>' +
@@ -92,6 +92,13 @@
         var tr = e.target.closest('tr[data-co]'); if (!tr) return;
         location.hash = '#/product/' + tr.getAttribute('data-co') + '/' + encodeURIComponent(tr.getAttribute('data-code'));
       });
+      U.$('#invNew', view).onclick = function () {
+        App.ui.createProduct({ code: (U.$('#invQ', view).value || '').trim().replace(/\s/g, '') }).then(function (np) {
+          if (!np) return;
+          App.ui.confirm({ title: 'เพิ่มสินค้า ' + np.code + ' แล้ว', body: '<div>' + U.esc(np.name) + '</div><div class="muted small" style="margin-top:6px">ยอดเริ่มต้น 0 ' + U.esc(np.unit) + ' — ต้องการรับสินค้าเข้าพร้อมระบุ Lot ตอนนี้เลยหรือไม่?</div>', okText: 'รับเข้าตอนนี้', okClass: 'success', cancelText: 'ภายหลัง' })
+            .then(function (go) { if (go) location.hash = '#/stock-in?company=' + np.company + '&code=' + encodeURIComponent(np.code); });
+        });
+      };
       U.$$('[data-exp]', view).forEach(function (b) {
         b.onclick = function () {
           var list = filtered();

@@ -88,20 +88,87 @@
         U.$$('[data-rev]', view).forEach(function (b) {
           b.onclick = function () { App.pages.transactions.reverseFlow(data.history.filter(function (t) { return t.id === b.getAttribute('data-rev'); })[0], load); };
         });
+        U.$$('[data-lotedit]', view).forEach(function (b) {
+          b.onclick = function () { editLot(p, (data.lots || [])[+b.getAttribute('data-lotedit')]); };
+        });
+      }
+
+      function qualityHtml(p, L) {
+        var a = [], today = U.ymd();
+        if (L.expiry) a.push('<span class="lq' + (L.expiry < today ? ' bad' : '') + '">' + (L.expiry < today ? 'หมดอายุแล้ว ' : 'หมดอายุ ') + U.date(L.expiry) + '</span>');
+        if (L.germination != null && L.germination !== '') a.push('<span class="lq">' + (p.category === 'BIO' ? 'มีชีวิต ' : 'งอก ') + U.num(L.germination) + '%</span>');
+        if (L.purity != null && L.purity !== '') a.push('<span class="lq">บริสุทธิ์ ' + U.num(L.purity) + '%</span>');
+        if (L.moisture != null && L.moisture !== '') a.push('<span class="lq">ชื้น ' + U.num(L.moisture) + '%</span>');
+        if (L.location) a.push('<span class="lq">' + U.esc(L.location) + '</span>');
+        return a.length ? '<span class="lq-row">' + a.join('') + '</span>' : '';
+      }
+
+      /** แก้ไขข้อมูลประจำ Lot (ไม่กระทบยอดสต๊อกหรือประวัติรายการ) */
+      function editLot(p, L) {
+        if (!L || !L.lot) return;
+        App.ui.requirePermission('lot.edit', 'กรอก PIN เพื่อแก้ไขข้อมูล Lot').then(function (ok) {
+          if (!ok || !alive) return;
+          var bio = p.category === 'BIO', busy = false;
+          var v = function (x) { return x == null ? '' : U.esc(String(x)); };
+          var meta = (S.snapshot && S.snapshot.lotMeta) || {};
+          var fld = function (id, label, inner, cls) { return '<div class="field' + (cls ? ' ' + cls : '') + '"><label for="' + id + '">' + label + '</label>' + inner + '</div>'; };
+          var pct = function (id, val) { return '<input class="input num" id="' + id + '" inputmode="decimal" maxlength="6" placeholder="0–100" value="' + v(val) + '">'; };
+          App.ui.modal({
+            title: 'ข้อมูล Lot ' + L.lot,
+            subtitle: U.esc(p.company + ' · ' + p.code + ' · ' + p.name) + '<br>' + U.esc([L.crop, L.variety].filter(Boolean).join(' · ')) + (L.receivedDate ? ' · รับเข้า ' + U.date(L.receivedDate) : '') + ' · คงเหลือ ' + U.num(L.balance) + ' ' + U.esc(p.unit),
+            wide: true, sticky: true,
+            body: '<div class="form-grid c3">' +
+              fld('leExp', 'วันหมดอายุ / ตรวจซ้ำ', '<input class="input" id="leExp" type="date" min="2000-01-01" value="' + v(L.expiry) + '">') +
+              fld('leGerm', bio ? 'ความมีชีวิต (Viability) %' : 'ความงอก %', pct('leGerm', L.germination)) +
+              fld('lePurity', 'ความบริสุทธิ์ %', pct('lePurity', L.purity)) +
+              fld('leMoist', 'ความชื้น %', pct('leMoist', L.moisture)) +
+              fld('leSupplier', 'ผู้ผลิต / แหล่งที่มา', '<input class="input" id="leSupplier" list="leDlSup" maxlength="120" value="' + v(L.supplier) + '">') +
+              fld('leLoc', 'ที่เก็บ (คลัง / ชั้น)', '<input class="input" id="leLoc" list="leDlLoc" maxlength="80" value="' + v(L.location) + '">') +
+              fld('leNote', 'หมายเหตุ Lot', '<input class="input" id="leNote" maxlength="500" value="' + v(L.note) + '">', 'full') +
+              '</div><div class="hint" style="margin-top:10px">' + I('shield') + ' แก้ไขเฉพาะข้อมูลประจำ Lot — ไม่กระทบยอดสต๊อกหรือประวัติรายการ · บันทึกผู้แก้ไขและเวลาใน Audit Log</div>' +
+              '<datalist id="leDlSup">' + (meta.suppliers || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>' +
+              '<datalist id="leDlLoc">' + (meta.locations || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>',
+            foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="leSave">' + I('check') + ' บันทึกข้อมูล Lot</button>',
+            onOpen: function (m) {
+              var $ = function (s) { return m.el.querySelector(s); };
+              $('#leSave').onclick = function () {
+                if (busy) return;
+                var info = {
+                  expiry: $('#leExp').value.trim(), germination: $('#leGerm').value.trim(), purity: $('#lePurity').value.trim(), moisture: $('#leMoist').value.trim(),
+                  supplier: $('#leSupplier').value.trim(), location: $('#leLoc').value.trim(), note: $('#leNote').value.trim()
+                };
+                var bad = ['germination', 'purity', 'moisture'].filter(function (k) { var n = Number(info[k]); return info[k] !== '' && !(n >= 0 && n <= 100); })[0];
+                if (bad) return App.ui.toast('เปอร์เซ็นต์ต้องอยู่ระหว่าง 0–100', 'warn');
+                busy = true; App.ui.btnBusy($('#leSave'), true, 'กำลังบันทึก…');
+                App.api.call('updateLot', { token: S.token(), company: p.company, code: p.code, lot: L.lot, info: info, operator: S.operator() }).then(function () {
+                  App.ui.toast('บันทึกข้อมูล Lot ' + L.lot + ' แล้ว', 'ok');
+                  m.close(true);
+                  load();
+                }).catch(function (e) {
+                  busy = false; App.ui.btnBusy($('#leSave'), false);
+                  App.ui.toast(e.message, 'err', 5000);
+                });
+              };
+            }
+          });
+        });
       }
 
       function lotsSection(p, lots) {
         var live = lots.filter(function (L) { return Math.abs(L.balance) > 1e-9; });
         var empty = lots.length - live.length;
         return '<div class="section-title">Stock by Lot <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ' + live.length + ' Lot คงเหลือ' + (empty ? ' · หมดแล้ว ' + empty : '') + '</span></div>' +
-          '<div class="card">' + (live.length ? '<div class="table-wrap"><table class="t cards"><thead><tr><th>Lot No.</th><th>ชนิด</th><th>สายพันธุ์</th><th>วันที่รับเข้า</th><th class="r">รับเข้า</th><th class="r">ตัดออก</th><th class="r">คงเหลือ</th><th></th></tr></thead><tbody>' +
+          '<div class="card">' + (live.length ? '<div class="table-wrap"><table class="t cards lot-table"><thead><tr><th>Lot No.</th><th>ชนิด · สายพันธุ์</th><th>วันที่รับเข้า</th><th>คุณภาพ / หมดอายุ</th><th class="r">รับเข้า</th><th class="r">ตัดออก</th><th class="r">คงเหลือ</th><th></th></tr></thead><tbody>' +
             live.map(function (L) {
+              var ix = lots.indexOf(L);
               return '<tr><td data-m="title">' + U.lotLabel(L, true) + '</td>' +
-                '<td data-m="meta">' + U.esc(L.crop || '–') + '</td><td data-m="meta">' + U.esc(L.variety || '–') + '</td>' +
-                '<td data-m="meta" class="nowrap">' + (L.receivedDate ? U.date(L.receivedDate) : '–') + '</td>' +
+                '<td data-m="meta">' + U.esc([L.crop, L.variety].filter(Boolean).join(' · ') || '–') + '</td>' +
+                '<td data-m="meta" class="nowrap">' + (L.receivedDate ? 'รับเข้า ' + U.date(L.receivedDate) : '–') + '</td>' +
+                '<td data-m="meta">' + (qualityHtml(p, L) || '<span class="muted">–</span>') + '</td>' +
                 '<td data-m="hide" class="r num">' + U.num(L.opening + L.inQty) + '</td><td data-m="hide" class="r num">' + U.num(L.outQty) + '</td>' +
                 '<td data-m="right" class="r num"><b style="color:' + (L.balance < 0 ? 'var(--danger)' : 'inherit') + '">' + U.num(L.balance) + '</b> <span class="muted small">' + U.esc(p.unit) + '</span></td>' +
-                '<td data-m="hide" class="r">' + (L.balance > 0 ? '<a class="btn sm" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '&lot=' + encodeURIComponent(L.lot) + '">' + I('out') + ' ตัด</a>' : '') + '</td></tr>';
+                '<td data-m="acts" class="r nowrap">' + (L.lot ? '<button class="btn sm" data-lotedit="' + ix + '" title="แก้ไขข้อมูล Lot">' + I('tag') + ' ข้อมูล Lot</button> ' : '') +
+                (L.balance > 0 ? '<a class="btn sm" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '&lot=' + encodeURIComponent(L.lot) + '">' + I('out') + ' ตัด</a>' : '') + '</td></tr>';
             }).join('') + '</tbody></table></div>'
             : App.ui.empty('ยังไม่มี Lot คงเหลือ', 'รับสินค้าเข้าพร้อมระบุ Lot No. เพื่อติดตามสต๊อกแยกตาม Lot', 'layers')) + '</div>';
       }

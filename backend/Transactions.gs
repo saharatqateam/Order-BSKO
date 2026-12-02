@@ -61,6 +61,68 @@ function validateDay_(v, label) {
   return s;
 }
 
+/** ข้อมูลประจำ Lot (ไม่บังคับ) — คืนเฉพาะช่องที่กรอกมา */
+function validateLotInfo_(raw) {
+  raw = raw || {};
+  var out = {};
+  var ex = str_(raw.expiry);
+  if (ex) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ex) || isNaN(new Date(ex + 'T00:00:00Z').getTime()) || ex < '2000-01-01' || ex > '2100-12-31') {
+      throw appError_('BAD_REQUEST', 'วันหมดอายุ / วันทดสอบซ้ำ ไม่ถูกต้อง');
+    }
+    out.expiry = ex;
+  }
+  [['germination', 'ความงอก'], ['purity', 'ความบริสุทธิ์'], ['moisture', 'ความชื้น']].forEach(function (f) {
+    var v = raw[f[0]];
+    if (v === '' || v == null) return;
+    var n = num_(v);
+    if (n == null || n < 0 || n > 100) throw appError_('BAD_REQUEST', f[1] + ' ต้องเป็นตัวเลข 0–100 %');
+    out[f[0]] = round4_(n);
+  });
+  if (str_(raw.supplier)) out.supplier = safeText_(raw.supplier, 120);
+  if (str_(raw.location)) out.location = safeText_(raw.location, 80);
+  if (str_(raw.note)) out.note = safeText_(raw.note, 500);
+  return out;
+}
+
+var LOT_INFO_COL_ = { expiry: 7, germination: 8, purity: 9, moisture: 10, supplier: 11, location: 12, note: 13 };
+
+/**
+ * บันทึก/อัปเดตทะเบียน Lot (ใช้ภายใน lock เท่านั้น)
+ * fillBlankOnly = true: ตอนรับเข้า จะเติมเฉพาะช่องที่ยังว่าง (ไม่ทับข้อมูลเดิม)
+ */
+function upsertLotInfo_(company, code, lot, base, info, by, fillBlankOnly) {
+  if (!lot) return null;
+  var sh = sheet_(CONFIG.SHEETS.LOTS);
+  var rows = readRows_(CONFIG.SHEETS.LOTS), found = null;
+  for (var i = 0; i < rows.length; i++) {
+    if (str_(rows[i][0]).toUpperCase() === company && normCode_(rows[i][1]) === code && lotKey_(rows[i][2]) === lotKey_(lot)) { found = lotInfoFromRow_(rows[i], i); break; }
+  }
+  var now = new Date();
+  if (!found) {
+    var r = [company, code, lot, base.crop || '', base.variety || '', base.receivedDate || '',
+      info.expiry || '', info.germination != null ? info.germination : '', info.purity != null ? info.purity : '',
+      info.moisture != null ? info.moisture : '', info.supplier || '', info.location || '', info.note || '', now, now, safeText_(by, 100)];
+    var at = sh.getLastRow() + 1;
+    sh.getRange(at, 1, 1, 7).setNumberFormat('@');
+    sh.getRange(at, 1, 1, r.length).setValues([r]);
+    return { created: true };
+  }
+  var changed = false;
+  Object.keys(info).forEach(function (f) {
+    var cur = found[f];
+    if (fillBlankOnly && cur !== '' && cur != null) return;
+    if (f === 'expiry') sh.getRange(found.row, LOT_INFO_COL_[f]).setNumberFormat('@');
+    sh.getRange(found.row, LOT_INFO_COL_[f]).setValue(info[f]);
+    changed = true;
+  });
+  if (!found.crop && base.crop) { sh.getRange(found.row, 4).setValue(base.crop); changed = true; }
+  if (!found.variety && base.variety) { sh.getRange(found.row, 5).setValue(base.variety); changed = true; }
+  if (!found.receivedDate && base.receivedDate) { sh.getRange(found.row, 6).setNumberFormat('@').setValue(base.receivedDate); changed = true; }
+  if (changed) { sh.getRange(found.row, 15).setValue(now); sh.getRange(found.row, 16).setValue(safeText_(by, 100)); }
+  return { created: false, changed: changed };
+}
+
 function sameText_(a, b) { return str_(a).replace(/^'/, '').toLowerCase() === str_(b).replace(/^'/, '').toLowerCase(); }
 
 /** หา Request ID ที่เคยบันทึกแล้ว (cache ก่อน แล้วค่อยสแกน 1,000 แถวล่าสุด) */
@@ -123,8 +185,11 @@ function commitMovement_(spec) {
   // ข้อมูล Lot (ตรวจรูปแบบก่อนเข้า lock)
   var lot = validateLotNo_(spec.lot);
   var crop = safeText_(spec.crop, 80), variety = safeText_(spec.variety, 80);
-  var receivedDate = '';
-  if (spec.type === 'IN' && !spec.relatedId) receivedDate = validateDay_(spec.receivedDate, 'วันที่รับเข้า');
+  var receivedDate = '', lotInfo = {};
+  if (spec.type === 'IN' && !spec.relatedId) {
+    receivedDate = validateDay_(spec.receivedDate, 'วันที่รับเข้า');
+    lotInfo = validateLotInfo_(spec.lotInfo);
+  }
 
   return withLock_(function () {
     var dup = findByRequestId_(requestId);
@@ -193,6 +258,11 @@ function commitMovement_(spec) {
     var at = sh.getLastRow() + 1;
     sh.getRange(at, 18, 1, 4).setNumberFormat('@');
     sh.getRange(at, 1, 1, row.length).setValues([row]);
+    // ทะเบียน Lot: สร้างเมื่อรับเข้า Lot ใหม่ / เติมข้อมูลที่ยังว่างของ Lot เดิม
+    if (spec.type === 'IN' && !spec.relatedId && lot) {
+      try { upsertLotInfo_(company, code, lot, { crop: crop, variety: variety, receivedDate: receivedDate }, lotInfo, operator, true); }
+      catch (e) { console.error('lot register: ' + e.message); }   // ห้ามทำให้ธุรกรรมที่บันทึกแล้วล้มเหลว
+    }
     SpreadsheetApp.flush();
 
     cache_().put('req_' + requestId, id, 21600);
@@ -218,7 +288,7 @@ function apiStockIn_(p) {
   return commitMovement_({
     type: 'IN', company: p.company, code: p.code, qty: p.qty,
     ref: p.ref, operator: p.operator, remark: p.remark, requestId: p.requestId, session: s,
-    lot: p.lot, crop: p.crop, variety: p.variety, receivedDate: p.receivedDate
+    lot: p.lot, crop: p.crop, variety: p.variety, receivedDate: p.receivedDate, lotInfo: p.lotInfo
   });
 }
 
@@ -286,6 +356,81 @@ function apiRegisterBarcode_(p) {
     bumpVersion_();
     audit_('BARCODE_REGISTERED', s.role, s.client, company + '/' + code + ' = ' + barcode + ' by ' + safeText_(p.operator, 100));
     return { company: company, code: code, barcode: barcode };
+  });
+}
+
+/**
+ * เพิ่มสินค้าใหม่ (ผู้ใช้กรอกรหัสเอง — ระบบไม่สร้าง/เปลี่ยนรหัสให้อัตโนมัติ)
+ * ยอดตั้งต้น = 0 เสมอ: สต๊อกต้องเข้าผ่าน Stock In เท่านั้น
+ */
+function apiCreateProduct_(p) {
+  var s = requirePermission_(p, 'product.create');
+  var company = str_(p.company).toUpperCase();
+  var code = normCode_(p.code);
+  var name = safeText_(p.name, 200), unit = safeText_(p.unit, 30);
+  var category = str_(p.category).toUpperCase();
+  var barcode = normCode_(p.barcode);
+  var location = safeText_(p.location, 100);
+  var minStock = p.minStock === '' || p.minStock == null ? '' : num_(p.minStock);
+
+  var co = loadCompanies_().filter(function (c) { return c.code === company && c.status === 'ACTIVE'; })[0];
+  if (!co) throw appError_('BAD_REQUEST', 'กรุณาเลือกบริษัทที่ถูกต้อง');
+  if (!/^[A-Za-z0-9][A-Za-z0-9\-\._\/]{1,39}$/.test(code)) {
+    throw appError_('BAD_REQUEST', 'รหัสสินค้าใช้ได้เฉพาะ A-Z 0-9 และ - . _ / ยาว 2–40 ตัว (ห้ามเว้นวรรค)');
+  }
+  if (!name) throw appError_('BAD_REQUEST', 'กรุณาระบุชื่อสินค้า');
+  if (!unit) throw appError_('BAD_REQUEST', 'กรุณาระบุหน่วย');
+  if (!loadCategories_().some(function (c) { return c.code === category && c.status === 'ACTIVE'; })) throw appError_('BAD_REQUEST', 'กรุณาเลือกประเภทสินค้า');
+  if (barcode && !/^[A-Za-z0-9\-\.\/_ ]{4,64}$/.test(barcode)) throw appError_('BAD_REQUEST', 'รูปแบบ Barcode ไม่ถูกต้อง');
+  if (minStock !== '' && (minStock == null || minStock < 0)) throw appError_('BAD_REQUEST', 'Minimum Stock ไม่ถูกต้อง');
+
+  return withLock_(function () {
+    var list = loadProducts_();
+    var CU = code.toUpperCase(), BU = barcode.toUpperCase();
+    list.forEach(function (x) {
+      if (x.company !== company) return;
+      if (x.code.toUpperCase() === CU) throw appError_('DUPLICATE_CODE', 'รหัส ' + code + ' มีอยู่แล้วใน ' + company + ' (' + x.name + ')', { code: x.code });
+      if (x.barcode && x.barcode.toUpperCase() === CU) throw appError_('DUPLICATE_CODE', 'รหัส ' + code + ' ซ้ำกับ Barcode ของสินค้า ' + x.code);
+      if (BU && ((x.barcode && x.barcode.toUpperCase() === BU) || x.code.toUpperCase() === BU)) throw appError_('BARCODE_IN_USE', 'Barcode นี้ถูกใช้กับสินค้า ' + x.code + ' แล้ว');
+    });
+    var now = new Date();
+    var row = [company, code, name, category, unit, 0, barcode, minStock, location, 'ACTIVE', now, now];
+    var sh = sheet_(CONFIG.SHEETS.PRODUCTS);
+    var at = sh.getLastRow() + 1;
+    sh.getRange(at, 2).setNumberFormat('@');
+    sh.getRange(at, 7).setNumberFormat('@');
+    sh.getRange(at, 1, 1, row.length).setValues([row]);
+    SpreadsheetApp.flush();
+    bumpVersion_();
+    audit_('PRODUCT_CREATED', s.role, s.client, company + '/' + code + ' ' + name + ' by ' + safeText_(p.operator, 100));
+    var prod = productFromRow_(row, at - 2);
+    delete prod.row;
+    prod.balance = 0; prod.totalIn = 0; prod.totalOut = 0; prod.txnCount = 0; prod.lastMovement = '';
+    prod.minEffective = effectiveMin_(prod);
+    prod.stockStatus = stockStatus_(0, prod.minEffective);
+    return { product: prod };
+  });
+}
+
+/** แก้ไขข้อมูลประจำ Lot (ความงอก ความบริสุทธิ์ ความชื้น วันหมดอายุ ฯลฯ) — ไม่กระทบยอดสต๊อก/ประวัติ */
+function apiUpdateLot_(p) {
+  var s = requirePermission_(p, 'lot.edit');
+  var company = str_(p.company).toUpperCase(), code = normCode_(p.code), lot = validateLotNo_(p.lot);
+  if (!lot) throw appError_('BAD_REQUEST', 'กรุณาระบุ Lot No.');
+  var info = validateLotInfo_(p.info);
+  return withLock_(function () {
+    var prod = findProductFresh_(company, code);
+    var txns = loadTransactions_().filter(function (t) { return t.company === company && t.code === code; });
+    var L = computeLots_(prod, txns).filter(function (x) { return x.lot && lotKey_(x.lot) === lotKey_(lot); })[0];
+    if (!L) throw appError_('NOT_FOUND', 'ไม่พบ Lot ' + lot + ' ของสินค้านี้');
+    // อนุญาตให้ล้างค่าได้: ช่องที่ส่งมาเป็น '' = ล้าง
+    var raw = p.info || {};
+    LOT_INFO_FIELDS_.forEach(function (f) { if (raw[f] === '' && !(f in info)) info[f] = ''; });
+    var res = upsertLotInfo_(company, code, L.lot, { crop: L.crop, variety: L.variety, receivedDate: L.receivedDate }, info, p.operator || s.role, false);
+    SpreadsheetApp.flush();
+    bumpVersion_();
+    audit_('LOT_UPDATED', s.role, s.client, company + '/' + code + ' lot ' + L.lot + ' ' + Object.keys(info).join(','));
+    return { updated: true, created: !!(res && res.created), lot: attachLotInfo_(company, code, [L])[0] };
   });
 }
 

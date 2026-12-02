@@ -167,9 +167,12 @@
           '<div class="grow"><div class="t">' + U.esc(p.name) + '</div><div class="muted small mono">' + U.esc(p.code) + (p.barcode ? ' · ' + U.esc(p.barcode) : '') + '</div></div>' +
           '<div class="r num" style="text-align:right"><b>' + U.num(p.balance) + '</b><div class="muted small">' + U.esc(p.unit) + '</div></div></div>';
       }).join('') : '<div class="dd-empty">ไม่พบสินค้า “' + U.esc(q) + '”</div>';
+      if (opts.onCreate) drop.innerHTML += '<div class="dd-item dd-new" data-new="1">' + I('plus') + '<div class="grow"><div class="t">เพิ่มสินค้าใหม่</div><div class="muted small">' +
+        (items.length ? 'ไม่ใช่รายการด้านบน? สร้างรหัสสินค้าใหม่' : 'สร้างสินค้ารหัส <span class="mono">' + U.esc(q) + '</span>') + '</div></div></div>';
       drop.classList.remove('hidden');
     }
     function pick(i) { var p = items[i]; if (!p) return; drop.classList.add('hidden'); opts.onPick(p); }
+    function create() { drop.classList.add('hidden'); opts.onCreate(input.value.trim()); }
     input.addEventListener('input', render);
     input.addEventListener('focus', function () { if (input.value.trim()) render(); });
     input.addEventListener('keydown', function (e) {
@@ -184,9 +187,103 @@
       } else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) pick(active); else if (opts.onEnter) opts.onEnter(input.value.trim()); }
       else if (e.key === 'Escape') drop.classList.add('hidden');
     });
-    drop.addEventListener('mousedown', function (e) { var it = e.target.closest('.dd-item'); if (it) { e.preventDefault(); pick(+it.getAttribute('data-i')); } });
+    drop.addEventListener('mousedown', function (e) {
+      var it = e.target.closest('.dd-item'); if (!it) return;
+      e.preventDefault();
+      if (it.hasAttribute('data-new')) create(); else pick(+it.getAttribute('data-i'));
+    });
     document.addEventListener('click', function (e) { if (!drop.contains(e.target) && e.target !== input) drop.classList.add('hidden'); });
     return { refresh: render };
+  };
+
+  /**
+   * เพิ่มสินค้าใหม่ — ผู้ใช้กรอกรหัสเอง (ระบบไม่สร้างรหัสให้) ยอดเริ่มต้น 0 แล้วรับเข้าผ่าน Stock In
+   * UI.createProduct({company, code}) → Promise<product|null>
+   */
+  UI.createProduct = function (o) {
+    o = o || {};
+    return UI.requirePermission('product.create', 'กรอก PIN เพื่อเพิ่มสินค้าใหม่').then(function (ok) {
+      if (!ok) return null;
+      return new Promise(function (resolve) {
+        var created = null, busy = false;
+        var cos = S.companies().filter(function (c) { return c.status === 'ACTIVE'; });
+        var cats = S.categories().filter(function (c) { return c.status === 'ACTIVE'; });
+        var units = {};
+        S.products('ALL').forEach(function (p) { if (p.unit) units[p.unit] = 1; });
+        var company = o.company || (S.company !== 'ALL' ? S.company : '');
+        var looksBarcode = /^\d{8,14}$/.test(o.code || '') && o.fromScan;
+        UI.modal({
+          title: 'เพิ่มสินค้าใหม่', subtitle: 'กรอกรหัสสินค้าเอง · ยอดเริ่มต้น 0 แล้วรับเข้าผ่าน Stock In', wide: true, sticky: true,
+          body:
+            '<div class="np-sec">บริษัทเจ้าของสินค้า <span class="req">*</span></div>' +
+            '<div class="co-pick" id="npCo">' + cos.map(function (c) {
+              return '<button type="button" data-co="' + c.code + '" class="' + (company === c.code ? 'on' : '') + '" style="--co:' + U.coColor(c.code) + '">' + U.coLogo(c.code, 22) + '<span>' + c.code + '</span></button>';
+            }).join('') + '</div>' +
+            '<div class="form-grid" style="margin-top:14px">' +
+            '<div class="field"><label for="npCode">รหัสสินค้า <span class="req">*</span></label><input class="input mono" id="npCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 1101011099" value="' + U.esc(looksBarcode ? '' : (o.code || '')) + '"><div class="hint" id="npCodeHint">A-Z 0-9 และ - . _ / · ห้ามเว้นวรรค</div></div>' +
+            '<div class="field"><label for="npCat">ประเภทสินค้า <span class="req">*</span></label><select class="select input" id="npCat"><option value="">— เลือก —</option>' +
+              cats.map(function (c) { return '<option value="' + c.code + '">' + U.esc(c.code + ' – ' + c.thaiName) + '</option>'; }).join('') + '</select></div>' +
+            '<div class="field full"><label for="npName">ชื่อสินค้า <span class="req">*</span></label><input class="input" id="npName" maxlength="200" placeholder="เช่น เมล็ดพันธุ์แตงกวา กรีนภัทรา 1 Kg."></div>' +
+            '<div class="field"><label for="npUnit">หน่วย <span class="req">*</span></label><input class="input" id="npUnit" list="npUnits" maxlength="30" placeholder="เช่น Kg., ซอง, ขวด"></div>' +
+            '<div class="field"><label for="npBc">Barcode</label><input class="input mono" id="npBc" maxlength="64" placeholder="ถ้ามี" value="' + U.esc(looksBarcode ? o.code : '') + '"></div>' +
+            '<div class="field"><label for="npMin">Minimum Stock</label><input class="input num" id="npMin" inputmode="decimal" placeholder="ถ้ามี (แจ้งเตือนใกล้หมด)"></div>' +
+            '<div class="field"><label for="npLoc">ที่เก็บ</label><input class="input" id="npLoc" maxlength="100" placeholder="ถ้ามี"></div>' +
+            '</div><datalist id="npUnits">' + Object.keys(units).sort().map(function (u) { return '<option value="' + U.esc(u) + '">'; }).join('') + '</datalist>',
+          foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="npSave">' + I('plus') + ' บันทึกสินค้าใหม่</button>',
+          onOpen: function (m) {
+            var $ = function (s) { return m.el.querySelector(s); };
+            var code = $('#npCode'), hint = $('#npCodeHint');
+            U.$$('#npCo button', m.el).forEach(function (b) {
+              b.onclick = function () { company = b.getAttribute('data-co'); U.$$('#npCo button', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); check(); };
+            });
+            function dup() {
+              var v = code.value.trim().toUpperCase(); if (!v || !company) return null;
+              return S.products(company).filter(function (p) { return p.code.toUpperCase() === v || (p.barcode && p.barcode.toUpperCase() === v); })[0] || null;
+            }
+            function check() {
+              var v = code.value.trim(), d = dup();
+              code.classList.toggle('invalid', !!d || (v !== '' && !/^[A-Za-z0-9][A-Za-z0-9\-\._\/]{1,39}$/.test(v)));
+              hint.innerHTML = d ? '<span style="color:var(--danger);font-weight:600">รหัสนี้มีอยู่แล้วใน ' + company + ': ' + U.esc(d.name) + '</span>'
+                : (v && !/^[A-Za-z0-9][A-Za-z0-9\-\._\/]{1,39}$/.test(v) ? '<span style="color:var(--danger)">ใช้ได้เฉพาะ A-Z 0-9 และ - . _ / (2–40 ตัว)</span>' : 'A-Z 0-9 และ - . _ / · ห้ามเว้นวรรค');
+            }
+            code.addEventListener('input', check); check();
+            $('#npName').addEventListener('input', function () {
+              // เดาประเภทจากชื่อ (เลือกเองได้)
+              var n = this.value, cat = $('#npCat');
+              if (cat.value) return;
+              if (/เมล็ด|seed/i.test(n)) cat.value = 'SEED'; else if (/bio|ชีวภาพ|ปุ๋ย|เชื้อ/i.test(n)) cat.value = 'BIO';
+            });
+            setTimeout(function () { (company ? (code.value ? $('#npName') : code) : $('#npCo button')).focus(); }, 60);
+            $('#npSave').onclick = function () {
+              if (busy) return;
+              var need = function (sel, msg) { var el = $(sel); if (el && el.focus) { el.focus(); el.classList && el.classList.add('invalid'); } UI.toast(msg, 'warn'); };
+              var p = { token: S.token(), company: company, code: code.value.trim(), name: $('#npName').value.trim(), category: $('#npCat').value,
+                unit: $('#npUnit').value.trim(), barcode: $('#npBc').value.trim(), minStock: $('#npMin').value.replace(/,/g, '').trim(), location: $('#npLoc').value.trim(), operator: S.operator() };
+              if (!p.company) return UI.toast('กรุณาเลือกบริษัท', 'warn');
+              if (!p.code) return need('#npCode', 'กรุณากรอกรหัสสินค้า');
+              if (code.classList.contains('invalid')) return need('#npCode', 'รหัสสินค้าไม่ถูกต้องหรือซ้ำ');
+              if (!p.category) return need('#npCat', 'กรุณาเลือกประเภทสินค้า');
+              if (!p.name) return need('#npName', 'กรุณากรอกชื่อสินค้า');
+              if (!p.unit) return need('#npUnit', 'กรุณากรอกหน่วย');
+              if (p.minStock && !(Number(p.minStock) >= 0)) return need('#npMin', 'Minimum Stock ต้องเป็นตัวเลข');
+              busy = true; UI.btnBusy($('#npSave'), true, 'กำลังบันทึก…');
+              App.api.call('createProduct', p).then(function (r) {
+                created = r.product;
+                if (S.snapshot && S.snapshot.products) { S.snapshot.products.push(created); S._index = null; }
+                UI.toast('เพิ่มสินค้า ' + created.company + ' / ' + created.code + ' แล้ว', 'ok');
+                m.close(created);
+                S.load(false).catch(function () {});
+              }).catch(function (e) {
+                busy = false; UI.btnBusy($('#npSave'), false);
+                if (e.code === 'DUPLICATE_CODE') { code.classList.add('invalid'); code.focus(); }
+                UI.toast(e.message, 'err', 5000);
+              });
+            };
+          },
+          onClose: function () { resolve(created); }
+        });
+      });
+    });
   };
 
   /** Modal ให้เลือกสินค้า (ใช้ตอนลงทะเบียน Barcode) → Promise<product|null> */

@@ -21,6 +21,8 @@ var ROUTES_ = {
   reverseTransaction: apiReverseTransaction_,
   registerBarcode: apiRegisterBarcode_,
   updateProduct: apiUpdateProduct_,
+  createProduct: apiCreateProduct_,
+  updateLot: apiUpdateLot_,
   changePin: apiChangePin_
 };
 

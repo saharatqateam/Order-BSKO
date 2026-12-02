@@ -210,6 +210,51 @@ function runAcceptanceSuite_(masterData, staffPin) {
     return lots.length + ' Lot · ผลรวม Lot = ยอดคงเหลือ ' + sum + ' · บังคับชนิด/สายพันธุ์/Lot/วันที่';
   });
 
+  t('Extra: Lot register (germination / purity / expiry)', function () {
+    var L2 = LOT + '-Q';
+    var info = { germination: 92.5, purity: 99, moisture: 7.2, expiry: '2027-06-30', supplier: 'ฟาร์มทดสอบ', location: 'A-01' };
+    var r = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 3, operator: 'T', requestId: rid(), lotInfo: info }, L2));
+    assert(r.ok, r.error && r.error.message);
+    expectErr(call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 1, operator: 'T', requestId: rid(), lotInfo: { germination: 150 } }, L2 + 'X')), 'BAD_REQUEST');
+    var L = call('getProduct', { company: target.company, code: target.code }).data.lots.filter(function (x) { return x.lot === L2; })[0];
+    assert(L && L.germination === 92.5 && L.purity === 99 && L.expiry === '2027-06-30' && L.supplier === 'ฟาร์มทดสอบ', 'ข้อมูล Lot ไม่ถูกบันทึก');
+    // รับเพิ่มเข้า Lot เดิม ไม่ทับข้อมูลเดิม
+    call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 1, operator: 'T', requestId: rid(), lotInfo: { germination: 50 } }, L2));
+    L = call('getProduct', { company: target.company, code: target.code }).data.lots.filter(function (x) { return x.lot === L2; })[0];
+    assert(L.germination === 92.5, 'การรับเข้าซ้ำไม่ควรทับค่าความงอกเดิม');
+    // แก้ไขผลตรวจภายหลัง (ไม่กระทบยอด)
+    var b = bal(target.company, target.code);
+    expectErr(call('updateLot', { company: target.company, code: target.code, lot: L2, info: { germination: 88 } }), 'AUTH_REQUIRED');
+    var u = call('updateLot', { token: token, company: target.company, code: target.code, lot: L2, info: { germination: 88, note: 'ตรวจซ้ำ' } });
+    assert(u.ok && u.data.lot.germination === 88 && u.data.lot.note === 'ตรวจซ้ำ', 'แก้ไขข้อมูล Lot ไม่สำเร็จ');
+    assert(bal(target.company, target.code) === b, 'แก้ไขข้อมูล Lot ไม่ควรเปลี่ยนยอด');
+    expectErr(call('updateLot', { token: token, company: target.company, code: target.code, lot: 'NO-SUCH', info: {} }), 'NOT_FOUND');
+    var rep = call('getReport', { type: 'LOTS', company: target.company }).data;
+    var row = rep.rows.filter(function (x) { return x[6] === L2; })[0];
+    assert(row && row[11] === 88 && row[10] === '2027-06-30', 'รายงาน Stock by Lot ไม่มีข้อมูลคุณภาพ Lot');
+    return 'บันทึกความงอก/ความบริสุทธิ์/ความชื้น/วันหมดอายุ · รับซ้ำไม่ทับ · แก้ผลตรวจได้โดยยอดไม่เปลี่ยน';
+  });
+
+  t('Extra: Add new product (manual code, opening 0)', function () {
+    var code = 'NEW' + String(new Date().getTime()).slice(-7);
+    var np = { company: 'BSI', code: code, name: 'เมล็ดพันธุ์ทดสอบใหม่', category: 'SEED', unit: 'Kg.' };
+    var cp = function (o) { var x = { token: token }; Object.keys(np).forEach(function (k) { x[k] = np[k]; }); Object.keys(o || {}).forEach(function (k) { x[k] = o[k]; }); return x; };
+    expectErr(call('createProduct', np), 'AUTH_REQUIRED');
+    expectErr(call('createProduct', cp({ code: 'มี เว้นวรรค' })), 'BAD_REQUEST');
+    expectErr(call('createProduct', cp({ category: 'NOPE' })), 'BAD_REQUEST');
+    expectErr(call('createProduct', cp({ code: target.code, company: target.company })), 'DUPLICATE_CODE');
+    var r = call('createProduct', cp());
+    assert(r.ok, r.error && r.error.message);
+    assert(r.data.product.code === code && r.data.product.balance === 0, 'สินค้าใหม่ไม่ถูกต้อง');
+    expectErr(call('createProduct', cp({ code: code.toLowerCase() })), 'DUPLICATE_CODE');
+    assert(bal('BSI', code) === 0, 'ยอดตั้งต้นต้องเป็น 0');
+    var si = call('stockIn', lotIn({ token: token, company: 'BSI', code: code, qty: 12, operator: 'T', requestId: rid() }, LOT + '-N'));
+    assert(si.ok && bal('BSI', code) === 12, 'รับเข้าสินค้าใหม่ไม่สำเร็จ');
+    var other = call('createProduct', cp({ company: 'KSI' }));
+    assert(other.ok, 'รหัสเดียวกันต่างบริษัทควรสร้างได้');
+    return 'สร้าง ' + code + ' (ยอด 0) · กันรหัสซ้ำ/รูปแบบผิด · รับเข้าได้ทันที · รหัสเดียวกันใช้ได้ต่างบริษัท';
+  });
+
   t('Extra: Reversal (append-only correction)', function () {
     var b = bal(target.company, target.code);
     var r = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 5, operator: 'T', requestId: rid() }, LOT + '-R'));

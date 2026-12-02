@@ -100,6 +100,44 @@ function computeLots_(product, txns) {
   });
 }
 
+/* ---------- ทะเบียน Lot (ข้อมูลคุณภาพ/รายละเอียดประจำ Lot) ---------- */
+var LOT_INFO_FIELDS_ = ['expiry', 'germination', 'purity', 'moisture', 'supplier', 'location', 'note'];
+
+function lotInfoFromRow_(r, i) {
+  return {
+    row: i + 2,
+    company: str_(r[0]).toUpperCase(), code: normCode_(r[1]), lot: normCode_(r[2]),
+    crop: str_(r[3]), variety: str_(r[4]), receivedDate: dayStr_(r[5]),
+    expiry: dayStr_(r[6]), germination: num_(r[7]), purity: num_(r[8]), moisture: num_(r[9]),
+    supplier: str_(r[10]), location: str_(r[11]), note: str_(r[12]),
+    updatedAt: toDate_(r[14]) ? toDate_(r[14]).toISOString() : '', updatedBy: str_(r[15])
+  };
+}
+
+function lotInfoKey_(company, code, lot) { return company + '|' + code + '|' + lotKey_(lot); }
+
+/** map: company|code|LOT -> ข้อมูล Lot  (ถ้ายังไม่มีชีต Lots คืนค่าว่าง) */
+function loadLotInfo_() {
+  var out = {};
+  var rows;
+  try { rows = readRows_(CONFIG.SHEETS.LOTS); } catch (e) { return out; }
+  rows.forEach(function (r, i) {
+    var x = lotInfoFromRow_(r, i);
+    if (x.company && x.code && x.lot) out[lotInfoKey_(x.company, x.code, x.lot)] = x;
+  });
+  return out;
+}
+
+/** เติมข้อมูลจากทะเบียน Lot ลงในผล computeLots_ */
+function attachLotInfo_(company, code, lots, infoMap) {
+  infoMap = infoMap || loadLotInfo_();
+  lots.forEach(function (L) {
+    var x = L.lot ? infoMap[lotInfoKey_(company, code, L.lot)] : null;
+    LOT_INFO_FIELDS_.forEach(function (f) { L[f] = x ? x[f] : (f === 'germination' || f === 'purity' || f === 'moisture' ? null : ''); });
+  });
+  return lots;
+}
+
 /** รายการ ชนิด / สายพันธุ์ ที่เคยบันทึก (ใช้เป็นตัวเลือกช่วยกรอก) */
 function lotMeta_(txns) {
   var crops = {}, varieties = {};
@@ -109,6 +147,19 @@ function lotMeta_(txns) {
     if (t.variety) varieties[t.variety] = 1;
   });
   return { crops: Object.keys(crops).sort().slice(0, 500), varieties: Object.keys(varieties).sort().slice(0, 1000) };
+}
+
+/** ตัวเลือกช่วยกรอก: ชนิด สายพันธุ์ ผู้ผลิต/แหล่งที่มา ที่เก็บ */
+function lotMetaFull_(txns) {
+  var m = lotMeta_(txns), sup = {}, loc = {};
+  var info = loadLotInfo_();
+  Object.keys(info).forEach(function (k) {
+    if (info[k].supplier) sup[info[k].supplier] = 1;
+    if (info[k].location) loc[info[k].location] = 1;
+  });
+  m.suppliers = Object.keys(sup).sort().slice(0, 300);
+  m.locations = Object.keys(loc).sort().slice(0, 300);
+  return m;
 }
 
 function loadTransactions_() {
@@ -177,7 +228,7 @@ function buildSnapshot_() {
     products: products,
     recent: recent,
     dashboard: buildDashboard_(products, txns),
-    lotMeta: lotMeta_(txns),
+    lotMeta: lotMetaFull_(txns),
     lotCategories: CONFIG.LOT_REQUIRED_CATEGORIES,
     importIssues: issues,
     txnTotal: txns.length
@@ -283,7 +334,7 @@ function apiGetProduct_(p) {
   return {
     product: prod,
     history: history,
-    lots: computeLots_(prod, history),
+    lots: attachLotInfo_(company, code, computeLots_(prod, history)),
     lastMeta: lastIn ? { crop: lastIn.crop, variety: lastIn.variety } : null
   };
 }

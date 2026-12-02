@@ -39,6 +39,8 @@ GitHub Pages ให้ HTTPS + ใช้กล้องได้เต็มท�
 | `verifyPin`, `checkSession`, `logout` | – | ยืนยัน PIN → token อายุ 30 นาที |
 | `stockIn`, `stockOut` | Staff | บันทึกการเคลื่อนไหว (ต้องมี `token`, `requestId`) |
 | `reverseTransaction`, `registerBarcode` | Staff | กลับรายการ / ผูก Barcode กับสินค้าที่ยังไม่มี |
+| `createProduct` | Staff (`product.create`) | เพิ่มสินค้าใหม่ — รหัสที่ผู้ใช้กรอกเอง (ไม่สร้างอัตโนมัติ) ตรวจซ้ำกับรหัส/Barcode ในบริษัทเดียวกันภายใต้ Lock · Opening Stock = 0 |
+| `updateLot` | Staff (`lot.edit`) | แก้ข้อมูลประจำ Lot ในชีต Lots (ไม่กระทบยอด/ประวัติ) · บันทึก Audit `LOT_UPDATED` |
 | `updateProduct`, `changePin` | Admin | แก้ Category/Min/Location/Status, เปลี่ยน PIN ร่วม |
 
 ## 3. Google Sheets Database
@@ -48,6 +50,7 @@ GitHub Pages ให้ HTTPS + ใช้กล้องได้เต็มท�
 | **Companies** | Company Code · Company Name · Thai Name · Status | BSI, KSI, SPK, OBI |
 | **Products** | Company Code · Product Code · Product Name · Category · Unit · Opening Stock · Barcode · Minimum Stock · Location · Status · Created At · Updated At | **Unique key = Company Code + Product Code** · Opening Stock = ยอดตั้งต้น (ไม่ถูกเขียนทับ) · ช่องว่างได้: Category, Barcode, Minimum Stock, Location |
 | **Transactions** | Transaction ID · Timestamp · Company Code · Product Code · Transaction Type (IN/OUT) · Quantity · Balance Before · Balance After · Reference No. · Operator · Remark · Product Name · Unit · Request ID · Related Txn ID · Role · Session · Lot No. · Crop / Type · Variety · Received Date · Lot Balance After | **Append-only** — แก้ไขด้วยรายการย้อนกลับที่อ้างอิง Related Txn ID (รายการย้อนกลับใช้ Lot เดิม) · คอลัมน์ Lot เก็บเป็นข้อความ |
+| **Lots** | Company Code · Product Code · Lot No. · Crop / Type · Variety · Received Date · Expiry / Retest Date · Germination % · Purity % · Moisture % · Supplier / Source · Storage Location · Note · Created At · Updated At · Updated By | ทะเบียนข้อมูลประจำ Lot (เมล็ดพันธุ์ / ไบโอ) — **เก็บเฉพาะ metadata** ยอดคงเหลือคำนวณจาก Transactions เสมอ · สร้างอัตโนมัติเมื่อรับเข้า Lot ใหม่ (Lot เดิมเติมเฉพาะช่องว่าง) |
 | **Settings** | Key · Value · Description | DEFAULT_MIN_STOCK, SESSION_MINUTES, PIN_MAX_ATTEMPTS, PIN_LOCK_MINUTES … |
 | **Users** | User ID · Name · Role · Status | เตรียมไว้สำหรับบัญชีรายบุคคลในอนาคต |
 | **Categories** | Category Code · Category Name · Thai Name · Status | SEED, BIO, MATERIAL — เพิ่มได้ |

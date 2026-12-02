@@ -212,7 +212,12 @@
     route();
     if (!App.api.url()) return;
     S.load(false).then(function () { route(); }).catch(function () { route(); });
-    if (S.session) App.api.call('checkSession', { token: S.session.token }).then(function (r) { if (!r.valid) S.clearSession(); }).catch(function () {});
+    if (S.session) App.api.call('checkSession', { token: S.session.token }).then(function (r) {
+      if (!r.valid) S.clearSession();
+      else if (S.session && JSON.stringify(r.permissions) !== JSON.stringify(S.session.permissions)) {
+        var s = Object.assign({}, S.session, { permissions: r.permissions }); S.setSession(s);   // สิทธิ์ใหม่หลังอัปเดตระบบ
+      }
+    }).catch(function () {});
   }
 
   buildNav();

@@ -6,7 +6,7 @@
 
 var SHEET_STYLE_ = {
   Companies: '#172B4D', Products: '#172B4D', Transactions: '#16A34A', Settings: '#64748B',
-  Users: '#64748B', Categories: '#64748B', Audit_Log: '#94A3B8', Import_Issues: '#F59E0B'
+  Users: '#64748B', Categories: '#64748B', Audit_Log: '#94A3B8', Import_Issues: '#F59E0B', Lots: '#0B5A3A'
 };
 
 function ensureSheet_(name) {
@@ -40,6 +40,7 @@ function setupDatabase() {
   sheet_(S.TRANSACTIONS).getRange(2, 4, maxRows, 1).setNumberFormat('@');
   sheet_(S.TRANSACTIONS).getRange(2, 2, maxRows, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
   sheet_(S.TRANSACTIONS).getRange(2, 18, maxRows, 4).setNumberFormat('@');   // Lot No., Crop, Variety, Received Date
+  sheet_(S.LOTS).getRange(2, 1, 20000, 7).setNumberFormat('@');               // รหัส / Lot / วันที่ เป็นข้อความ
 
   seedIfEmpty_(S.COMPANIES, CONFIG.COMPANIES); log.push('Companies OK');
   seedIfEmpty_(S.CATEGORIES, CONFIG.CATEGORIES); log.push('Categories OK');

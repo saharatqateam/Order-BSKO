@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.1.0',
+  APP_VERSION: '1.3.0',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -36,7 +36,8 @@ var CONFIG = {
     USERS: 'Users',
     CATEGORIES: 'Categories',
     AUDIT: 'Audit_Log',
-    ISSUES: 'Import_Issues'
+    ISSUES: 'Import_Issues',
+    LOTS: 'Lots'
   },
 
   HEADERS: {
@@ -51,7 +52,10 @@ var CONFIG = {
     Users: ['User ID', 'Name', 'Role', 'Status'],
     Categories: ['Category Code', 'Category Name', 'Thai Name', 'Status'],
     Audit_Log: ['Timestamp', 'Event', 'Role', 'Client', 'Detail'],
-    Import_Issues: ['Row In Master1', 'Company Code', 'Product Code', 'Product Name', 'Unit', 'Quantity', 'Issue', 'Logged At']
+    Import_Issues: ['Row In Master1', 'Company Code', 'Product Code', 'Product Name', 'Unit', 'Quantity', 'Issue', 'Logged At'],
+    // ทะเบียน Lot (ข้อมูลประจำ Lot — ไม่ใช่ยอดสต๊อก ยอดคำนวณจาก Transactions เสมอ)
+    Lots: ['Company Code', 'Product Code', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Expiry / Retest Date',
+      'Germination %', 'Purity %', 'Moisture %', 'Supplier / Source', 'Storage Location', 'Note', 'Created At', 'Updated At', 'Updated By']
   },
 
   COMPANIES: [
@@ -74,6 +78,6 @@ var CONFIG = {
  */
 var PERMISSIONS = {
   VIEWER: ['read'],
-  STAFF: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse'],
-  ADMIN: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.edit', 'settings.edit']
+  STAFF: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit'],
+  ADMIN: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.edit', 'settings.edit']
 };
