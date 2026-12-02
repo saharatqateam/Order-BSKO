@@ -8,7 +8,8 @@
     { id: 'STOCK_OUT', t: 'Stock Out', d: 'รายการตัดสต๊อก / เบิกออกในช่วงวันที่', icon: 'out', range: true },
     { id: 'TRANSACTIONS', t: 'Transaction History', d: 'ธุรกรรมทั้งหมด (รับเข้า + ตัดออก)', icon: 'history', range: true },
     { id: 'LOW_STOCK', t: 'Low Stock', d: 'สินค้าใกล้หมดและหมดสต๊อก ณ ปัจจุบัน', icon: 'alert', range: false },
-    { id: 'COMPANY', t: 'Company Inventory', d: 'สรุปตามบริษัท × ประเภทสินค้า', icon: 'building', range: true }
+    { id: 'COMPANY', t: 'Company Inventory', d: 'สรุปตามบริษัท × ประเภทสินค้า', icon: 'building', range: true },
+    { id: 'LOTS', t: 'Stock by Lot', d: 'คงเหลือแยกตาม Lot · ชนิด · สายพันธุ์ · วันที่รับเข้า', icon: 'layers', range: true }
   ];
   var f = { type: 'BALANCE', company: null, from: '', to: '' };
 

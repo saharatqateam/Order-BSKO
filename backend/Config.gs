@@ -5,7 +5,10 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.0.0',
+  APP_VERSION: '1.1.0',
+
+  // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
+  LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
 
   // Google Sheets ที่ใช้เป็นฐานข้อมูล (ชีต Master1 อยู่ในไฟล์นี้)
   SPREADSHEET_ID: '1nkotoSZ7Vtsy8rAvM2youKiHqYabGNK2Os2Osga5L2Q',
@@ -42,7 +45,8 @@ var CONFIG = {
       'Barcode', 'Minimum Stock', 'Location', 'Status', 'Created At', 'Updated At'],
     Transactions: ['Transaction ID', 'Timestamp', 'Company Code', 'Product Code', 'Transaction Type',
       'Quantity', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark',
-      'Product Name', 'Unit', 'Request ID', 'Related Txn ID', 'Role', 'Session'],
+      'Product Name', 'Unit', 'Request ID', 'Related Txn ID', 'Role', 'Session',
+      'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Lot Balance After'],
     Settings: ['Key', 'Value', 'Description'],
     Users: ['User ID', 'Name', 'Role', 'Status'],
     Categories: ['Category Code', 'Category Name', 'Thai Name', 'Status'],

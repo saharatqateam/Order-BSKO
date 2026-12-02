@@ -44,8 +44,71 @@ function txnFromRow_(r) {
     unit: str_(r[12]),
     requestId: str_(r[13]),
     relatedId: str_(r[14]),
-    role: str_(r[15])
+    role: str_(r[15]),
+    lot: normCode_(r[17]),
+    crop: str_(r[18]),
+    variety: str_(r[19]),
+    receivedDate: dayStr_(r[20]),
+    lotAfter: num_(r[21])
   };
+}
+
+/** วันที่แบบ yyyy-MM-dd (รองรับทั้งข้อความและ Date จากชีต) */
+function dayStr_(v) {
+  if (v instanceof Date) return fmtDate_(v, 'yyyy-MM-dd');
+  return str_(v).replace(/^'/, '').substr(0, 10);
+}
+
+/* ======================= Lots ======================= */
+
+/** คีย์ Lot (ไม่สนตัวพิมพ์เล็ก/ใหญ่) — '' = ไม่ระบุ Lot (รวมยอดยกมา Opening Stock) */
+function lotKey_(lot) { return normCode_(lot).toUpperCase(); }
+
+/**
+ * ยอดคงเหลือแยกตาม Lot ของสินค้าหนึ่งรายการ
+ * txns = ธุรกรรมของสินค้านั้น (ลำดับใดก็ได้)  → array เรียงแบบ FIFO (รับเข้าก่อน ออกก่อน)
+ */
+function computeLots_(product, txns) {
+  var lots = {};
+  var get = function (lot) {
+    var k = lotKey_(lot);
+    return lots[k] || (lots[k] = { lot: normCode_(lot), crop: '', variety: '', receivedDate: '', inQty: 0, outQty: 0, opening: 0, txnCount: 0 });
+  };
+  if (product.opening) get('').opening = product.opening;
+  txns.forEach(function (t) {
+    var L = get(t.lot);
+    L.txnCount++;
+    if (t.type === 'IN') {
+      L.inQty += t.qty;
+      if (!L.crop && t.crop) L.crop = t.crop;
+      if (!L.variety && t.variety) L.variety = t.variety;
+      if (t.receivedDate && (!L.receivedDate || t.receivedDate < L.receivedDate)) L.receivedDate = t.receivedDate;
+    } else if (t.type === 'OUT') {
+      L.outQty += t.qty;
+    }
+  });
+  return Object.keys(lots).map(function (k) {
+    var L = lots[k];
+    L.inQty = round4_(L.inQty); L.outQty = round4_(L.outQty);
+    L.balance = round4_(L.opening + L.inQty - L.outQty);
+    return L;
+  }).sort(function (a, b) {
+    if (!a.lot !== !b.lot) return a.lot ? 1 : -1;              // ยอดยกมา/ไม่ระบุ Lot ก่อน
+    var da = a.receivedDate || '9999', db = b.receivedDate || '9999';
+    if (da !== db) return da < db ? -1 : 1;                      // FIFO ตามวันที่รับเข้า
+    return a.lot < b.lot ? -1 : a.lot > b.lot ? 1 : 0;
+  });
+}
+
+/** รายการ ชนิด / สายพันธุ์ ที่เคยบันทึก (ใช้เป็นตัวเลือกช่วยกรอก) */
+function lotMeta_(txns) {
+  var crops = {}, varieties = {};
+  txns.forEach(function (t) {
+    if (t.type !== 'IN') return;
+    if (t.crop) crops[t.crop] = 1;
+    if (t.variety) varieties[t.variety] = 1;
+  });
+  return { crops: Object.keys(crops).sort().slice(0, 500), varieties: Object.keys(varieties).sort().slice(0, 1000) };
 }
 
 function loadTransactions_() {
@@ -114,6 +177,8 @@ function buildSnapshot_() {
     products: products,
     recent: recent,
     dashboard: buildDashboard_(products, txns),
+    lotMeta: lotMeta_(txns),
+    lotCategories: CONFIG.LOT_REQUIRED_CATEGORIES,
     importIssues: issues,
     txnTotal: txns.length
   };
@@ -213,7 +278,14 @@ function apiGetProduct_(p) {
   history.forEach(function (t) { bal += t.type === 'IN' ? t.qty : (t.type === 'OUT' ? -t.qty : 0); });
   prod.balance = round4_(bal);
   prod.stockStatus = stockStatus_(prod.balance, prod.minEffective);
-  return { product: prod, history: history };
+  var lastIn = null;
+  for (var i = 0; i < history.length; i++) if (history[i].type === 'IN' && history[i].crop) { lastIn = history[i]; break; }
+  return {
+    product: prod,
+    history: history,
+    lots: computeLots_(prod, history),
+    lastMeta: lastIn ? { crop: lastIn.crop, variety: lastIn.variety } : null
+  };
 }
 
 /** action: findProduct {q, company?} -> ค้นหาแบบตรงตัวด้วย Barcode หรือ Product Code */
@@ -242,7 +314,7 @@ function apiGetTransactions_(p) {
     if (type && type !== 'ALL' && t.type !== type) return false;
     if (from && t.day < from) return false;
     if (to && t.day > to) return false;
-    if (q && (t.id + ' ' + t.code + ' ' + t.name + ' ' + t.ref + ' ' + t.operator).toLowerCase().indexOf(q) < 0) return false;
+    if (q && [t.id, t.code, t.name, t.ref, t.operator, t.lot, t.crop, t.variety].join(' ').toLowerCase().indexOf(q) < 0) return false;
     return true;
   }).reverse();
   return { total: rows.length, offset: offset, rows: rows.slice(offset, offset + limit) };

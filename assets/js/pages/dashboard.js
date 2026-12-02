@@ -50,8 +50,8 @@
           var lo = ps.filter(function (p) { return p.stockStatus === 'LOW'; }).length;
           var ou = ps.filter(function (p) { return p.stockStatus === 'OUT'; }).length;
           return '<div class="card co-card' + (co === c.code ? ' on' : '') + '" data-co="' + c.code + '" role="button" tabindex="0">' +
-            '<div class="co-head"><div class="co-logo" style="background:' + U.coColor(c.code) + '">' + c.code + '</div>' +
-            '<div><div class="co-name">' + U.esc(c.name) + '</div><div class="co-thai">' + U.esc(c.thaiName) + '</div></div></div>' +
+            '<div class="co-head">' + U.coLogo(c.code, 40) +
+            '<div style="min-width:0"><div class="co-name">' + U.esc(c.name) + ' <span class="co-code" style="color:' + U.coColor(c.code) + '">' + c.code + '</span></div><div class="co-thai">' + U.esc(c.thaiName) + '</div></div></div>' +
             '<div class="co-metrics">' +
             '<div><div class="k">สินค้า</div><div class="v">' + U.int(ps.length) + ' รายการ</div></div>' +
             '<div><div class="k">คงเหลือรวม</div><div class="v">' + U.compact(stock) + '</div></div>' +
@@ -84,7 +84,7 @@
           if (!rec.length) return App.ui.empty('ยังไม่มีธุรกรรม', 'เริ่มรับสินค้าเข้าหรือตัดสต๊อกเพื่อดูประวัติที่นี่', 'history');
           return rec.map(function (t) {
             return '<a class="list-row click" href="#/product/' + t.company + '/' + encodeURIComponent(t.code) + '"><span class="type ' + t.type + '">' + t.type + '</span>' +
-              '<div class="grow"><div class="t1">' + U.esc(t.name) + '</div><div class="t2">' + U.esc(t.company) + ' · ' + U.dateTime(t.ts) + ' · ' + U.esc(t.operator) + '</div></div>' +
+              '<div class="grow"><div class="t1">' + U.esc(t.name) + '</div><div class="t2">' + U.esc(t.company) + (t.lot ? ' · Lot ' + U.esc(t.lot) : '') + ' · ' + U.dateTime(t.ts) + ' · ' + U.esc(t.operator) + '</div></div>' +
               '<div class="num" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '</div></a>';
           }).join('');
         })() + '</div></div></div>';

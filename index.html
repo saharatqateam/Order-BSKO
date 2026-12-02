@@ -19,7 +19,9 @@
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
       <div class="brand">
-        <div class="brand-mark">BS</div>
+        <div class="brand-logos" aria-hidden="true">
+          <img src="assets/img/logos/bsi.png" alt=""><img src="assets/img/logos/ksi.png" alt=""><img src="assets/img/logos/spk.png" alt=""><img src="assets/img/logos/obi.png" alt="">
+        </div>
         <div>
           <div class="brand-name">BSKO Inventory</div>
           <div class="brand-sub">Multi-Company Warehouse</div>
@@ -34,6 +36,7 @@
       <header class="topbar" id="topbar">
         <button class="icon-btn menu-btn" id="menuBtn" aria-label="เปิดเมนู"></button>
         <div class="segmented" id="companySeg" role="tablist" aria-label="เลือกบริษัท"></div>
+        <span class="co-sel-logo" id="companySelLogo" aria-hidden="true"></span>
         <select class="select company-select" id="companySelect" aria-label="เลือกบริษัท"></select>
         <div class="search-wrap" id="searchWrap">
           <span data-icon="search"></span>

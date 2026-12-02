@@ -66,7 +66,7 @@
 
   function renderOnboarding() {
     view.innerHTML = '<div style="max-width:560px;margin:48px auto 0"><div class="card card-pad" style="padding:32px">' +
-      '<div class="brand-mark" style="width:52px;height:52px;border-radius:15px;font-size:19px;margin-bottom:18px">BS</div>' +
+      '<div class="brand-logos lg" style="margin-bottom:18px">' + ['BSI', 'KSI', 'SPK', 'OBI'].map(function (c) { return U.coLogo(c, 40); }).join('') + '</div>' +
       '<h1 style="margin:0 0 6px;letter-spacing:-.03em">ยินดีต้อนรับสู่ BSKO Inventory</h1>' +
       '<div class="muted" style="margin-bottom:22px">เชื่อมต่อกับ Google Apps Script Web App ที่ Deploy แล้ว เพื่อเริ่มใช้งานกับข้อมูลจริงใน Google Sheets</div>' +
       '<div class="field"><label for="obUrl">Web App URL</label><input class="input mono" id="obUrl" placeholder="https://script.google.com/macros/s/…/exec" style="font-size:13px"></div>' +
@@ -104,13 +104,15 @@
 
   function buildCompany() {
     var cos = [{ code: 'ALL', name: 'ทั้งหมด' }].concat(S.companies().filter(function (c) { return c.status === 'ACTIVE'; }));
-    U.$('#companySeg').innerHTML = cos.map(function (c) { return '<button role="tab" data-co="' + c.code + '" title="' + U.esc(c.name) + '">' + (c.code === 'ALL' ? 'ทั้งหมด' : c.code) + '</button>'; }).join('');
+    U.$('#companySeg').innerHTML = cos.map(function (c) { return '<button role="tab" data-co="' + c.code + '" title="' + U.esc(c.name) + '">' + (c.code === 'ALL' ? 'ทั้งหมด' : U.coLogo(c.code, 18) + c.code) + '</button>'; }).join('');
     U.$('#companySelect').innerHTML = cos.map(function (c) { return '<option value="' + c.code + '">' + (c.code === 'ALL' ? 'ทุกบริษัท' : c.code + ' · ' + U.esc(c.name)) + '</option>'; }).join('');
     syncCompany();
   }
   function syncCompany() {
     U.$$('#companySeg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-co') === S.company); b.setAttribute('aria-selected', b.getAttribute('data-co') === S.company); });
     U.$('#companySelect').value = S.company;
+    var sl = U.$('#companySelLogo');
+    if (sl) sl.innerHTML = S.company === 'ALL' ? '' : U.coLogo(S.company, 26);
   }
 
   function updateBell() {

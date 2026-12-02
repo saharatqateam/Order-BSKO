@@ -99,28 +99,41 @@ function runAcceptanceSuite_(masterData, staffPin) {
   var others = {};
   products.forEach(function (p) { if (p.company !== 'BSI') others[key_(p.company, p.code)] = p.balance; });
   var txnCountBefore = call('getTransactions', { limit: 1 }).data.total;
+  var today = fmtDate_(new Date(), 'yyyy-MM-dd');
+  var LOT = 'TEST-' + new Date().getTime();
+  var lotIn = function (o, lot) {
+    o.lot = lot || LOT; o.crop = 'แตงกวา'; o.variety = 'พันธุ์ทดสอบ'; o.receivedDate = today;
+    return o;
+  };
+  var lotBal = function (c, code, lot) {
+    var L = call('getProduct', { company: c, code: code }).data.lots.filter(function (x) { return lotKey_(x.lot) === lotKey_(lot); })[0];
+    return L ? L.balance : 0;
+  };
 
-  t('Test 2: Stock In +100', function () {
-    var r = call('stockIn', { token: token, company: target.company, code: target.code, qty: 100, ref: 'PO-TEST', operator: 'Tester', remark: 'test', requestId: rid() });
+  t('Test 2: Stock In +100 (ระบุ ชนิด / สายพันธุ์ / Lot / วันที่รับเข้า)', function () {
+    var r = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 100, ref: 'PO-TEST', operator: 'Tester', remark: 'test', requestId: rid() }));
     assert(r.ok, r.error && r.error.message);
     var now = bal(target.company, target.code);
     assert(Math.abs(now - round4_(before + 100)) < 1e-9, 'ยอดคาด ' + round4_(before + 100) + ' ได้ ' + now);
-    return target.company + '/' + target.code + ': ' + before + ' → ' + now;
+    assert(r.data.txn.lot === LOT && r.data.txn.receivedDate === today && r.data.txn.variety === 'พันธุ์ทดสอบ', 'ข้อมูล Lot ไม่ถูกบันทึก');
+    assert(lotBal(target.company, target.code, LOT) === 100, 'ยอด Lot ไม่ถูกต้อง');
+    return target.company + '/' + target.code + ': ' + before + ' → ' + now + ' · Lot ' + LOT + ' = 100';
   });
 
-  t('Test 3: Stock Out −20', function () {
+  t('Test 3: Stock Out −20 จาก Lot', function () {
     var b = bal(target.company, target.code);
-    var r = call('stockOut', { token: token, company: target.company, code: target.code, qty: 20, operator: 'Tester', purpose: 'ทดสอบ', requestId: rid() });
+    var r = call('stockOut', { token: token, company: target.company, code: target.code, qty: 20, operator: 'Tester', purpose: 'ทดสอบ', lot: LOT, requestId: rid() });
     assert(r.ok, r.error && r.error.message);
     var now = bal(target.company, target.code);
     assert(Math.abs(now - round4_(b - 20)) < 1e-9, 'ยอดคาด ' + round4_(b - 20) + ' ได้ ' + now);
     assert(r.data.txn.before === b && r.data.txn.after === now, 'Balance Before/After ไม่ถูกต้อง');
-    return b + ' → ' + now;
+    assert(r.data.txn.lot === LOT && r.data.txn.variety === 'พันธุ์ทดสอบ' && r.data.lotAfter === 80, 'ข้อมูล Lot ของรายการตัดออกไม่ถูกต้อง');
+    return b + ' → ' + now + ' · Lot คงเหลือ 80';
   });
 
   t('Test 6: Insufficient Stock ถูกปฏิเสธ', function () {
     var b = bal(target.company, target.code);
-    var r = call('stockOut', { token: token, company: target.company, code: target.code, qty: round4_(b + 1), operator: 'Tester', purpose: 'ทดสอบเกิน', requestId: rid() });
+    var r = call('stockOut', { token: token, company: target.company, code: target.code, qty: round4_(b + 1), operator: 'Tester', purpose: 'ทดสอบเกิน', lot: LOT, requestId: rid() });
     expectErr(r, 'INSUFFICIENT_STOCK');
     assert(bal(target.company, target.code) === b, 'ยอดเปลี่ยนทั้งที่ถูกปฏิเสธ');
     var neg = products.filter(function (p) { return p.balance <= 0; })[0];
@@ -162,33 +175,55 @@ function runAcceptanceSuite_(masterData, staffPin) {
   t('Test 10: Concurrent / Duplicate submissions', function () {
     var b = bal(target.company, target.code);
     var id = rid();
-    var a1 = call('stockIn', { token: token, company: target.company, code: target.code, qty: 10, operator: 'A', requestId: id });
-    var a2 = call('stockIn', { token: token, company: target.company, code: target.code, qty: 10, operator: 'A', requestId: id });
+    var a1 = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 10, operator: 'A', requestId: id }));
+    var a2 = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 10, operator: 'A', requestId: id }));
     assert(a1.ok && a2.ok && a2.data.duplicate === true, 'ไม่ตรวจจับการส่งซ้ำ');
     assert(bal(target.company, target.code) === round4_(b + 10), 'ส่งซ้ำทำให้ยอดเพิ่มสองครั้ง');
-    var cur = round4_(b + 10), part = round4_(cur * 0.6);
-    var u1 = call('stockOut', { token: token, company: target.company, code: target.code, qty: part, operator: 'User 1', purpose: 'C', requestId: rid() });
-    var u2 = call('stockOut', { token: token, company: target.company, code: target.code, qty: part, operator: 'User 2', purpose: 'C', requestId: rid() });
+    var cur = round4_(b + 10), lb = lotBal(target.company, target.code, LOT), part = round4_(lb * 0.6);
+    var u1 = call('stockOut', { token: token, company: target.company, code: target.code, qty: part, operator: 'User 1', purpose: 'C', lot: LOT, requestId: rid() });
+    var u2 = call('stockOut', { token: token, company: target.company, code: target.code, qty: part, operator: 'User 2', purpose: 'C', lot: LOT, requestId: rid() });
     assert(u1.ok, 'ผู้ใช้คนแรกควรสำเร็จ');
-    expectErr(u2, 'INSUFFICIENT_STOCK');
+    assert(!u2.ok && (u2.error.code === 'INSUFFICIENT_LOT' || u2.error.code === 'INSUFFICIENT_STOCK'), 'ผู้ใช้คนที่ 2 ควรถูกปฏิเสธ');
     var end = bal(target.company, target.code);
-    assert(end >= 0 && end === round4_(cur - part), 'ยอดผิดพลาด ' + end);
-    return 'ส่งซ้ำบันทึกครั้งเดียว, ผู้ใช้ 2 คนเบิกพร้อมกัน → คนที่ 2 ถูกปฏิเสธ, ยอดคงเหลือ ' + end;
+    assert(end === round4_(cur - part), 'ยอดผิดพลาด ' + end);
+    assert(lotBal(target.company, target.code, LOT) === round4_(lb - part), 'ยอด Lot ผิดพลาด');
+    return 'ส่งซ้ำบันทึกครั้งเดียว, ผู้ใช้ 2 คนเบิก Lot เดียวกันพร้อมกัน → คนที่ 2 ถูกปฏิเสธ, Lot คงเหลือ ' + round4_(lb - part);
+  });
+
+  t('Extra: Lot tracking (Seed / Bio)', function () {
+    var base = { token: token, company: target.company, code: target.code, qty: 1, operator: 'T' };
+    var copy = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); x.requestId = rid(); return x; };
+    if (CONFIG.LOT_REQUIRED_CATEGORIES.indexOf(target.category) >= 0) {
+      expectErr(call('stockIn', copy({ receivedDate: today, crop: 'แตงกวา', variety: 'X' })), 'LOT_REQUIRED');
+      expectErr(call('stockIn', copy({ receivedDate: today, lot: 'L1', crop: 'แตงกวา' })), 'LOT_REQUIRED');
+    }
+    expectErr(call('stockIn', copy({ lot: LOT, crop: 'แตงกวา', variety: 'พันธุ์ทดสอบ' })), 'BAD_REQUEST');                 // ไม่มีวันที่รับเข้า
+    expectErr(call('stockIn', copy({ lot: LOT, crop: 'แตงกวา', variety: 'พันธุ์ทดสอบ', receivedDate: '2999-01-01' })), 'BAD_REQUEST');
+    expectErr(call('stockIn', copy({ lot: LOT, crop: 'แตงกวา', variety: 'พันธุ์อื่น', receivedDate: today })), 'LOT_MISMATCH');
+    expectErr(call('stockOut', copy({ purpose: 'T', lot: 'NO-SUCH-LOT' })), 'INSUFFICIENT_LOT');
+    var lots = call('getProduct', { company: target.company, code: target.code }).data.lots;
+    assert(lots.some(function (L) { return L.lot === LOT && L.crop === 'แตงกวา'; }), 'ไม่พบ Lot ในรายละเอียดสินค้า');
+    var sum = round4_(lots.reduce(function (s, L) { return s + L.balance; }, 0));
+    assert(sum === bal(target.company, target.code), 'ผลรวมทุก Lot (' + sum + ') ไม่เท่ายอดคงเหลือ');
+    var rep = call('getReport', { type: 'LOTS', company: target.company }).data;
+    assert(rep.rows.some(function (r) { return r[6] === LOT; }), 'รายงาน Stock by Lot ไม่มี Lot ทดสอบ');
+    return lots.length + ' Lot · ผลรวม Lot = ยอดคงเหลือ ' + sum + ' · บังคับชนิด/สายพันธุ์/Lot/วันที่';
   });
 
   t('Extra: Reversal (append-only correction)', function () {
     var b = bal(target.company, target.code);
-    var r = call('stockIn', { token: token, company: target.company, code: target.code, qty: 5, operator: 'T', requestId: rid() });
+    var r = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 5, operator: 'T', requestId: rid() }, LOT + '-R'));
     var rv = call('reverseTransaction', { token: token, txnId: r.data.txn.id, reason: 'คีย์ผิด', operator: 'T', requestId: rid() });
     assert(rv.ok, rv.error && rv.error.message);
     assert(rv.data.txn.relatedId === r.data.txn.id && rv.data.txn.type === 'OUT', 'รายการย้อนกลับไม่เชื่อมโยง');
     assert(bal(target.company, target.code) === b, 'ยอดไม่กลับเท่าเดิม');
+    assert(rv.data.txn.lot === LOT + '-R' && lotBal(target.company, target.code, LOT + '-R') === 0, 'รายการย้อนกลับไม่ตัดจาก Lot เดิม');
     expectErr(call('reverseTransaction', { token: token, txnId: r.data.txn.id, reason: 'x', operator: 'T', requestId: rid() }), 'ALREADY_REVERSED');
     return r.data.txn.id + ' ← ' + rv.data.txn.id;
   });
 
   t('Extra: Security — formula injection & PIN lockout', function () {
-    var r = call('stockIn', { token: token, company: target.company, code: target.code, qty: 1, operator: '=HYPERLINK("x")', remark: '+cmd', requestId: rid() });
+    var r = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 1, operator: '=HYPERLINK("x")', remark: '+cmd', requestId: rid() }));
     assert(r.ok && r.data.txn.operator.charAt(0) === "'" && r.data.txn.remark.charAt(0) === "'", 'ข้อความสูตรไม่ถูก escape');
     var client = testClient + '-lock', last;
     for (var i = 0; i < 6; i++) last = call('verifyPin', { pin: '9999', clientId: client });
@@ -199,7 +234,7 @@ function runAcceptanceSuite_(masterData, staffPin) {
   });
 
   t('Extra: Reports', function () {
-    var types = ['BALANCE', 'STOCK_IN', 'STOCK_OUT', 'TRANSACTIONS', 'LOW_STOCK', 'COMPANY'], out = [];
+    var types = ['BALANCE', 'STOCK_IN', 'STOCK_OUT', 'TRANSACTIONS', 'LOW_STOCK', 'COMPANY', 'LOTS'], out = [];
     types.forEach(function (ty) {
       var r = call('getReport', { type: ty, company: 'ALL' });
       assert(r.ok, ty + ': ' + (r.error && r.error.message));

@@ -39,6 +39,7 @@ function setupDatabase() {
   sheet_(S.PRODUCTS).getRange(2, 7, maxRows, 1).setNumberFormat('@');
   sheet_(S.TRANSACTIONS).getRange(2, 4, maxRows, 1).setNumberFormat('@');
   sheet_(S.TRANSACTIONS).getRange(2, 2, maxRows, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+  sheet_(S.TRANSACTIONS).getRange(2, 18, maxRows, 4).setNumberFormat('@');   // Lot No., Crop, Variety, Received Date
 
   seedIfEmpty_(S.COMPANIES, CONFIG.COMPANIES); log.push('Companies OK');
   seedIfEmpty_(S.CATEGORIES, CONFIG.CATEGORIES); log.push('Categories OK');

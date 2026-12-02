@@ -12,13 +12,17 @@
     'backend/Transactions.gs', 'backend/Reports.gs', 'backend/Setup.gs', 'backend/Main.gs', 'tests/local-backend.js'];
   var localReady = null;
 
-  function apiUrl() { return U.storage.get('apiUrl', '') || (window.APP_CONFIG && APP_CONFIG.API_URL) || ''; }
+  function apiUrl() {
+    var raw = null; try { raw = localStorage.getItem('bsko.apiUrl'); } catch (e) {}
+    if (raw === 'local') return 'local';   // ค่าที่ไม่ได้เป็น JSON ห้ามตกไปใช้ระบบจริงโดยไม่ตั้งใจ
+    return U.storage.get('apiUrl', '') || (window.APP_CONFIG && APP_CONFIG.API_URL) || '';
+  }
   function isLocal() { return apiUrl() === 'local'; }
 
   function ensureLocal() {
     if (localReady) return localReady;
     localReady = LOCAL_SCRIPTS.reduce(function (p, src) {
-      return p.then(function () { return U.loadScript(src); });
+      return p.then(function () { return U.loadScript(src + '?t=' + Date.now()); });
     }, Promise.resolve()).then(function () {
       return window.LocalBackend.init('tests/fixtures/master1.csv');
     }).catch(function (e) { localReady = null; throw e; });

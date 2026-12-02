@@ -47,7 +47,7 @@ GitHub Pages ให้ HTTPS + ใช้กล้องได้เต็มท�
 |---|---|---|
 | **Companies** | Company Code · Company Name · Thai Name · Status | BSI, KSI, SPK, OBI |
 | **Products** | Company Code · Product Code · Product Name · Category · Unit · Opening Stock · Barcode · Minimum Stock · Location · Status · Created At · Updated At | **Unique key = Company Code + Product Code** · Opening Stock = ยอดตั้งต้น (ไม่ถูกเขียนทับ) · ช่องว่างได้: Category, Barcode, Minimum Stock, Location |
-| **Transactions** | Transaction ID · Timestamp · Company Code · Product Code · Transaction Type (IN/OUT) · Quantity · Balance Before · Balance After · Reference No. · Operator · Remark · Product Name · Unit · Request ID · Related Txn ID · Role · Session | **Append-only** — แก้ไขด้วยรายการย้อนกลับที่อ้างอิง Related Txn ID |
+| **Transactions** | Transaction ID · Timestamp · Company Code · Product Code · Transaction Type (IN/OUT) · Quantity · Balance Before · Balance After · Reference No. · Operator · Remark · Product Name · Unit · Request ID · Related Txn ID · Role · Session · Lot No. · Crop / Type · Variety · Received Date · Lot Balance After | **Append-only** — แก้ไขด้วยรายการย้อนกลับที่อ้างอิง Related Txn ID (รายการย้อนกลับใช้ Lot เดิม) · คอลัมน์ Lot เก็บเป็นข้อความ |
 | **Settings** | Key · Value · Description | DEFAULT_MIN_STOCK, SESSION_MINUTES, PIN_MAX_ATTEMPTS, PIN_LOCK_MINUTES … |
 | **Users** | User ID · Name · Role · Status | เตรียมไว้สำหรับบัญชีรายบุคคลในอนาคต |
 | **Categories** | Category Code · Category Name · Thai Name · Status | SEED, BIO, MATERIAL — เพิ่มได้ |
@@ -66,7 +66,16 @@ Balance(company, code) = Opening Stock + Σ Quantity(IN) − Σ Quantity(OUT)
 1. ตรวจ `Request ID` ซ้ำ (cache + 1,000 แถวล่าสุด) → ถ้าซ้ำคืนผลเดิม ไม่บันทึกใหม่
 2. อ่านยอดสดจากชีต Transactions (ไม่ใช้ cache)
 3. OUT: ถ้าจำนวน > ยอดคงเหลือ → ปฏิเสธ (`INSUFFICIENT_STOCK`) — ยอดไม่มีทางติดลบจากระบบ
-4. เขียน 1 แถว (บันทึก Balance Before / After) → `flush()` → ล้าง cache
+4. Lot (สินค้า SEED / BIO ต้องมี): IN — Lot เดิมต้องชนิด/สายพันธุ์ตรงกัน (`LOT_MISMATCH`) · OUT — จำนวน > ยอดใน Lot → ปฏิเสธ (`INSUFFICIENT_LOT`)
+5. เขียน 1 แถว (บันทึก Balance Before / After และ Lot Balance After) → `flush()` → ล้าง cache
+
+### ยอดคงเหลือแยก Lot
+
+```
+LotBalance(company, code, lot) = Σ IN(lot) − Σ OUT(lot)      (lot ว่าง = ยอดยกมา: + Opening Stock)
+```
+
+เรียงแบบ FIFO: ยอดยกมาก่อน แล้วตามวันที่รับเข้า — ใช้ในหน้าสินค้า หน้า Stock Out และรายงาน Stock by Lot
 
 ## 4. ความปลอดภัย
 

@@ -19,20 +19,49 @@ function validateRequestId_(v) {
   return id;
 }
 
-/** ยอดคงเหลือสดจากชีต (ใช้ภายใน lock เท่านั้น) */
-function liveBalance_(product) {
+/** ยอดคงเหลือสดจากชีต: รวม และแยกตาม Lot (ใช้ภายใน lock เท่านั้น) */
+function liveStock_(product) {
   var sh = sheet_(CONFIG.SHEETS.TRANSACTIONS);
-  var last = sh.getLastRow(), bal = product.opening;
+  var last = sh.getLastRow(), txns = [];
   if (last >= 2) {
-    var vals = sh.getRange(2, 3, last - 1, 4).getValues(); // C..F: company, code, type, qty
+    var vals = sh.getRange(2, 3, last - 1, 19).getValues(); // C..U: company, code, type, qty … lot, crop, variety, received
     for (var i = 0; i < vals.length; i++) {
       if (str_(vals[i][0]).toUpperCase() !== product.company || normCode_(vals[i][1]) !== product.code) continue;
-      var t = str_(vals[i][2]).toUpperCase(), q = num_(vals[i][3]) || 0;
-      if (t === 'IN') bal += q; else if (t === 'OUT') bal -= q;
+      txns.push({
+        type: str_(vals[i][2]).toUpperCase(), qty: num_(vals[i][3]) || 0,
+        lot: normCode_(vals[i][15]), crop: str_(vals[i][16]), variety: str_(vals[i][17]), receivedDate: dayStr_(vals[i][18])
+      });
     }
   }
-  return round4_(bal);
+  var total = product.opening;
+  txns.forEach(function (t) { total += t.type === 'IN' ? t.qty : (t.type === 'OUT' ? -t.qty : 0); });
+  var lots = {};
+  computeLots_(product, txns).forEach(function (L) { lots[lotKey_(L.lot)] = L; });
+  return { total: round4_(total), lots: lots };
 }
+
+function liveBalance_(product) { return liveStock_(product).total; }
+
+function validateLotNo_(v) {
+  var s = normCode_(v);
+  if (!s) return '';
+  if (s.length > 40 || !/^[A-Za-z0-9฀-๿][A-Za-z0-9฀-๿\-\/\._# ]*$/.test(s)) {
+    throw appError_('BAD_REQUEST', 'Lot No. ใช้ได้เฉพาะตัวอักษร ตัวเลข และ - / . _ # (ไม่เกิน 40 ตัว)');
+  }
+  return s;
+}
+
+function validateDay_(v, label) {
+  var s = str_(v);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw appError_('BAD_REQUEST', 'กรุณาระบุ' + label + ' (รูปแบบ ปปปป-ดด-วว)');
+  var d = new Date(s + 'T00:00:00Z');
+  if (isNaN(d.getTime()) || d.toISOString().substr(0, 10) !== s) throw appError_('BAD_REQUEST', label + 'ไม่ถูกต้อง');
+  if (s > fmtDate_(new Date(), 'yyyy-MM-dd')) throw appError_('BAD_REQUEST', label + 'ต้องไม่เป็นวันในอนาคต');
+  if (s < '2000-01-01') throw appError_('BAD_REQUEST', label + 'ไม่ถูกต้อง');
+  return s;
+}
+
+function sameText_(a, b) { return str_(a).replace(/^'/, '').toLowerCase() === str_(b).replace(/^'/, '').toLowerCase(); }
 
 /** หา Request ID ที่เคยบันทึกแล้ว (cache ก่อน แล้วค่อยสแกน 1,000 แถวล่าสุด) */
 function findByRequestId_(requestId) {
@@ -91,6 +120,12 @@ function commitMovement_(spec) {
   if (!operator) throw appError_('BAD_REQUEST', 'กรุณาระบุชื่อผู้ดำเนินการ');
   var requestId = validateRequestId_(spec.requestId);
 
+  // ข้อมูล Lot (ตรวจรูปแบบก่อนเข้า lock)
+  var lot = validateLotNo_(spec.lot);
+  var crop = safeText_(spec.crop, 80), variety = safeText_(spec.variety, 80);
+  var receivedDate = '';
+  if (spec.type === 'IN' && !spec.relatedId) receivedDate = validateDay_(spec.receivedDate, 'วันที่รับเข้า');
+
   return withLock_(function () {
     var dup = findByRequestId_(requestId);
     if (dup) {
@@ -102,7 +137,8 @@ function commitMovement_(spec) {
     var product = findProductFresh_(company, code);
     if (product.status !== 'ACTIVE') throw appError_('INACTIVE', 'สินค้านี้ถูกปิดการใช้งาน ไม่สามารถทำรายการได้');
 
-    var before = liveBalance_(product);
+    var stock = liveStock_(product);
+    var before = stock.total;
     var after = spec.type === 'IN' ? round4_(before + qty) : round4_(before - qty);
     if (spec.type === 'OUT' && qty > before + 1e-9) {
       throw appError_('INSUFFICIENT_STOCK',
@@ -110,14 +146,52 @@ function commitMovement_(spec) {
         { balance: before, requested: qty });
     }
 
+    var L = stock.lots[lotKey_(lot)] || null;
+    var lotLabel = lot || 'ยอดยกมา / ไม่ระบุ Lot';
+    if (spec.type === 'IN' && !spec.relatedId) {
+      if (CONFIG.LOT_REQUIRED_CATEGORIES.indexOf(product.category) >= 0) {
+        if (!crop) throw appError_('LOT_REQUIRED', 'กรุณาระบุชนิด (เมล็ด/ผลิตภัณฑ์)');
+        if (!variety) throw appError_('LOT_REQUIRED', 'กรุณาระบุสายพันธุ์');
+        if (!lot) throw appError_('LOT_REQUIRED', 'กรุณาระบุ Lot No.');
+      }
+      // Lot เดิม: ชนิด/สายพันธุ์ต้องตรงกับที่เคยรับเข้า
+      if (L && lot) {
+        if ((L.crop && crop && !sameText_(L.crop, crop)) || (L.variety && variety && !sameText_(L.variety, variety))) {
+          throw appError_('LOT_MISMATCH', 'Lot ' + lot + ' เคยรับเข้าเป็น ' + L.crop + ' / ' + L.variety +
+            ' — ชนิดหรือสายพันธุ์ไม่ตรงกัน กรุณาตรวจสอบ Lot No.', { lot: L });
+        }
+        if (!crop) crop = L.crop;
+        if (!variety) variety = L.variety;
+      }
+    } else {
+      // ตัดออก (หรือรายการย้อนกลับ): ต้องตัดจาก Lot ที่มีอยู่ และห้ามเกินยอดของ Lot
+      if (spec.type === 'OUT') {
+        var lotBal = L ? L.balance : 0;
+        if (qty > lotBal + 1e-9) {
+          throw appError_('INSUFFICIENT_LOT',
+            'ยอดใน Lot ' + lotLabel + ' ไม่พอ: คงเหลือ ' + Math.max(0, lotBal) + ' ' + product.unit + ' แต่ต้องการเบิก ' + qty,
+            { lot: lot, balance: lotBal, requested: qty });
+        }
+      }
+      if (L) {
+        lot = L.lot || lot;
+        crop = crop || L.crop; variety = variety || L.variety;
+        receivedDate = receivedDate || L.receivedDate || '';
+      }
+      if (!receivedDate && spec.receivedDate) receivedDate = dayStr_(spec.receivedDate);
+    }
+    var lotAfter = round4_((L ? L.balance : 0) + (spec.type === 'IN' ? qty : -qty));
+
     var id = nextTxnId_();
     var now = new Date();
     var row = [id, now, company, code, spec.type, qty, before, after,
       safeText_(spec.ref, 100), operator, safeText_(spec.remark, 500),
       product.name, product.unit, requestId, safeText_(spec.relatedId, 40),
-      spec.session.role, spec.session.token.substr(0, 8)];
+      spec.session.role, spec.session.token.substr(0, 8),
+      safeText_(lot, 40), crop, variety, receivedDate, lotAfter];
     var sh = sheet_(CONFIG.SHEETS.TRANSACTIONS);
     var at = sh.getLastRow() + 1;
+    sh.getRange(at, 18, 1, 4).setNumberFormat('@');
     sh.getRange(at, 1, 1, row.length).setValues([row]);
     SpreadsheetApp.flush();
 
@@ -130,6 +204,7 @@ function commitMovement_(spec) {
       txn: txn,
       balanceBefore: before,
       balanceAfter: after,
+      lotAfter: lotAfter,
       stockStatus: stockStatus_(after, effectiveMin_(product)),
       product: { company: company, code: code, name: product.name, unit: product.unit }
     };
@@ -142,7 +217,8 @@ function apiStockIn_(p) {
   var s = requirePermission_(p, 'stock.in');
   return commitMovement_({
     type: 'IN', company: p.company, code: p.code, qty: p.qty,
-    ref: p.ref, operator: p.operator, remark: p.remark, requestId: p.requestId, session: s
+    ref: p.ref, operator: p.operator, remark: p.remark, requestId: p.requestId, session: s,
+    lot: p.lot, crop: p.crop, variety: p.variety, receivedDate: p.receivedDate
   });
 }
 
@@ -153,7 +229,8 @@ function apiStockOut_(p) {
   var remark = purpose + (str_(p.remark) ? ' — ' + str_(p.remark) : '');
   return commitMovement_({
     type: 'OUT', company: p.company, code: p.code, qty: p.qty,
-    ref: p.ref, operator: p.operator, remark: remark, requestId: p.requestId, session: s
+    ref: p.ref, operator: p.operator, remark: remark, requestId: p.requestId, session: s,
+    lot: p.lot
   });
 }
 
@@ -175,7 +252,8 @@ function apiReverseTransaction_(p) {
     type: orig.type === 'IN' ? 'OUT' : 'IN',
     company: orig.company, code: orig.code, qty: orig.qty,
     ref: id, operator: p.operator, remark: 'REVERSAL of ' + id + ': ' + reason,
-    requestId: p.requestId, relatedId: id, session: s
+    requestId: p.requestId, relatedId: id, session: s,
+    lot: orig.lot, crop: orig.crop, variety: orig.variety, receivedDate: orig.receivedDate
   });
   audit_('TXN_REVERSED', s.role, s.client, id + ' -> ' + (res.txn && res.txn.id));
   return res;

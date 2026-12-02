@@ -83,7 +83,22 @@ window.App = window.App || {};
     statusClass: { IN: 'in', LOW: 'low', OUT: 'out' },
     pill: function (st) { return '<span class="pill ' + U.statusClass[st] + '">' + U.statusLabel[st] + '</span>'; },
     coColor: function (c) { return (APP_CONFIG.COMPANY_COLORS || {})[c] || '#64748B'; },
-    coBadge: function (c) { return '<span class="co-badge" style="background:' + U.coColor(c) + '">' + U.esc(c) + '</span>'; },
+    /** แสดง Lot No. (ว่าง = ยอดยกมา / ไม่ระบุ Lot) */
+    lotLabel: function (t, bare) {
+      if (!t || !t.lot) return '<span class="muted small">ยอดยกมา / ไม่ระบุ Lot</span>';
+      return '<span class="lot-tag">' + U.esc(t.lot) + '</span>' + (!bare && t.variety ? ' <span class="muted small">' + U.esc(t.variety) + '</span>' : '');
+    },
+    coLogoSrc: function (c) { return (APP_CONFIG.COMPANY_LOGOS || {})[c] || ''; },
+    /** โลโก้บริษัท (วงกลม) — ถ้าไม่มีไฟล์ใช้ตัวอักษรย่อแทน */
+    coLogo: function (c, size) {
+      var src = U.coLogoSrc(c), s = size || 20;
+      if (!src) return '<span class="co-ico txt" style="width:' + s + 'px;height:' + s + 'px;background:' + U.coColor(c) + '">' + U.esc(String(c).charAt(0)) + '</span>';
+      return '<img class="co-ico" src="' + src + '" alt="' + U.esc(c) + '" width="' + s + '" height="' + s + '" loading="lazy" decoding="async">';
+    },
+    coBadge: function (c) {
+      var col = U.coColor(c);
+      return '<span class="co-badge" style="color:' + col + ';background:' + col + '14;border-color:' + col + '33">' + U.coLogo(c, 16) + U.esc(c) + '</span>';
+    },
     vibrate: function (ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} },
     beep: function () {
       try {

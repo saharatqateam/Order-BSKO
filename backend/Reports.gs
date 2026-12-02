@@ -8,7 +8,8 @@ var REPORT_TYPES = {
   STOCK_OUT: 'Stock Out Report',
   TRANSACTIONS: 'Transaction History Report',
   LOW_STOCK: 'Low Stock Report',
-  COMPANY: 'Company Inventory Report'
+  COMPANY: 'Company Inventory Report',
+  LOTS: 'Stock by Lot Report'
 };
 
 function apiGetReport_(p) {
@@ -66,13 +67,31 @@ function apiGetReport_(p) {
       var r = g[k];
       return [r.company, cname(r.company), r.category, r.items, round4_(r.inR), round4_(r.outR), round4_(r.bal), r.low, r.out];
     });
+  } else if (type === 'LOTS') {
+    columns = ['Company', 'Company Name', 'Product Code', 'Product Name', 'Category', 'Unit', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Received', 'Issued', 'Lot Balance'];
+    var byProduct = {};
+    txns.forEach(function (t) {
+      if (to && t.day > to) return;
+      (byProduct[key_(t.company, t.code)] = byProduct[key_(t.company, t.code)] || []).push(t);
+    });
+    rows = [];
+    products.slice().sort(sortP).forEach(function (x) {
+      computeLots_(x, byProduct[key_(x.company, x.code)] || []).forEach(function (L) {
+        if (Math.abs(L.balance) < 1e-9) return;
+        rows.push([x.company, cname(x.company), x.code, x.name, x.category, x.unit,
+          L.lot || 'ยอดยกมา / ไม่ระบุ Lot', L.crop, L.variety, L.receivedDate,
+          round4_(L.opening + L.inQty), L.outQty, L.balance]);
+      });
+    });
   } else {
-    columns = ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark'];
+    columns = ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit',
+      'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark'];
     var want = type === 'STOCK_IN' ? 'IN' : (type === 'STOCK_OUT' ? 'OUT' : null);
     rows = txns.filter(function (t) { return inRange(t) && (!want || t.type === want); })
       .sort(function (a, b) { return a.company < b.company ? -1 : a.company > b.company ? 1 : (a.ts < b.ts ? -1 : 1); })
       .map(function (t) {
-        return [fmtDate_(new Date(t.ts)), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit, t.before, t.after, t.ref, t.operator, t.remark];
+        return [fmtDate_(new Date(t.ts)), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit,
+          t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.ref, t.operator, t.remark];
       });
   }
 

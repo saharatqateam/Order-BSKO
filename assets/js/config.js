@@ -16,6 +16,10 @@ window.APP_CONFIG = {
     xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
     html2pdf: 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'
   },
-  COMPANY_COLORS: { BSI: '#2563EB', KSI: '#7C3AED', SPK: '#0D9488', OBI: '#DB2777' },
+  // สีหลักจากโลโก้แต่ละบริษัท
+  COMPANY_COLORS: { BSI: '#2E3192', KSI: '#E9781E', SPK: '#0B5A3A', OBI: '#0596CF' },
+  COMPANY_LOGOS: { BSI: 'assets/img/logos/bsi.png', KSI: 'assets/img/logos/ksi.png', SPK: 'assets/img/logos/spk.png', OBI: 'assets/img/logos/obi.png' },
+  // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. เมื่อรับเข้า (ต้องตรงกับ Backend)
+  LOT_CATEGORIES: ['SEED', 'BIO'],
   STOCK_OUT_PURPOSES: ['เบิกขาย / ส่งลูกค้า', 'เบิกใช้ภายใน', 'ส่งตัวอย่าง', 'แปลงทดลอง / R&D', 'สินค้าเสียหาย / หมดอายุ', 'โอนย้ายคลัง', 'อื่น ๆ']
 };
