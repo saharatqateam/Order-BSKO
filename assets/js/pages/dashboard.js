@@ -101,7 +101,7 @@
           return rec.map(function (t) {
             return '<a class="list-row click" href="#/product/' + t.company + '/' + encodeURIComponent(t.code) + '"><span class="type ' + t.type + '">' + t.type + '</span>' +
               '<div class="grow"><div class="t1">' + U.esc(t.name) + '</div><div class="t2">' + U.esc(t.company) + (t.lot ? ' · Lot ' + U.esc(t.lot) : '') + ' · ' + U.dateTime(t.ts) + '</div></div>' +
-              '<div class="num db-qty" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<span class="qu-u">' + U.esc(t.unit || '') + '</span></div></a>';
+              '<div class="num db-qty" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + U.qtyUnit(t.qty, t.unit, t.type === 'IN' ? '+' : '−') + '</div></a>';
           }).join('');
         })() + '</div></div></div></div>';
 

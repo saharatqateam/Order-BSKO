@@ -85,13 +85,13 @@
             details =
               '<div class="fgroup-title"><span>1</span> ข้อมูล Lot</div>' +
               '<div class="form-grid c3">' +
-              field('mvLot', 'Lot No.', req, '<input class="input mono" id="mvLot" list="dlLot" maxlength="40" placeholder="เช่น L2612-01" autocomplete="off" autocapitalize="characters" spellcheck="false"' + dis + '>', '', '') +
+              field('mvLot', 'Lot No.', req, '<input class="input mono" id="mvLot" list="dlLot" maxlength="40" placeholder="เช่น L2612-01" autocomplete="off" autocapitalize="characters" spellcheck="false"' + dis + '>', 'f-lot', '') +
               field('mvCrop', L.crop, req, '<input class="input" id="mvCrop" list="dlCrop" maxlength="80" placeholder="' + L.cropPh + '" autocomplete="off"' + dis + '>') +
               field('mvVariety', L.variety, req, '<input class="input" id="mvVariety" list="dlVariety" maxlength="80" placeholder="' + L.varietyPh + '" autocomplete="off"' + dis + '>') +
               '</div>' +
               '<div class="fgroup-title"><span>2</span> จำนวนและเอกสาร</div>' +
               '<div class="form-grid c3">' +
-              field('mvQty', 'จำนวนที่รับเข้า', true, qtyInput(dis), '', p ? 'หน่วย: ' + U.esc(p.unit) : '') +
+              field('mvQty', 'จำนวนที่รับเข้า', true, qtyInput(dis), '', '') +
               field('mvDate', 'วันที่รับเข้า', true, '<input class="input" id="mvDate" type="date" max="' + U.ymd() + '" value="' + U.ymd() + '"' + dis + '>') +
               field('mvRef', 'เลขที่เอกสาร', false, '<input class="input" id="mvRef" maxlength="100" placeholder="PO / ใบส่งของ"' + dis + '>') +
               field('mvOp', 'ผู้รับสินค้า', true, '<input class="input" id="mvOp" maxlength="100" value="' + U.esc(S.operator()) + '" placeholder="ชื่อ-นามสกุล"' + dis + '>') +
@@ -117,7 +117,7 @@
               '<div id="mvLots" class="lot-list">' + lotListHtml() + '</div>' +
               '<div class="fgroup-title"><span>2</span> จำนวนและผู้เบิก</div>' +
               '<div class="form-grid c3">' +
-              field('mvQty', 'จำนวนที่ตัดออก', true, qtyInput(dis), '', p ? 'หน่วย: ' + U.esc(p.unit) : '') +
+              field('mvQty', 'จำนวนที่ตัดออก', true, qtyInput(dis), '', '') +
               field('mvPurpose', 'วัตถุประสงค์', true, '<select class="select input" id="mvPurpose"' + dis + '><option value="">— เลือก —</option>' +
                 APP_CONFIG.STOCK_OUT_PURPOSES.map(function (x) { return '<option>' + U.esc(x) + '</option>'; }).join('') + '</select>') +
               field('mvRef', 'เลขที่เอกสาร', false, '<input class="input" id="mvRef" maxlength="100" placeholder="ใบเบิก / SO"' + dis + '>') +
@@ -146,7 +146,7 @@
               '</div>' + (IN && st.company ? '<div class="hint">ไม่พบสินค้าในระบบ? กด <b>สินค้าใหม่</b> เพื่อเพิ่มรหัสสินค้าแล้วรับเข้าได้ทันที</div>' : '')) +
             '</div></div>' +
             // 3 — details
-            '<div class="step"><div class="step-n">3</div><div class="step-body"><div class="step-title">รายละเอียดการ' + T.verb + (IN && p && req ? ' <span class="muted small" style="font-weight:500">· ' + U.esc(S.categoryName(p.category)) + ' ต้องระบุชนิด สายพันธุ์ และ Lot</span>' : '') + '</div>' +
+            '<div class="step"><div class="step-n">3</div><div class="step-body"><div class="step-title">รายละเอียดการ' + T.verb + (IN && p && req ? ' <span class="muted small st-sub" style="font-weight:500">' + U.esc(S.categoryName(p.category)) + ' ต้องระบุชนิด สายพันธุ์ และ Lot</span>' : '') + '</div>' +
             details + '</div></div>' +
             '</div>' +
             '<div class="card card-pad summary-card" id="mvSummary"></div></div>';
@@ -158,7 +158,9 @@
         }
 
         function qtyInput(dis) {
-          return '<input class="input num qty" id="mvQty" type="text" inputmode="decimal" placeholder="0" autocomplete="off"' + dis + '>';
+          var u = st.product ? st.product.unit : '';
+          return '<div class="in-suffix"><input class="input num qty" id="mvQty" type="text" inputmode="decimal" placeholder="0" autocomplete="off"' + dis + '>' +
+            (u ? '<span class="sfx">' + U.esc(u) + '</span>' : '') + '</div>';
         }
 
         function productCard() {
@@ -268,7 +270,7 @@
           var hint = U.$('#mvQtyHint', view);
           if (hint && p) hint.innerHTML = over
             ? '<span style="color:var(--danger);font-weight:600">เกินยอดใน Lot (' + U.num(lotBal != null ? lotBal : bal) + ' ' + U.esc(p.unit) + ')</span>'
-            : 'หน่วย: ' + U.esc(p.unit) + (!IN && L ? ' · ตัดได้สูงสุด ' + U.num(lotBal) : '');
+            : (!IN && L ? 'ตัดได้สูงสุด ' + U.num(lotBal) + ' ' + U.esc(p.unit) : '');
 
           var lotTxt = '–';
           if (IN) {

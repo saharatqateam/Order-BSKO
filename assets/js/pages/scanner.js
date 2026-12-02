@@ -256,16 +256,21 @@
       }
       function status(t) { U.$('#scanStatus', view).textContent = t; }
 
+      var starting = false;
       function start() {
+        if (starting || engine.running()) return;
+        starting = true;
         U.unlockAudio();   // ต้องเรียกจากการแตะ เพื่อให้มีเสียงตอนสแกนติด (iOS)
         var b = U.$('#camStart', view);
         App.ui.btnBusy(b, true, 'กำลังเปิดกล้อง…');
         U.$('#camErr', view).classList.add('hidden');
         engine.start().then(function () {
+          starting = false;
           if (!alive) return engine.stop();
           setRunning(true);
           status('เล็ง Barcode ให้อยู่ในกรอบ');
         }).catch(function (e) {
+          starting = false;
           App.ui.btnBusy(b, false);
           var box = U.$('#camErr', view);
           box.innerHTML = I('alert') + '<div>' + U.esc(e.message) + '</div>';
@@ -337,7 +342,18 @@
         onEnter: function (v) { if (v) showResult(v, false); }
       });
 
-      return function () { alive = false; engine.stop(); };
+      // กดปุ่ม/ไอคอนสแกน → เปิดกล้องทันที (ไม่ต้องกด "เปิดกล้อง" อีกครั้ง)
+      start();
+      // อยู่หน้าสแกนแล้วกดไอคอนสแกนซ้ำ (กล้องปิดอยู่) → เปิดกล้อง
+      var reTap = function (e) {
+        var a = e.target.closest && e.target.closest('a[href="#/scanner"]');
+        if (!a || engine.running()) return;
+        e.preventDefault();
+        if (!U.$('#idle', view).classList.contains('hidden')) start();
+      };
+      document.addEventListener('click', reTap, true);
+
+      return function () { alive = false; document.removeEventListener('click', reTap, true); engine.stop(); };
     },
 
     /** เปิดกล้องในหน้าต่าง modal แล้วคืนค่า code ที่สแกนได้ (ใช้ในหน้า Stock In/Out) */

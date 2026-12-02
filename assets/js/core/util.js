@@ -18,9 +18,13 @@ window.App = window.App || {};
     },
     num: function (n) { return n == null || n === '' || isNaN(n) ? '–' : nf.format(Number(n)); },
     int: function (n) { return n == null || isNaN(n) ? '–' : nf0.format(Number(n)); },
-    /** ยอดคงเหลือ + หน่วยต่อท้ายบรรทัดเดียวกัน (ติดลบเป็นสีแดง) เช่น "-1,310 Seeds" */
-    qtyUnit: function (n, unit) {
-      return '<span class="qu' + (Number(n) < 0 ? ' neg' : '') + '"><b>' + U.num(n) + '</b>' + (unit ? '<span class="u">' + U.esc(unit) + '</span>' : '') + '</span>';
+    /** ตัวเลข + หน่วยต่อท้าย จัดแนวแบบบัญชี: จุดทศนิยมตรงกัน หน่วยกว้างเท่ากัน (ติดลบเป็นสีแดง)
+     *  sign = '+' / '−' สำหรับรายการเคลื่อนไหว */
+    qtyUnit: function (n, unit, sign) {
+      var s = U.num(n), i = s.lastIndexOf('.');
+      var ip = i < 0 ? s : s.slice(0, i), fp = i < 0 ? '' : s.slice(i);
+      return '<span class="qu' + (!sign && Number(n) < 0 ? ' neg' : '') + '"><b>' + (sign || '') + ip + '<span class="qf">' + fp + '</span></b>' +
+        '<span class="u" title="' + U.esc(unit || '') + '">' + U.esc(unit || '') + '</span></span>';
     },
     compact: function (n) {
       n = Number(n) || 0;

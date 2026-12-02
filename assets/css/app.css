@@ -269,12 +269,14 @@ table.t tbody tr.click:hover { background: #F8FAFD; }
 table.t .r { text-align: right; }
 table.t .nowrap, .nowrap { white-space: nowrap; }
 /* ยอด + หน่วยต่อท้าย (บรรทัดเดียวกัน) */
-.qu { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.qu b { font-size: 15px; font-weight: 700; }
+/* จัดแนวแบบบัญชี: เลขชิดขวา จุดทศนิยมตรงกัน (ช่องทศนิยมกว้างคงที่) หน่วยกว้างคงที่ชิดซ้าย */
+.qu { white-space: nowrap; font-variant-numeric: tabular-nums lining-nums; display: inline-flex; align-items: baseline; justify-content: flex-end; }
+.qu b { font-size: 15px; font-weight: 700; color: inherit; }
+.qu .qf { display: inline-block; min-width: 1.9em; text-align: left; }
 .qu.neg b { color: var(--danger); }
+.qu .u { display: inline-block; width: 3.4em; margin-left: 6px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .n-u { margin-left: 6px; font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .n.neg { color: var(--danger); }
-.qu .u, .qu-u { margin-left: 5px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .t-name { font-weight: 550; max-width: 420px; }
 .t-foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; color: var(--secondary); font-size: 12.5px; gap: 10px; flex-wrap: wrap; }
 
@@ -896,6 +898,39 @@ details.lot-q[open] > summary { margin-bottom: 4px; }
   .form-grid, .form-grid.c3 { gap: 12px 12px; }
   .lot-opt .l2 { white-space: normal; }
   details.lot-q { padding: 2px 12px 12px; }
+}
+
+/* ===== ฟอร์มรับเข้า / ตัดออก (v1.5.2) — กระชับ ไม่มีพื้นที่ว่างไร้ประโยชน์ ===== */
+/* หัวข้อกลุ่มย่อย: ป้ายเล็กเรียบ ๆ + เส้นบาง แทนวงกลมตัวเลขซ้อน */
+.fgroup-title { font-size: 12px; font-weight: 700; color: var(--secondary); text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 10px; gap: 10px; }
+.fgroup-title::after { content: ''; flex: 1; height: 1px; background: rgba(15, 27, 51, .08); }
+.fgroup-title > span:first-child { display: none; }
+details.lot-q > summary .fgroup-title::after { display: none; }
+.step-title .st-sub::before { content: '· '; }
+/* จำนวน: หน่วยอยู่ในช่อง (ไม่ต้องมีบรรทัด "หน่วย:" แยก) */
+.in-suffix { position: relative; }
+.in-suffix .input { width: 100%; padding-right: 64px; }
+.in-suffix .sfx { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: 600; color: var(--secondary); pointer-events: none; }
+/* ช่องวันที่: สูงเท่าช่องอื่น ข้อความอยู่กึ่งกลางแนวตั้ง ชิดซ้ายตรงกับช่องอื่น (iOS Safari) */
+input[type="date"].input { display: flex; align-items: center; line-height: normal; padding-top: 0; padding-bottom: 0; }
+input[type="date"].input::-webkit-date-and-time-value { text-align: left; margin: 0; padding: 0; line-height: normal; }
+input[type="date"].input::-webkit-datetime-edit { padding: 0; display: flex; align-items: center; height: 100%; }
+@media (max-width: 900px) { input[type="date"].input { height: 42px; min-height: 42px; } }
+@media (max-width: 640px) {
+  /* ขั้นตอน: เลขขั้นอยู่บรรทัดเดียวกับหัวข้อ เนื้อหาใช้ความกว้างเต็ม (ไม่เยื้อง) */
+  .mv-grid .step { position: relative; display: block; padding: 14px 14px 16px; }
+  .mv-grid .step-n { position: absolute; left: 14px; top: 14px; margin: 0; }
+  .mv-grid .step-title { padding-left: 32px; min-height: 22px; line-height: 22px; margin-bottom: 10px; }
+  .mv-grid .step-title .st-sub { display: block; line-height: 1.4; margin-top: 2px; }
+  .mv-grid .step-title .st-sub::before { content: none; }
+  .fgroup-title { margin: 14px 0 8px; }
+  .form-grid.c3 { gap: 10px; }
+  .form-grid.c3 > .f-lot { grid-column: 1 / -1; }   /* Lot เต็มแถว → ชนิด + สายพันธุ์ คู่กันพอดี */
+  .form-grid .span2 { grid-column: 1 / -1; }
+  .field { gap: 5px; }
+  .field label { font-size: 13.5px; }
+  details.lot-q { margin-top: 14px; }
 }
 
 @media print {
