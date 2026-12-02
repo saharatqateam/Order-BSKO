@@ -100,13 +100,34 @@ window.App = window.App || {};
       return '<span class="co-badge" style="color:' + col + ';background:' + col + '14;border-color:' + col + '33">' + U.coLogo(c, 16) + U.esc(c) + '</span>';
     },
     vibrate: function (ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} },
+    /** iOS/Android ต้อง "ปลดล็อก" เสียงจากการแตะของผู้ใช้ก่อน — เรียกตอนกดปุ่ม (เช่น เปิดกล้อง) */
+    unlockAudio: function () {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'transient') navigator.audioSession.type = 'transient';
+        var ctx = U._actx(); if (!ctx) return;
+        if (ctx.state === 'suspended') ctx.resume();
+        var b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
+        s.buffer = b; s.connect(ctx.destination); s.start(0);
+      } catch (e) {}
+    },
+    _actx: function () {
+      var Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return null;
+      return U._ac || (U._ac = new Ctx());
+    },
+    /** เสียง "ติ๊ด" 2 โทนเมื่อสแกนสำเร็จ */
     beep: function () {
       try {
-        var Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
-        var ctx = U._ac || (U._ac = new Ctx());
-        var o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = 'sine'; o.frequency.value = 1320; g.gain.value = 0.08;
-        o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.12);
+        var ctx = U._actx(); if (!ctx) return;
+        if (ctx.state === 'suspended') ctx.resume();
+        var t = ctx.currentTime + 0.01;
+        [[1760, 0], [2349, 0.085]].forEach(function (n) {
+          var o = ctx.createOscillator(), g = ctx.createGain(), at = t + n[1];
+          o.type = 'square'; o.frequency.value = n[0];
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(0.18, at + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.1);
+          o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + 0.11);
+        });
       } catch (e) {}
     }
   };

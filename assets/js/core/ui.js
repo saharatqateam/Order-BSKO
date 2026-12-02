@@ -16,6 +16,9 @@
   };
 
   /* ---------------- Modal ---------------- */
+  var openModals = [];
+  /** ปิดหน้าต่างที่เปิดค้างทั้งหมด (เรียกเมื่อเปลี่ยนหน้า — กันหน้าต่าง PIN ซ้อนกัน) */
+  UI.closeAll = function () { openModals.slice().forEach(function (c) { c(null); }); };
   UI.modal = function (opts) {
     var ov = U.h('<div class="overlay" role="dialog" aria-modal="true"><div class="modal ' + (opts.wide ? 'wide' : '') + '">' +
       '<div class="modal-head"><div><h2>' + U.esc(opts.title || '') + '</h2>' + (opts.subtitle ? '<div class="muted small">' + opts.subtitle + '</div>' : '') + '</div>' +
@@ -26,6 +29,7 @@
     var closed = false;
     function close(val) {
       if (closed) return; closed = true;
+      var oi = openModals.indexOf(close); if (oi >= 0) openModals.splice(oi, 1);
       document.removeEventListener('keydown', onKey);
       ov.remove();
       if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) {}
@@ -38,6 +42,7 @@
     });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(ov);
+    openModals.push(close);
     var m = { el: ov.querySelector('.modal'), close: close };
     opts.onOpen && opts.onOpen(m);
     var f = ov.querySelector('[autofocus]') || ov.querySelector('.modal-foot .btn.primary, .modal-foot .btn.danger, .modal-foot .btn.success');

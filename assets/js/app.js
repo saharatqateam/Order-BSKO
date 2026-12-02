@@ -35,7 +35,9 @@
     var page = App.pages[pageKey];
     if (!page) { location.hash = '#/dashboard'; return; }
     document.body.classList.remove('nav-open');
+    document.body.setAttribute('data-page', r.id);
     if (current.cleanup) { try { current.cleanup(); } catch (e) {} }
+    if (current.id !== null && (current.id !== r.id || JSON.stringify(current.params) !== JSON.stringify(r.params))) App.ui.closeAll();
     current = { id: r.id, params: r.params, nav: nav, cleanup: null };
     highlight(r.id === 'product' ? 'inventory' : r.id);
     document.title = page.title + ' · BSKO Inventory';
@@ -69,7 +71,7 @@
       '<div class="brand-logos lg" style="margin-bottom:18px">' + ['BSI', 'KSI', 'SPK', 'OBI'].map(function (c) { return U.coLogo(c, 40); }).join('') + '</div>' +
       '<h1 style="margin:0 0 6px;letter-spacing:-.03em">ยินดีต้อนรับสู่ BSKO Inventory</h1>' +
       '<div class="muted" style="margin-bottom:22px">เชื่อมต่อกับ Google Apps Script Web App ที่ Deploy แล้ว เพื่อเริ่มใช้งานกับข้อมูลจริงใน Google Sheets</div>' +
-      '<div class="field"><label for="obUrl">Web App URL</label><input class="input mono" id="obUrl" placeholder="https://script.google.com/macros/s/…/exec" style="font-size:13px"></div>' +
+      '<div class="field"><label for="obUrl">Web App URL</label><input class="input mono" id="obUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>' +
       '<button class="btn primary lg block" id="obGo" style="margin-top:14px">เชื่อมต่อ</button>' +
       '<div class="muted small" style="margin-top:18px">ยังไม่ได้ Deploy? ดูขั้นตอนใน docs/INSTALL.md' + (location.hostname === 'localhost' ? ' · <a href="#" id="obLocal" style="text-decoration:underline">ทดลองโหมด Local (ฐานข้อมูลจำลองในเครื่อง)</a>' : '') + '</div></div></div>';
     U.$('#obGo').onclick = function () {
@@ -158,6 +160,9 @@
       if (S.isStaff()) App.ui.confirm({ title: 'ออกจากโหมดทำรายการ?', body: '<div class="muted">กลับสู่โหมด Viewer — ต้องกรอก PIN ใหม่เมื่อต้องการทำรายการ</div>', okText: 'ออก' }).then(function (y) { if (y) App.logout(); });
       else App.ui.pin();
     };
+    // ปลดล็อกเสียงตั้งแต่การแตะครั้งแรก (iOS ไม่ยอมเล่นเสียงก่อนผู้ใช้แตะหน้าจอ)
+    var unlock = function () { U.unlockAudio(); document.removeEventListener('touchend', unlock, true); document.removeEventListener('click', unlock, true); };
+    document.addEventListener('touchend', unlock, true); document.addEventListener('click', unlock, true);
     var bell = U.$('#bellBtn'), drop = U.$('#bellDrop');
     bell.onclick = function (e) { e.stopPropagation(); drop.classList.toggle('hidden'); };
     document.addEventListener('click', function (e) { if (!drop.contains(e.target)) drop.classList.add('hidden'); });

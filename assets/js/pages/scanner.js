@@ -19,7 +19,10 @@
             experimentalFeatures: { useBarCodeDetectorIfSupported: true }
           });
           var source = camIdx >= 0 && cams[camIdx] ? { deviceId: { exact: cams[camIdx].id } } : { facingMode: 'environment' };
-          return inst.start(source, { fps: 12, disableFlip: false }, function (text) {
+          // ความละเอียดสูงขึ้น + โฟกัสต่อเนื่อง ช่วยให้อ่าน Barcode แบบ 1D (Code 128 / EAN) ได้ไวขึ้นบน iPhone
+          var vc = {}; for (var k in source) vc[k] = source[k];
+          vc.width = { ideal: 1280 }; vc.height = { ideal: 720 }; vc.advanced = [{ focusMode: 'continuous' }];
+          return inst.start(source, { fps: 15, disableFlip: false, videoConstraints: vc }, function (text) {
             var now = Date.now();
             if (text === last.code && now - last.at < 3000) return;   // ignore accidental repeat
             last = { code: text, at: now };
@@ -60,25 +63,30 @@
   App.pages.scanner = {
     title: 'Barcode Scanner',
     render: function (view) {
-      var engine = null, alive = true, lastCode = '';
+      var engine = null, alive = true, paused = false;
+      /* หน้าเดียวจบ: กล้อง (บน) → ช่องพิมพ์รหัส → ผลการสแกน (ล่าง) ไม่ต้องเลื่อนหน้าจอ */
       view.innerHTML =
-        '<div class="scan-page"><div class="page-head"><div><h1>Barcode Scanner</h1><div class="sub">สแกนด้วยกล้องมือถือ รองรับ Code 128, EAN-13, EAN-8, QR Code</div></div></div>' +
-        '<div class="scan-layout">' +
-        '<div><div class="scan-stage" id="stage"><div id="reader"></div>' +
-        '<div class="scan-idle" id="idle"><div><div class="ei">' + I('camera') + '</div><div style="font-weight:650;font-size:17px">พร้อมสแกน</div><div style="opacity:.7;margin:6px 0 18px">เล็ง Barcode ให้อยู่ในกรอบ ระบบจะค้นหาสินค้าอัตโนมัติ</div>' +
+        '<div class="scan-page">' +
+        '<div class="scan-cam"><div class="scan-stage" id="stage"><div id="reader"></div>' +
+        '<div class="scan-idle" id="idle"><div><div class="ei">' + I('camera') + '</div>' +
+        '<div class="scan-idle-t">พร้อมสแกน Barcode</div><div class="scan-idle-s">Code 128 · EAN-13 · EAN-8 · QR Code</div>' +
         '<button class="btn primary lg" id="camStart">' + I('camera') + ' เปิดกล้อง</button></div></div>' +
         '<div class="scan-frame hidden" id="frame"><i></i><div class="scan-line"></div></div>' +
         '<div class="scan-flash" id="flash"></div>' +
-        '<div class="scan-status hidden" id="scanStatus">กำลังค้นหา Barcode…</div>' +
-        '<div class="scan-controls hidden" id="ctrls"><button class="btn" id="camFlip" aria-label="สลับกล้อง">' + I('flip') + '</button>' +
-        '<button class="btn primary" id="camStop">' + I('cameraOff') + ' ปิดกล้อง</button></div></div>' +
-        '<div class="alert warn hidden" id="camErr" style="margin-top:12px"></div></div>' +
-        '<div><div class="card card-pad"><div class="field"><label for="manual">' + I('keyboard') + ' หรือพิมพ์ Product Code / Barcode</label>' +
-        '<div class="prod-pick"><input class="input" id="manual" placeholder="เช่น 1101011020" autocomplete="off" enterkeyhint="search"><div class="dropdown hidden" id="manualDrop"></div></div></div></div>' +
-        '<div id="result" style="margin-top:16px">' + hint() + '</div></div></div></div>';
+        '<div class="scan-status hidden" id="scanStatus">เล็ง Barcode ให้อยู่ในกรอบ</div>' +
+        '<button class="scan-again hidden" id="scanNext">' + I('scan') + '<span>แตะเพื่อสแกนต่อ</span></button>' +
+        '<div class="scan-ctrls hidden" id="ctrls">' +
+        '<button class="glass-btn" id="camFlip" aria-label="สลับกล้อง" title="สลับกล้อง">' + I('flip') + '</button>' +
+        '<button class="glass-btn" id="camStop" aria-label="ปิดกล้อง" title="ปิดกล้อง">' + I('cameraOff') + '</button></div></div>' +
+        '<div class="alert warn hidden" id="camErr"></div></div>' +
+        '<div class="scan-side">' +
+        '<div class="scan-manual prod-pick">' + I('keyboard') +
+        '<input class="input" id="manual" placeholder="หรือพิมพ์ Product Code / Barcode" autocomplete="off" enterkeyhint="search" inputmode="search">' +
+        '<div class="dropdown hidden" id="manualDrop"></div></div>' +
+        '<div class="scan-out" id="result">' + hint() + '</div></div></div>';
 
       function hint() {
-        return '<div class="card">' + App.ui.empty('ยังไม่มีผลการสแกน', 'ผลลัพธ์จะแสดงที่นี่ พร้อมปุ่มรับเข้า / ตัดสต๊อกทันที', 'barcode') + '</div>';
+        return '<div class="scan-hint">' + I('barcode') + '<div><b>ยังไม่มีผลการสแกน</b><div>ผลลัพธ์จะแสดงตรงนี้ พร้อมปุ่มรับเข้า / ตัดสต๊อก</div></div></div>';
       }
 
       var stage = U.$('#stage', view);
@@ -89,17 +97,24 @@
         U.$('#frame', view).classList.toggle('hidden', !on);
         U.$('#ctrls', view).classList.toggle('hidden', !on);
         U.$('#scanStatus', view).classList.toggle('hidden', !on);
-        stage.classList.toggle('fullscreen', false);
+        setPaused(false);
       }
+      function setPaused(on) {
+        paused = on;
+        stage.classList.toggle('hit', on);
+        U.$('#scanNext', view).classList.toggle('hidden', !on);
+      }
+      function status(t) { U.$('#scanStatus', view).textContent = t; }
 
       function start() {
+        U.unlockAudio();   // ต้องเรียกจากการแตะ เพื่อให้มีเสียงตอนสแกนติด (iOS)
         var b = U.$('#camStart', view);
         App.ui.btnBusy(b, true, 'กำลังเปิดกล้อง…');
         U.$('#camErr', view).classList.add('hidden');
         engine.start().then(function () {
           if (!alive) return engine.stop();
           setRunning(true);
-          U.$('#scanStatus', view).textContent = 'กำลังค้นหา Barcode…';
+          status('เล็ง Barcode ให้อยู่ในกรอบ');
         }).catch(function (e) {
           App.ui.btnBusy(b, false);
           var box = U.$('#camErr', view);
@@ -109,51 +124,56 @@
       }
 
       function onCode(code) {
-        lastCode = code;
+        if (paused) return;
         engine.pause();
         U.beep(); U.vibrate(80);
         var fl = U.$('#flash', view); fl.classList.add('on'); setTimeout(function () { fl.classList.remove('on'); }, 60);
-        U.$('#scanStatus', view).textContent = 'สแกนสำเร็จ: ' + code;
+        setPaused(true);
+        status('สแกนสำเร็จ · ' + code);
         showResult(code, true);
+      }
+
+      function resume() {
+        setPaused(false);
+        U.$('#result', view).innerHTML = hint();
+        status('เล็ง Barcode ให้อยู่ในกรอบ');
+        engine.resume();
       }
 
       function showResult(code, fromCamera) {
         var matches = lookup(code);
         var box = U.$('#result', view);
-        var again = fromCamera ? '<button class="btn block lg" id="scanNext" style="margin-top:12px">' + I('scan') + ' สแกนรายการถัดไป</button>' : '';
         if (!matches.length) {
-          box.innerHTML = '<div class="card card-pad scan-result"><div class="alert err">' + I('alert') + '<div><b>ไม่พบสินค้าในระบบ</b><div class="mono">' + U.esc(code) + '</div></div></div>' +
-            '<div class="muted small" style="margin:14px 0 10px">หากเป็นสินค้าที่มีอยู่แล้วแต่ยังไม่มี Barcode สามารถลงทะเบียน Barcode นี้ให้สินค้าได้ (รหัสสินค้าเดิมจะไม่ถูกเปลี่ยน)</div>' +
-            '<button class="btn primary block" id="regBc">' + I('barcode') + ' ลงทะเบียน Barcode นี้ให้สินค้า</button>' + again + '</div>';
+          box.innerHTML = '<div class="card scan-hit miss"><div class="alert err">' + I('alert') + '<div><b>ไม่พบสินค้าในระบบ</b><div class="mono">' + U.esc(code) + '</div></div></div>' +
+            '<div class="muted small" style="margin:8px 0">ถ้าเป็นสินค้าที่มีอยู่แล้วแต่ยังไม่มี Barcode ลงทะเบียนได้ (รหัสสินค้าเดิมไม่เปลี่ยน)</div>' +
+            '<button class="btn primary block" id="regBc">' + I('barcode') + ' ลงทะเบียน Barcode นี้</button></div>';
           U.$('#regBc', view).onclick = function () { App.pages.scanner.registerFlow(null, code, function () { showResult(code, fromCamera); }); };
-        } else {
-          box.innerHTML = '<div class="scan-result">' + (matches.length > 1 ? '<div class="alert info" style="margin-bottom:12px">' + I('info') + '<div>พบ ' + matches.length + ' รายการ (ต่างบริษัท) — เลือกให้ถูกบริษัท</div></div>' : '') +
-            matches.map(function (p, i) {
-              return '<div class="card card-pad" style="margin-bottom:12px"><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">' + U.coBadge(p.company) +
-                '<span class="muted small">' + U.esc(S.companyInfo(p.company).name) + '</span><span style="margin-left:auto">' + U.pill(p.stockStatus) + '</span></div>' +
-                '<div style="font-weight:700;font-size:17px;letter-spacing:-.01em">' + U.esc(p.name) + '</div>' +
-                '<div class="kv" style="margin-top:12px"><div class="k">Product Code</div><div class="v mono">' + U.esc(p.code) + '</div>' +
-                '<div class="k">Barcode</div><div class="v mono">' + U.esc(p.barcode || '–') + '</div>' +
-                '<div class="k">Unit</div><div class="v">' + U.esc(p.unit) + '</div>' +
-                '<div class="k">Current Stock</div><div class="v"><span class="num" style="font-size:24px;font-weight:750" id="bal' + i + '">' + U.num(p.balance) + '</span> ' + U.esc(p.unit) + '</div></div>' +
-                '<div class="grid g-2" style="margin-top:16px;gap:10px">' +
-                '<a class="btn success lg" href="#/stock-in?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '">' + I('in') + ' Stock In</a>' +
-                '<a class="btn danger lg" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '">' + I('out') + ' Stock Out</a></div>' +
-                '<a class="btn ghost block" style="margin-top:8px" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">ดูรายละเอียดและประวัติ ' + I('chevronRight') + '</a></div>';
-            }).join('') + again + '</div>';
-          // refresh live balance from backend
-          matches.forEach(function (p, i) {
-            App.api.call('getProduct', { company: p.company, code: p.code }).then(function (d) {
-              var el = U.$('#bal' + i, view); if (el) el.textContent = U.num(d.product.balance);
-            }).catch(function () {});
-          });
+          return;
         }
-        var nx = U.$('#scanNext', view);
-        if (nx) nx.onclick = function () { box.innerHTML = hint(); U.$('#scanStatus', view).textContent = 'กำลังค้นหา Barcode…'; engine.resume(); };
-        if (window.innerWidth < 1100) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        box.innerHTML = (matches.length > 1 ? '<div class="scan-multi">' + I('info') + ' พบ ' + matches.length + ' รายการ (ต่างบริษัท) — เลือกให้ถูกบริษัท</div>' : '') +
+          matches.map(function (p, i) {
+            var q = 'company=' + p.company + '&code=' + encodeURIComponent(p.code);
+            return '<div class="card scan-hit">' +
+              '<div class="sh-top">' + U.coBadge(p.company) + '<span class="sh-co">' + U.esc(S.companyInfo(p.company).name) + '</span>' + U.pill(p.stockStatus) + '</div>' +
+              '<div class="sh-mid"><div class="sh-info"><div class="sh-name">' + U.esc(p.name) + '</div>' +
+              '<div class="sh-meta"><span class="mono">' + U.esc(p.code) + '</span>' + (p.category ? ' · ' + U.esc(p.category) : '') + '</div></div>' +
+              '<div class="sh-bal"><span class="num" id="bal' + i + '">' + U.num(p.balance) + '</span><small>' + U.esc(p.unit) + '</small></div></div>' +
+              '<div class="sh-acts">' +
+              '<a class="btn success" href="#/stock-in?' + q + '">' + I('in') + ' รับเข้า</a>' +
+              '<a class="btn danger" href="#/stock-out?' + q + '">' + I('out') + ' ตัดสต๊อก</a>' +
+              '<a class="btn icon" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '" aria-label="ดูรายละเอียด" title="รายละเอียดและประวัติ">' + I('chevronRight') + '</a></div></div>';
+          }).join('');
+        // refresh live balance from backend
+        matches.forEach(function (p, i) {
+          App.api.call('getProduct', { company: p.company, code: p.code }).then(function (d) {
+            var el = U.$('#bal' + i, view); if (el) el.textContent = U.num(d.product.balance);
+          }).catch(function () {});
+        });
+        box.scrollTop = 0;
       }
 
       U.$('#camStart', view).onclick = start;
+      U.$('#scanNext', view).onclick = resume;
       U.$('#camStop', view).onclick = function () { engine.stop().then(function () { setRunning(false); App.ui.btnBusy(U.$('#camStart', view), false); }); };
       U.$('#camFlip', view).onclick = function () { engine.switchCamera().then(function () { setRunning(true); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
 
@@ -178,6 +198,7 @@
             '<div class="alert warn hidden" id="qerr" style="margin-top:12px"></div>' +
             '<div class="field" style="margin-top:14px"><label for="qmanual">หรือพิมพ์รหัส</label><div style="display:flex;gap:8px"><input class="input" id="qmanual" autocomplete="off" enterkeyhint="done"><button class="btn primary" id="qok" style="height:44px">ตกลง</button></div></div>',
           onOpen: function (m) {
+            U.unlockAudio();
             engine = Engine('qreader', function (code) { U.beep(); U.vibrate(80); result = code; m.close(code); });
             engine.start().then(function () { var i = U.$('#qidle', m.el); if (i) i.remove(); }).catch(function (e) {
               var i = U.$('#qidle', m.el); if (i) i.remove();

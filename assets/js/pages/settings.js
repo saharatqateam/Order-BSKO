@@ -24,7 +24,7 @@
 
         '<div class="card card-pad"><h3 class="card-title">' + I('link') + ' การเชื่อมต่อ Backend</h3>' +
         '<div class="muted small" style="margin:6px 0 14px">URL ของ Google Apps Script Web App (ลงท้ายด้วย /exec) — Browser ไม่เข้าถึง Google Sheets โดยตรง</div>' +
-        '<div class="field"><input class="input mono" id="stUrl" value="' + U.esc(url) + '" placeholder="https://script.google.com/macros/s/…/exec" style="font-size:13px"></div>' +
+        '<div class="field"><input class="input mono" id="stUrl" value="' + U.esc(url) + '" placeholder="https://script.google.com/macros/s/…/exec"></div>' +
         '<div class="actions" style="margin-top:12px"><button class="btn primary" id="stSave">บันทึกและทดสอบ</button><button class="btn" id="stTest">ทดสอบการเชื่อมต่อ</button>' +
         (APP_CONFIG.API_URL && U.storage.get('apiUrl', '') ? '<button class="btn ghost" id="stReset">ใช้ค่าเริ่มต้น</button>' : '') + '</div>' +
         '<div id="stConn" style="margin-top:12px"></div></div>' +
