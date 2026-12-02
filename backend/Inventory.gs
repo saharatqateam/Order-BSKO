@@ -276,7 +276,47 @@ function buildDashboard_(products, txns) {
     s.stock = round4_(s.stock);
   });
 
-  return { days: days, today: days[DAYS - 1], series: series };
+  // ---- สินค้าที่ตัดออกมากสุด 30 วัน (หน่วยเดียวกันต่อสินค้า จึงเทียบได้จริง) ----
+  var pmap = {};
+  products.forEach(function (p) { pmap[key_(p.company, p.code)] = p; });
+  var outBy = {};
+  txns.forEach(function (t) {
+    if (t.type !== 'OUT' || dayIndex[t.day] == null) return;
+    var k = key_(t.company, t.code);
+    var o = outBy[k] || (outBy[k] = { company: t.company, code: t.code, qty: 0, count: 0 });
+    o.qty += t.qty; o.count++;
+  });
+  var topOut = {};
+  scopes.forEach(function (s) {
+    topOut[s] = Object.keys(outBy).map(function (k) { return outBy[k]; })
+      .filter(function (o) { return s === 'ALL' || o.company === s; })
+      .sort(function (a, b) { return b.count - a.count || b.qty - a.qty; }).slice(0, 8)
+      .map(function (o) { var p = pmap[key_(o.company, o.code)] || {}; return { company: o.company, code: o.code, name: p.name || o.code, unit: p.unit || '', qty: round4_(o.qty), count: o.count }; });
+  });
+
+  // ---- อายุ Lot ที่ยังมียอด (หมดอายุ / ≤30 / 31–90 / >90 วัน / ไม่ระบุ) ----
+  var byProd = {};
+  txns.forEach(function (t) { (byProd[key_(t.company, t.code)] = byProd[key_(t.company, t.code)] || []).push(t); });
+  var info = loadLotInfo_(), today = days[DAYS - 1];
+  var addDays = function (n) { return fmtDate_(new Date(now.getTime() + n * 86400000), 'yyyy-MM-dd'); };
+  var d30 = addDays(30), d90 = addDays(90);
+  var expiry = {}, expiring = {};
+  scopes.forEach(function (s) { expiry[s] = { expired: 0, d30: 0, d90: 0, later: 0, none: 0 }; expiring[s] = []; });
+  Object.keys(byProd).forEach(function (k) {
+    var p = pmap[k]; if (!p || p.status !== 'ACTIVE') return;
+    attachLotInfo_(p.company, p.code, computeLots_(p, byProd[k]), info).forEach(function (L) {
+      if (!L.lot || L.balance <= 1e-9) return;
+      var b = !L.expiry ? 'none' : L.expiry < today ? 'expired' : L.expiry <= d30 ? 'd30' : L.expiry <= d90 ? 'd90' : 'later';
+      [expiry.ALL, expiry[p.company]].forEach(function (e) { if (e) e[b]++; });
+      if (b === 'expired' || b === 'd30' || b === 'd90') {
+        var row = { company: p.company, code: p.code, name: p.name, unit: p.unit, lot: L.lot, expiry: L.expiry, balance: L.balance };
+        expiring.ALL.push(row); if (expiring[p.company]) expiring[p.company].push(row);
+      }
+    });
+  });
+  Object.keys(expiring).forEach(function (s) { expiring[s] = expiring[s].sort(function (a, b) { return a.expiry < b.expiry ? -1 : 1; }).slice(0, 8); });
+
+  return { days: days, today: days[DAYS - 1], series: series, topOut: topOut, lotExpiry: expiry, expiring: expiring };
 }
 
 function zeros_(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }
