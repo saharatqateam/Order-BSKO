@@ -11,6 +11,7 @@
     { id: 'scanner', label: 'Barcode Scanner', th: 'สแกน', icon: 'scan' },
     { id: 'transactions', label: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'] },
     { id: 'reports', label: 'Reports', th: 'รายงาน', icon: 'report' },
+    { id: 'germination', label: 'ความงอก', th: 'ความงอก', icon: 'sprout' },
     { id: 'settings', label: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'] }
   ];
   var current = { id: null, cleanup: null, params: {} };

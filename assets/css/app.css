@@ -933,6 +933,26 @@ input[type="date"].input::-webkit-datetime-edit { padding: 0; display: flex; ali
   details.lot-q { margin-top: 14px; }
 }
 
+/* ===== ความงอก (Germ App ฝังในระบบ) ===== */
+.germ-page { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - var(--topbar) - 40px); height: calc(100dvh - var(--topbar) - 40px); min-height: 420px; }
+.germ-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
+.germ-t { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.germ-t > svg.i { width: 34px; height: 34px; padding: 7px; border-radius: 11px; background: rgba(5, 150, 105, .1); color: #059669; flex: none; }
+.germ-t h1 { margin: 0; font-size: 19px; line-height: 1.2; }
+.germ-acts { display: flex; gap: 8px; flex: none; }
+.germ-frame { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 0; border-radius: 18px; }
+.germ-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: #f0fdf4; }
+.germ-load { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px;
+  color: var(--secondary); background: rgba(248, 250, 253, .92); z-index: 1; }
+.germ-load .spinner { width: 28px; height: 28px; }
+.germ-load.hidden { display: none; }
+@media (max-width: 900px) {
+  body[data-page="germination"] .content { padding-bottom: 0; }
+  .germ-page { gap: 8px; padding-top: 4px; height: calc(100vh - var(--topbar) - 96px - var(--safe-bottom)); height: calc(100dvh - var(--topbar) - 96px - var(--safe-bottom)); }
+  .germ-frame { border-radius: 16px; }
+  .germ-t h1 { font-size: 17px; }
+}
+
 @media print {
   body::before { display: none; }
   .card { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff; }
