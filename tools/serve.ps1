@@ -22,6 +22,7 @@ while ($listener.IsListening) {
       $ext = [IO.Path]::GetExtension($file).ToLower()
       $ctx.Response.ContentType = $(if ($types[$ext]) { $types[$ext] } else { 'application/octet-stream' })
       $ctx.Response.Headers.Add('Cache-Control', 'no-store')
+      $ctx.Response.Headers.Add('Access-Control-Allow-Origin', '*')
       $b = [IO.File]::ReadAllBytes($file)
     }
     $ctx.Response.ContentLength64 = $b.Length

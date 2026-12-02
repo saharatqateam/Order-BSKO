@@ -6,7 +6,7 @@
  *   - "local" = โหมดทดสอบในเครื่อง (รัน backend จริงบนฐานข้อมูลจำลองใน browser)
  */
 window.APP_CONFIG = {
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbw02C96oA7Mzt7Czi1_5ZfrPdWItzzGEEq9DM6Qu6IjVXKa9xT-JRGyVQ3JbpKwlAgp5g/exec',
   APP_NAME: 'BSKO Inventory',
   TIMEZONE: 'Asia/Bangkok',
   REQUEST_TIMEOUT_MS: 45000,
