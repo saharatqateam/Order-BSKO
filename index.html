@@ -6,18 +6,18 @@
   <meta name="theme-color" content="#F5F7FA">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="ระบบบริหารคลังสินค้า 4 บริษัท — BSI, KSI, SPK, OBI">
+  <meta name="description" content="à¸£à¸°à¸šà¸šà¸šà¸£à¸´à¸«à¸²à¸£à¸„à¸¥à¸±à¸‡à¸ªà¸´à¸™à¸„à¹‰à¸² 4 à¸šà¸£à¸´à¸©à¸±à¸— â€” BSI, KSI, SPK, OBI">
   <title>BSKO Inventory</title>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/app.css?v=1.7.1">
+  <link rel="stylesheet" href="assets/css/app.css?v=1.7.2">
 </head>
 <body>
   <div class="app" id="app">
-    <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
+    <aside class="sidebar" id="sidebar" aria-label="à¹€à¸¡à¸™à¸¹à¸«à¸¥à¸±à¸">
       <div class="brand">
         <div class="brand-logos" aria-hidden="true">
           <img src="assets/img/logos/bsi.png" alt=""><img src="assets/img/logos/ksi.png" alt=""><img src="assets/img/logos/spk.png" alt=""><img src="assets/img/logos/obi.png" alt="">
@@ -34,46 +34,46 @@
 
     <div class="main">
       <header class="topbar" id="topbar">
-        <button class="icon-btn menu-btn" id="menuBtn" aria-label="เปิดเมนู"></button>
-        <div class="segmented" id="companySeg" role="tablist" aria-label="เลือกบริษัท"></div>
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="à¹€à¸›à¸´à¸”à¹€à¸¡à¸™à¸¹"></button>
+        <div class="segmented" id="companySeg" role="tablist" aria-label="à¹€à¸¥à¸·à¸­à¸à¸šà¸£à¸´à¸©à¸±à¸—"></div>
         <span class="co-sel-logo" id="companySelLogo" aria-hidden="true"></span>
-        <select class="select company-select" id="companySelect" aria-label="เลือกบริษัท"></select>
+        <select class="select company-select" id="companySelect" aria-label="à¹€à¸¥à¸·à¸­à¸à¸šà¸£à¸´à¸©à¸±à¸—"></select>
         <div class="search-wrap" id="searchWrap">
           <span data-icon="search"></span>
-          <input id="globalSearch" type="search" placeholder="ค้นหาสินค้า รหัส หรือ Barcode" autocomplete="off" aria-label="ค้นหาสินค้า">
+          <input id="globalSearch" type="search" placeholder="à¸„à¹‰à¸™à¸«à¸²à¸ªà¸´à¸™à¸„à¹‰à¸² à¸£à¸«à¸±à¸ª à¸«à¸£à¸·à¸­ Barcode" autocomplete="off" aria-label="à¸„à¹‰à¸™à¸«à¸²à¸ªà¸´à¸™à¸„à¹‰à¸²">
           <span class="kbd">/</span>
           <div class="dropdown hidden" id="searchDrop"></div>
         </div>
-        <button class="icon-btn mobile-search hidden" id="mobileSearchBtn" aria-label="ค้นหา"></button>
+        <button class="icon-btn mobile-search hidden" id="mobileSearchBtn" aria-label="à¸„à¹‰à¸™à¸«à¸²"></button>
         <div class="rel">
-          <button class="icon-btn" id="bellBtn" aria-label="การแจ้งเตือนสต๊อก"></button>
+          <button class="icon-btn" id="bellBtn" aria-label="à¸à¸²à¸£à¹à¸ˆà¹‰à¸‡à¹€à¸•à¸·à¸­à¸™à¸ªà¸•à¹Šà¸­à¸"></button>
           <div class="dropdown popover hidden" id="bellDrop"></div>
         </div>
-        <button class="role-chip" id="roleChip" aria-label="สถานะผู้ใช้"></button>
+        <button class="role-chip" id="roleChip" aria-label="à¸ªà¸–à¸²à¸™à¸°à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰"></button>
       </header>
       <main class="content" id="view" tabindex="-1"></main>
     </div>
-    <nav class="tabbar" id="tabbar" aria-label="เมนูด่วน"></nav>
+    <nav class="tabbar" id="tabbar" aria-label="à¹€à¸¡à¸™à¸¹à¸”à¹ˆà¸§à¸™"></nav>
   </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="assets/js/config.js?v=1.7.1"></script>
-  <script src="assets/js/core/util.js?v=1.7.1"></script>
-  <script src="assets/js/core/icons.js?v=1.7.1"></script>
-  <script src="assets/js/core/api.js?v=1.7.1"></script>
-  <script src="assets/js/core/store.js?v=1.7.1"></script>
-  <script src="assets/js/core/ui.js?v=1.7.1"></script>
-  <script src="assets/js/core/exporter.js?v=1.7.1"></script>
-  <script src="assets/js/pages/dashboard.js?v=1.7.1"></script>
-  <script src="assets/js/pages/inventory.js?v=1.7.1"></script>
-  <script src="assets/js/pages/product.js?v=1.7.1"></script>
-  <script src="assets/js/pages/movement.js?v=1.7.1"></script>
-  <script src="assets/js/pages/scanner.js?v=1.7.1"></script>
-  <script src="assets/js/pages/transactions.js?v=1.7.1"></script>
-  <script src="assets/js/pages/reports.js?v=1.7.1"></script>
-  <script src="assets/js/pages/germination.js?v=1.7.1"></script>
-  <script src="assets/js/pages/settings.js?v=1.7.1"></script>
-  <script src="assets/js/app.js?v=1.7.1"></script>
+  <script src="assets/js/config.js?v=1.7.2"></script>
+  <script src="assets/js/core/util.js?v=1.7.2"></script>
+  <script src="assets/js/core/icons.js?v=1.7.2"></script>
+  <script src="assets/js/core/api.js?v=1.7.2"></script>
+  <script src="assets/js/core/store.js?v=1.7.2"></script>
+  <script src="assets/js/core/ui.js?v=1.7.2"></script>
+  <script src="assets/js/core/exporter.js?v=1.7.2"></script>
+  <script src="assets/js/pages/dashboard.js?v=1.7.2"></script>
+  <script src="assets/js/pages/inventory.js?v=1.7.2"></script>
+  <script src="assets/js/pages/product.js?v=1.7.2"></script>
+  <script src="assets/js/pages/movement.js?v=1.7.2"></script>
+  <script src="assets/js/pages/scanner.js?v=1.7.2"></script>
+  <script src="assets/js/pages/transactions.js?v=1.7.2"></script>
+  <script src="assets/js/pages/reports.js?v=1.7.2"></script>
+  <script src="assets/js/pages/germination.js?v=1.7.2"></script>
+  <script src="assets/js/pages/settings.js?v=1.7.2"></script>
+  <script src="assets/js/app.js?v=1.7.2"></script>
 </body>
 </html>

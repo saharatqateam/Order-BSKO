@@ -62,10 +62,10 @@
         '<div class="card gt-card">' +
         '<div class="gt-tools">' +
         '<div class="gt-search">' + I('search') + '<input class="input" id="gtQ" type="search" placeholder="ค้นหา Crop หรือ Lot No." autocomplete="off" enterkeyhint="search"></div>' +
+        '<select class="select input gt-sort" id="gtSort" aria-label="เรียงตาม">' + Object.keys(SORTS).map(function (k) { return '<option value="' + k + '"' + (f.sort === k ? ' selected' : '') + '>' + SORTS[k][0] + '</option>'; }).join('') + '</select>' +
         '<div class="gt-sels"><select class="select input" id="gtMonth" aria-label="เดือน"><option value="ALL">ทุกเดือน</option></select>' +
-        '<select class="select input" id="gtSort" aria-label="เรียงตาม">' + Object.keys(SORTS).map(function (k) { return '<option value="' + k + '"' + (f.sort === k ? ' selected' : '') + '>' + SORTS[k][0] + '</option>'; }).join('') + '</select></div>' +
+        '<select class="select input" id="gtCrop" aria-label="ชนิดพืช"><option value="ALL">ทุกชนิดพืช</option></select></div>' +
         '</div>' +
-        '<div class="gt-crops" id="gtCrops" role="tablist" aria-label="ชนิดพืช"></div>' +
         '<div class="gt-chips" id="gtChips"></div>' +
         '<div class="gt-list" id="gtList">' + App.ui.loading(6) + '</div>' +
         '<div class="t-foot" id="gtFoot"></div></div>';
@@ -84,7 +84,7 @@
         }).sort(SORTS[f.sort][1]);
       }
 
-      /** แท็บชนิดพืช: จำนวนรายการ + ความงอกเฉลี่ย (ตามเดือนที่เลือก) เรียงจากรายการมากสุด */
+      /** ตัวเลือกชนิดพืช (แบบเดียวกับเลือกเดือน): ชื่อ · ชื่อไทย (จำนวน · ความงอกเฉลี่ย) ตามเดือนที่เลือก เรียงตามชื่อ */
       function drawCrops() {
         var inMonth = cache.rows.filter(function (r) { return f.month === 'ALL' || r.sheet === f.month; });
         var g = {};
@@ -92,26 +92,13 @@
           var x = g[r.sp] || (g[r.sp] = { n: 0, s: 0, c: 0 });
           x.n++; if (r.germ != null) { x.s += r.germ; x.c++; }
         });
-        var keys = Object.keys(g).sort(function (a, b) { return g[b].n - g[a].n || a.localeCompare(b); });
+        var keys = Object.keys(g).sort(function (a, b) { return a.localeCompare(b); });
         if (f.crop !== 'ALL' && !g[f.crop]) f.crop = 'ALL';
-        var tab = function (k, name, th, n, avg) {
-          return '<button class="gt-crop-tab' + (f.crop === k ? ' on' : '') + '" role="tab" aria-selected="' + (f.crop === k) + '" data-crop="' + U.esc(k) + '">' +
-            '<span class="ct-n">' + U.esc(name) + (th ? '<small>' + U.esc(th) + '</small>' : '') + '</span>' +
-            '<span class="ct-m">' + U.int(n) + (avg != null ? ' · <b class="' + band(avg) + '">' + pct(avg) + '</b>' : '') + '</span></button>';
-        };
-        var box = U.$('#gtCrops', view);
-        box.innerHTML = tab('ALL', 'ทุกชนิด', '', inMonth.length, null) +
-          keys.map(function (k) { return tab(k, k, TH[k], g[k].n, g[k].c ? g[k].s / g[k].c : null); }).join('');
-        U.$$('[data-crop]', box).forEach(function (b) {
-          b.onclick = function () { f.crop = b.getAttribute('data-crop'); f.limit = 60; draw(); };
-        });
-        // ให้แท็บที่เลือกอยู่ในจอเสมอ (หลัง render ใหม่)
-        var on = U.$('.gt-crop-tab.on', box), keep = drawCrops.sl || 0;
-        box.style.scrollBehavior = 'auto'; box.scrollLeft = keep;
-        if (on && f.crop !== 'ALL' && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = Math.max(0, on.offsetLeft - 40);
-        box.style.scrollBehavior = '';
-        box.onscroll = function () { drawCrops.sl = box.scrollLeft; };
-        drawCrops.sl = box.scrollLeft;
+        U.$('#gtCrop', view).innerHTML = '<option value="ALL">ทุกชนิดพืช (' + U.int(inMonth.length) + ')</option>' + keys.map(function (k) {
+          var avg = g[k].c ? g[k].s / g[k].c : null;
+          return '<option value="' + U.esc(k) + '"' + (f.crop === k ? ' selected' : '') + '>' + U.esc(k) + (TH[k] ? ' · ' + U.esc(TH[k]) : '') +
+            ' (' + U.int(g[k].n) + (avg != null ? ' · ' + pct(avg) : '') + ')</option>';
+        }).join('');
       }
 
       function draw() {
@@ -163,7 +150,8 @@
       var t = null;
       q.oninput = function () { clearTimeout(t); t = setTimeout(function () { f.q = q.value; f.limit = 60; draw(); }, 150); };
       sel.onchange = function () { f.month = sel.value; f.limit = 60; draw(); };
-      U.$('#gtSort', view).onchange = function () { f.sort = this.value; f.limit = 60; draw(); };
+      U.$('#gtCrop', view).onchange = function () { f.crop = this.value; f.limit = 60; draw(); };
+      U.$('#gtSort', view).onchange =function () { f.sort = this.value; f.limit = 60; draw(); };
 
       function fill(force) {
         if (force) U.$('#gtList', view).innerHTML = App.ui.loading(6);
