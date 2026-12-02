@@ -1,49 +1,192 @@
-/* Mobile Barcode Scanner — camera via html5-qrcode (uses native BarcodeDetector when available) */
+/* Mobile Barcode Scanner — เครื่องอ่านเร็ว/ระยะไกล
+   - ใช้ BarcodeDetector ในตัวเครื่อง (Android Chrome) ถ้ามี · ไม่มีก็ใช้ zxing-cpp (WebAssembly) — เร็วและแม่นกว่า html5-qrcode มาก โดยเฉพาะ Barcode แบบแท่ง (1D)
+   - กล้องความละเอียด Full HD + โฟกัสต่อเนื่อง
+   - อ่านเฉพาะบริเวณกรอบเล็งด้วยพิกเซลเต็มความละเอียด (สลับกับอ่านทั้งภาพ) → จับ Barcode เล็ก/ไกลได้ดีขึ้น
+   - ซูม (ฮาร์ดแวร์ถ้ามี ไม่งั้นซูมดิจิทัล) และไฟฉาย */
 (function (App) {
   'use strict';
   var U = App.util, I = App.icon, S = App.store;
 
+  /* ---------------- Detector (shared, preloaded) ---------------- */
+  var FORMATS = ['code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code', 'code_39', 'itf', 'code_93', 'data_matrix'];
+  var STRONG = { code_128: 1, ean_13: 1, ean_8: 1, upc_a: 1, upc_e: 1, qr_code: 1, data_matrix: 1 };   // มี checksum → อ่านครั้งเดียวพอ
+  var NativeBD = window.BarcodeDetector || null;   // จับไว้ก่อนโหลด polyfill
+  var detectorP = null;
+
+  function getDetector() {
+    if (detectorP) return detectorP;
+    var tryNative = NativeBD && NativeBD.getSupportedFormats
+      ? NativeBD.getSupportedFormats().then(function (fs) {
+          var ok = FORMATS.filter(function (f) { return fs.indexOf(f) >= 0; });
+          return ok.indexOf('code_128') >= 0 && ok.indexOf('ean_13') >= 0 ? { det: new NativeBD({ formats: ok }), kind: 'native' } : null;
+        }).catch(function () { return null; })
+      : Promise.resolve(null);
+    detectorP = tryNative.then(function (n) {
+      if (n) return n;
+      return U.loadScript(APP_CONFIG.LIBS.scanner).then(function () {
+        var api = window.BarcodeDetectionAPI;
+        if (!api || !api.BarcodeDetector) throw new Error('โหลดตัวอ่าน Barcode ไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+        return Promise.resolve(api.prepareZXingModule ? api.prepareZXingModule({ fireImmediately: true }) : null).then(function () {
+          return { det: new api.BarcodeDetector({ formats: FORMATS }), kind: 'wasm' };
+        });
+      });
+    });
+    detectorP.catch(function () { detectorP = null; });
+    return detectorP;
+  }
+
   /* ---------------- Camera engine ---------------- */
   function Engine(elId, onCode) {
-    var inst = null, running = false, cams = [], camIdx = -1, last = { code: '', at: 0 };
+    var host = null, video = null, stream = null, track = null, det = null;
+    var running = false, paused = false, busy = false, frame = 0, loopId = 0;
+    var cams = [], camIdx = -1, last = { code: '', at: 0 }, cand = { code: '', at: 0 };
+    var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    var caps = {}, zoom = 1, digital = false, torch = false;
+
+    function stopTracks() { if (stream) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); stream = null; track = null; }
+
+    function openCamera() {
+      var v = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+      if (camIdx >= 0 && cams[camIdx]) v.deviceId = { exact: cams[camIdx].deviceId }; else v.facingMode = { ideal: 'environment' };
+      return navigator.mediaDevices.getUserMedia({ audio: false, video: v }).catch(function (e) {
+        if (/Overconstrained|Constraint/i.test(e && e.name)) return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment' } });
+        throw e;
+      });
+    }
+
+    function tune() {
+      caps = {}; zoom = 1; digital = false; torch = false;
+      try { caps = (track.getCapabilities && track.getCapabilities()) || {}; } catch (e) {}
+      var adv = [];
+      if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) adv.push({ focusMode: 'continuous' });
+      if (caps.exposureMode && caps.exposureMode.indexOf('continuous') >= 0) adv.push({ exposureMode: 'continuous' });
+      if (adv.length) track.applyConstraints({ advanced: adv }).catch(function () {});
+      if (caps.zoom) { try { zoom = (track.getSettings().zoom) || caps.zoom.min || 1; } catch (e) {} }
+    }
+
+    /** พื้นที่ที่จะอ่าน (พิกัดในวิดีโอ) — ใช้กรอบเล็ง ขยายขอบเผื่อเล็กน้อย; คำนึงถึง object-fit: cover และซูมดิจิทัล */
+    function roi() {
+      var vw = video.videoWidth, vh = video.videoHeight;
+      var fr = host.parentNode && host.parentNode.querySelector('.scan-frame');
+      var vr = video.getBoundingClientRect();
+      if (!fr || !vr.width) return { x: 0, y: 0, w: vw, h: vh };
+      var f = fr.getBoundingClientRect();
+      var sc = Math.max(vr.width / vw, vr.height / vh);
+      var ox = vr.left + (vr.width - vw * sc) / 2, oy = vr.top + (vr.height - vh * sc) / 2;
+      var padX = f.width * 0.06, padY = f.height * 0.35;
+      var x = Math.max(0, (f.left - padX - ox) / sc), y = Math.max(0, (f.top - padY - oy) / sc);
+      var x2 = Math.min(vw, (f.right + padX - ox) / sc), y2 = Math.min(vh, (f.bottom + padY - oy) / sc);
+      if (x2 - x < 40 || y2 - y < 40) return { x: 0, y: 0, w: vw, h: vh };
+      return { x: x, y: y, w: x2 - x, h: y2 - y };
+    }
+
+    function detectOnce() {
+      var vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return Promise.resolve([]);
+      frame++;
+      // รอบที่ 1,2: เฉพาะกรอบเล็ง ความละเอียดเต็ม (ไกล/เล็ก) · รอบที่ 3: ทั้งภาพ ย่อลง (Barcode ใหญ่/อยู่นอกกรอบ)
+      var r = frame % 3 === 0 && !digital ? { x: 0, y: 0, w: vw, h: vh } : roi();
+      var maxW = r.w === vw ? 1280 : 1920;
+      var s = Math.min(1, maxW / r.w);
+      var cw = Math.round(r.w * s), ch = Math.round(r.h * s);
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      ctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, cw, ch);
+      return det.det.detect(canvas);
+    }
+
+    function accept(list) {
+      var b = (list || []).filter(function (x) { return x && x.rawValue; })[0];
+      if (!b) return;
+      var code = String(b.rawValue).trim(), now = Date.now();
+      if (!code) return;
+      if (!STRONG[b.format]) {   // Code 39 / ITF / Code 93: ต้องอ่านได้ตรงกัน 2 ครั้ง กันอ่านผิด
+        if (cand.code !== code || now - cand.at > 1500) { cand = { code: code, at: now }; return; }
+      }
+      cand = { code: '', at: 0 };
+      if (code === last.code && now - last.at < 3000) return;
+      last = { code: code, at: now };
+      onCode(code, b.format);
+    }
+
+    function loop(id) {
+      if (!running || id !== loopId) return;
+      var next = function () {
+        if (!running || id !== loopId) return;
+        // รอเฟรมใหม่ แต่มีตัวจับเวลาสำรอง กันลูปค้างเมื่อกล้องไม่ส่งเฟรม / แท็บอยู่เบื้องหลัง
+        var fired = false, go = function () { if (fired) return; fired = true; loop(id); };
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go);
+        else requestAnimationFrame(go);
+        setTimeout(go, 120);
+      };
+      if (paused || busy || video.readyState < 2) return next();
+      busy = true;
+      detectOnce().then(accept, function () {}).then(function () { busy = false; next(); });
+    }
+
     var api = {
       running: function () { return running; },
       start: function () {
         if (!window.isSecureContext) return Promise.reject(new Error('กล้องใช้งานได้เฉพาะเว็บไซต์ HTTPS เท่านั้น — กรุณาเปิดผ่านลิงก์ https://'));
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('เบราว์เซอร์นี้ไม่รองรับการใช้กล้อง กรุณาใช้ Safari (iPhone) หรือ Chrome (Android) เวอร์ชันล่าสุด'));
-        return U.loadScript(APP_CONFIG.LIBS.scanner).then(function () {
-          var F = window.Html5QrcodeSupportedFormats;
-          inst = inst || new Html5Qrcode(elId, {
-            verbose: false,
-            formatsToSupport: [F.CODE_128, F.EAN_13, F.EAN_8, F.QR_CODE, F.CODE_39, F.UPC_A, F.UPC_E, F.ITF, F.CODE_93],
-            experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-          });
-          var source = camIdx >= 0 && cams[camIdx] ? { deviceId: { exact: cams[camIdx].id } } : { facingMode: 'environment' };
-          // ความละเอียดสูงขึ้น + โฟกัสต่อเนื่อง ช่วยให้อ่าน Barcode แบบ 1D (Code 128 / EAN) ได้ไวขึ้นบน iPhone
-          var vc = {}; for (var k in source) vc[k] = source[k];
-          vc.width = { ideal: 1280 }; vc.height = { ideal: 720 }; vc.advanced = [{ focusMode: 'continuous' }];
-          return inst.start(source, { fps: 15, disableFlip: false, videoConstraints: vc }, function (text) {
-            var now = Date.now();
-            if (text === last.code && now - last.at < 3000) return;   // ignore accidental repeat
-            last = { code: text, at: now };
-            onCode(String(text).trim());
-          }, function () {});
-        }).then(function () { running = true; }).catch(function (e) { running = false; throw friendly(e); });
+        host = document.getElementById(elId);
+        // เปิดกล้องพร้อมกับโหลดตัวอ่าน (ไม่ต้องรอกัน)
+        return Promise.all([getDetector(), openCamera()]).then(function (r) {
+          det = r[0]; stream = r[1]; track = stream.getVideoTracks()[0];
+          if (!video) {
+            video = document.createElement('video');
+            video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.muted = true; video.autoplay = true;
+          }
+          video.style.transform = '';
+          host.innerHTML = ''; host.appendChild(video);
+          video.srcObject = stream;
+          return video.play().catch(function () {});
+        }).then(function () {
+          tune();
+          running = true; paused = false; busy = false; frame = 0;
+          loop(++loopId);
+        }).catch(function (e) { running = false; stopTracks(); throw friendly(e); });
       },
       stop: function () {
-        if (!inst || !running) return Promise.resolve();
-        running = false;
-        return inst.stop().then(function () { try { inst.clear(); } catch (e) {} }).catch(function () {});
+        running = false; loopId++;
+        stopTracks();
+        if (video) { try { video.pause(); } catch (e) {} video.srcObject = null; }
+        if (host) host.innerHTML = '';
+        return Promise.resolve();
       },
-      pause: function () { try { if (inst && running) inst.pause(true); } catch (e) {} },
-      resume: function () { last = { code: '', at: 0 }; try { if (inst && running) inst.resume(); } catch (e) {} },
+      pause: function () { paused = true; try { video && video.pause(); } catch (e) {} },
+      resume: function () { last = { code: '', at: 0 }; cand = { code: '', at: 0 }; paused = false; if (video) video.play().catch(function () {}); },
       switchCamera: function () {
-        return (cams.length ? Promise.resolve(cams) : Html5Qrcode.getCameras()).then(function (list) {
-          cams = list || [];
+        return navigator.mediaDevices.enumerateDevices().then(function (list) {
+          cams = (list || []).filter(function (d) { return d.kind === 'videoinput'; });
           if (cams.length < 2) throw new Error('อุปกรณ์นี้มีกล้องเดียว');
           camIdx = (camIdx + 1) % cams.length;
           return api.stop().then(api.start);
         });
+      },
+      engine: function () { return det ? det.kind : ''; },
+      hasTorch: function () { return !!caps.torch; },
+      /** ระดับซูมถัดไป: 1x → 2x → 3x → 1x (ฮาร์ดแวร์ถ้ามี ไม่งั้นดิจิทัล) */
+      cycleZoom: function () {
+        var hw = caps.zoom && caps.zoom.max > (caps.zoom.min || 1);
+        var max = hw ? Math.min(caps.zoom.max, 5) : 3;
+        var base = hw ? (caps.zoom.min || 1) : 1;
+        var steps = [base, base * 2, base * 3].filter(function (z) { return z <= max + 1e-6; });
+        if (steps.length < 2) steps = [base, max];
+        var i = steps.indexOf(zoom); var z = steps[(i + 1) % steps.length] || base;
+        zoom = z;
+        if (hw) {
+          digital = false; video.style.transform = '';
+          return track.applyConstraints({ advanced: [{ zoom: z }] }).then(function () { return Math.round(z / base * 10) / 10; }).catch(function () { return 1; });
+        }
+        digital = z > 1;
+        video.style.transform = z > 1 ? 'scale(' + z + ')' : '';
+        return Promise.resolve(z);
+      },
+      toggleTorch: function () {
+        if (!caps.torch || !track) return Promise.reject(new Error('อุปกรณ์นี้ไม่รองรับไฟฉายผ่านเบราว์เซอร์'));
+        torch = !torch;
+        return track.applyConstraints({ advanced: [{ torch: torch }] }).then(function () { return torch; });
       }
     };
     return api;
@@ -76,6 +219,8 @@
         '<div class="scan-status hidden" id="scanStatus">เล็ง Barcode ให้อยู่ในกรอบ</div>' +
         '<button class="scan-again hidden" id="scanNext">' + I('scan') + '<span>แตะเพื่อสแกนต่อ</span></button>' +
         '<div class="scan-ctrls hidden" id="ctrls">' +
+        '<button class="glass-btn zoom" id="camZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
+        '<button class="glass-btn hidden" id="camTorch" aria-label="ไฟฉาย" title="ไฟฉาย">' + I('torch') + '</button>' +
         '<button class="glass-btn" id="camFlip" aria-label="สลับกล้อง" title="สลับกล้อง">' + I('flip') + '</button>' +
         '<button class="glass-btn" id="camStop" aria-label="ปิดกล้อง" title="ปิดกล้อง">' + I('cameraOff') + '</button></div></div>' +
         '<div class="alert warn hidden" id="camErr"></div></div>' +
@@ -98,6 +243,11 @@
         U.$('#ctrls', view).classList.toggle('hidden', !on);
         U.$('#scanStatus', view).classList.toggle('hidden', !on);
         setPaused(false);
+        if (on) {
+          U.$('#camZoom', view).textContent = '1x';
+          U.$('#camTorch', view).classList.toggle('hidden', !engine.hasTorch());
+          U.$('#camTorch', view).classList.remove('on');
+        }
       }
       function setPaused(on) {
         paused = on;
@@ -176,6 +326,9 @@
       U.$('#scanNext', view).onclick = resume;
       U.$('#camStop', view).onclick = function () { engine.stop().then(function () { setRunning(false); App.ui.btnBusy(U.$('#camStart', view), false); }); };
       U.$('#camFlip', view).onclick = function () { engine.switchCamera().then(function () { setRunning(true); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+      U.$('#camZoom', view).onclick = function () { var b = this; engine.cycleZoom().then(function (z) { b.textContent = z + 'x'; b.classList.toggle('on', z > 1); }); };
+      U.$('#camTorch', view).onclick = function () { var b = this; engine.toggleTorch().then(function (on) { b.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+      getDetector().catch(function () {});   // โหลดตัวอ่านล่วงหน้า → กดเปิดกล้องแล้วพร้อมสแกนทันที
 
       var manual = U.$('#manual', view);
       App.ui.productSearch(manual, U.$('#manualDrop', view), {
@@ -194,13 +347,21 @@
         App.ui.modal({
           title: 'สแกน Barcode', subtitle: 'เล็ง Barcode ให้อยู่ในกรอบ',
           body: '<div class="scan-stage" style="aspect-ratio:4/3"><div id="qreader"></div><div class="scan-frame"><i></i><div class="scan-line"></div></div>' +
+            '<div class="scan-ctrls hidden" id="qctrls"><button class="glass-btn zoom" id="qZoom" aria-label="ซูม">1x</button>' +
+            '<button class="glass-btn hidden" id="qTorch" aria-label="ไฟฉาย">' + I('torch') + '</button></div>' +
             '<div class="scan-idle" id="qidle"><div><span class="spinner" style="display:inline-block;width:28px;height:28px"></span><div style="margin-top:10px">กำลังเปิดกล้อง…</div></div></div></div>' +
             '<div class="alert warn hidden" id="qerr" style="margin-top:12px"></div>' +
             '<div class="field" style="margin-top:14px"><label for="qmanual">หรือพิมพ์รหัส</label><div style="display:flex;gap:8px"><input class="input" id="qmanual" autocomplete="off" enterkeyhint="done"><button class="btn primary" id="qok" style="height:44px">ตกลง</button></div></div>',
           onOpen: function (m) {
             U.unlockAudio();
             engine = Engine('qreader', function (code) { U.beep(); U.vibrate(80); result = code; m.close(code); });
-            engine.start().then(function () { var i = U.$('#qidle', m.el); if (i) i.remove(); }).catch(function (e) {
+            U.$('#qZoom', m.el).onclick = function () { var b = this; engine.cycleZoom().then(function (z) { b.textContent = z + 'x'; b.classList.toggle('on', z > 1); }); };
+            U.$('#qTorch', m.el).onclick = function () { var b = this; engine.toggleTorch().then(function (on) { b.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+            engine.start().then(function () {
+              var i = U.$('#qidle', m.el); if (i) i.remove();
+              U.$('#qctrls', m.el).classList.remove('hidden');
+              U.$('#qTorch', m.el).classList.toggle('hidden', !engine.hasTorch());
+            }).catch(function (e) {
               var i = U.$('#qidle', m.el); if (i) i.remove();
               var b = U.$('#qerr', m.el); b.innerHTML = I('alert') + '<div>' + U.esc(e.message) + '</div>'; b.classList.remove('hidden');
             });

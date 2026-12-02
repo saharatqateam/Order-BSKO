@@ -12,7 +12,8 @@ window.APP_CONFIG = {
   REQUEST_TIMEOUT_MS: 45000,
   AUTO_REFRESH_SECONDS: 120,
   LIBS: {
-    scanner: 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+    // BarcodeDetector polyfill (zxing-cpp WebAssembly) — ใช้เมื่อเบราว์เซอร์ไม่มี BarcodeDetector ในตัว (เช่น iPhone Safari)
+    scanner: 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.4/dist/iife/index.js',
     xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
     html2pdf: 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'
   },

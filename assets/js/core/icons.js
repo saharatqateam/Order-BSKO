@@ -26,6 +26,7 @@
     chevronLeft: '<path d="M15 6l-6 6 6 6"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
     cameraOff: '<path d="M3 3l18 18"/><path d="M9.5 5H15l2 3h3a1 1 0 0 1 1 1v9"/><path d="M17 20H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h3"/><path d="M10 11a3.5 3.5 0 0 0 4.9 4.9"/>',
+    torch: '<path d="M8 2h8l-1 6H9z"/><path d="M9 8v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V8"/><path d="M12 12v3"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',

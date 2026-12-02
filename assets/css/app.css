@@ -432,6 +432,9 @@ table.t .nowrap { white-space: nowrap; }
   border: 1px solid rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .16);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
 .glass-btn:active { transform: scale(.94); }
+.glass-btn.zoom { font: 700 14px/1 var(--font); letter-spacing: -.02em; }
+.glass-btn.on { background: rgba(250, 204, 21, .9); color: #111827; border-color: rgba(255, 255, 255, .9); }
+.scan-stage video { transform-origin: 50% 50%; transition: transform .2s ease; }
 .scan-manual { display: flex; align-items: center; }
 .scan-manual > svg.i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); z-index: 1; pointer-events: none; }
 .scan-manual .input { padding-left: 40px; height: 44px; border-radius: 14px; }
