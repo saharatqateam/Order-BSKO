@@ -4,8 +4,34 @@
   'use strict';
   var U = App.util, I = App.icon;
   var cache = null, cacheAt = 0;
-  var f = { q: '', month: 'ALL', band: 'ALL', limit: 60 };
+  var f = { q: '', month: 'ALL', band: 'ALL', crop: 'ALL', sort: 'dateDesc', limit: 60 };
   var GOOD = 85, FAIR = 70;
+
+  /* ชนิดพืช — จัดกลุ่มชื่อพันธุ์ (เช่น "Cucumber OM14-60/Green Pattra") ให้เป็นชนิดพืชหลัก (คำหลายคำต้องมาก่อน) */
+  var SPECIES = [
+    ['sweet corn', 'Sweet Corn', 'ข้าวโพดหวาน'], ['waxy corn', 'Waxy Corn', 'ข้าวโพดข้าวเหนียว'], ['baby corn', 'Baby Corn', 'ข้าวโพดฝักอ่อน'],
+    ['hot pepper', 'Hot Pepper', 'พริก'], ['jalapeno', 'Jalapeño', 'พริกฮาลาเปโญ'], ['yard long bean', 'Yard Long Bean', 'ถั่วฝักยาว'],
+    ['chinese kale', 'Chinese Kale', 'คะน้า'], ['watermelon', 'Watermelon', 'แตงโม'], ['melon', 'Melon', 'เมล่อน'],
+    ['cucumber', 'Cucumber', 'แตงกวา'], ['marigold', 'Marigold', 'ดาวเรือง'], ['shallot', 'Shallot', 'หอมแดง'],
+    ['okra', 'Okra', 'กระเจี๊ยบเขียว'], ['tomato', 'Tomato', 'มะเขือเทศ'], ['pumpkin', 'Pumpkin', 'ฟักทอง'],
+    ['radish', 'Radish', 'หัวไชเท้า'], ['cauliflower', 'Cauliflower', 'กะหล่ำดอก'], ['celery', 'Celery', 'ขึ้นฉ่าย'],
+    ['coriander', 'Coriander', 'ผักชี'], ['kangkong', 'Kangkong', 'ผักบุ้ง'], ['lettuce', 'Lettuce', 'ผักกาดหอม'],
+    ['celosia', 'Celosia', 'สร้อยไก่'], ['chili', 'Hot Pepper', 'พริก'], ['eggplant', 'Eggplant', 'มะเขือ'], ['bitter gourd', 'Bitter Gourd', 'มะระ']
+  ];
+  var TH = {}; SPECIES.forEach(function (s) { TH[s[1]] = s[2]; });
+  function species(crop) {
+    var c = String(crop || '').toLowerCase().replace(/^f1\s+/, '');
+    for (var i = 0; i < SPECIES.length; i++) if (c.indexOf(SPECIES[i][0]) >= 0) return SPECIES[i][1];
+    var w = (String(crop || '').replace(/^f1\s+/i, '').match(/^[A-Za-z]+/) || [''])[0];
+    return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : 'อื่น ๆ';
+  }
+  var SORTS = {
+    dateDesc: ['วันที่ทดสอบ ล่าสุดก่อน', function (a, b) { return (b.date || '').localeCompare(a.date || ''); }],
+    dateAsc: ['วันที่ทดสอบ เก่าสุดก่อน', function (a, b) { return (a.date || '9').localeCompare(b.date || '9'); }],
+    germDesc: ['ความงอก มาก → น้อย', function (a, b) { return (b.germ == null ? -1 : b.germ) - (a.germ == null ? -1 : a.germ); }],
+    germAsc: ['ความงอก น้อย → มาก', function (a, b) { return (a.germ == null ? 999 : a.germ) - (b.germ == null ? 999 : b.germ); }],
+    crop: ['ชื่อพันธุ์ A → Z', function (a, b) { return a.crop.localeCompare(b.crop) || (b.date || '').localeCompare(a.date || ''); }]
+  };
 
   function band(g) { return g == null ? 'na' : g >= GOOD ? 'good' : g >= FAIR ? 'fair' : 'low'; }
   function pct(g) { return g == null ? '–' : (Math.round(g * 10) / 10) + '%'; }
@@ -14,7 +40,10 @@
 
   function load(force) {
     if (cache && !force && Date.now() - cacheAt < 120000) return Promise.resolve(cache);
-    return App.api.call('germinationList', force ? { force: true } : {}).then(function (d) { cache = d; cacheAt = Date.now(); return d; });
+    return App.api.call('germinationList', force ? { force: true } : {}).then(function (d) {
+      d.rows.forEach(function (r) { r.sp = species(r.crop); });
+      cache = d; cacheAt = Date.now(); return d;
+    });
   }
 
   function months(rows) {
@@ -33,8 +62,10 @@
         '<div class="card gt-card">' +
         '<div class="gt-tools">' +
         '<div class="gt-search">' + I('search') + '<input class="input" id="gtQ" type="search" placeholder="ค้นหา Crop หรือ Lot No." autocomplete="off" enterkeyhint="search"></div>' +
-        '<select class="select input" id="gtMonth"><option value="ALL">ทุกเดือน</option></select>' +
+        '<div class="gt-sels"><select class="select input" id="gtMonth" aria-label="เดือน"><option value="ALL">ทุกเดือน</option></select>' +
+        '<select class="select input" id="gtSort" aria-label="เรียงตาม">' + Object.keys(SORTS).map(function (k) { return '<option value="' + k + '"' + (f.sort === k ? ' selected' : '') + '>' + SORTS[k][0] + '</option>'; }).join('') + '</select></div>' +
         '</div>' +
+        '<div class="gt-crops" id="gtCrops" role="tablist" aria-label="ชนิดพืช"></div>' +
         '<div class="gt-chips" id="gtChips"></div>' +
         '<div class="gt-list" id="gtList">' + App.ui.loading(6) + '</div>' +
         '<div class="t-foot" id="gtFoot"></div></div>';
@@ -46,18 +77,50 @@
         var s = f.q.trim().toLowerCase();
         return cache.rows.filter(function (r) {
           if (f.month !== 'ALL' && r.sheet !== f.month) return false;
+          if (f.crop !== 'ALL' && r.sp !== f.crop) return false;
           if (f.band === 'GOOD' && !(r.germ >= GOOD)) return false;
           if (f.band === 'LOW' && !(r.germ != null && r.germ < GOOD)) return false;
           return !s || (r.crop + ' ' + r.lot + ' ' + r.note).toLowerCase().indexOf(s) >= 0;
+        }).sort(SORTS[f.sort][1]);
+      }
+
+      /** แท็บชนิดพืช: จำนวนรายการ + ความงอกเฉลี่ย (ตามเดือนที่เลือก) เรียงจากรายการมากสุด */
+      function drawCrops() {
+        var inMonth = cache.rows.filter(function (r) { return f.month === 'ALL' || r.sheet === f.month; });
+        var g = {};
+        inMonth.forEach(function (r) {
+          var x = g[r.sp] || (g[r.sp] = { n: 0, s: 0, c: 0 });
+          x.n++; if (r.germ != null) { x.s += r.germ; x.c++; }
         });
+        var keys = Object.keys(g).sort(function (a, b) { return g[b].n - g[a].n || a.localeCompare(b); });
+        if (f.crop !== 'ALL' && !g[f.crop]) f.crop = 'ALL';
+        var tab = function (k, name, th, n, avg) {
+          return '<button class="gt-crop-tab' + (f.crop === k ? ' on' : '') + '" role="tab" aria-selected="' + (f.crop === k) + '" data-crop="' + U.esc(k) + '">' +
+            '<span class="ct-n">' + U.esc(name) + (th ? '<small>' + U.esc(th) + '</small>' : '') + '</span>' +
+            '<span class="ct-m">' + U.int(n) + (avg != null ? ' · <b class="' + band(avg) + '">' + pct(avg) + '</b>' : '') + '</span></button>';
+        };
+        var box = U.$('#gtCrops', view);
+        box.innerHTML = tab('ALL', 'ทุกชนิด', '', inMonth.length, null) +
+          keys.map(function (k) { return tab(k, k, TH[k], g[k].n, g[k].c ? g[k].s / g[k].c : null); }).join('');
+        U.$$('[data-crop]', box).forEach(function (b) {
+          b.onclick = function () { f.crop = b.getAttribute('data-crop'); f.limit = 60; draw(); };
+        });
+        // ให้แท็บที่เลือกอยู่ในจอเสมอ (หลัง render ใหม่)
+        var on = U.$('.gt-crop-tab.on', box), keep = drawCrops.sl || 0;
+        box.style.scrollBehavior = 'auto'; box.scrollLeft = keep;
+        if (on && f.crop !== 'ALL' && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = Math.max(0, on.offsetLeft - 40);
+        box.style.scrollBehavior = '';
+        box.onscroll = function () { drawCrops.sl = box.scrollLeft; };
+        drawCrops.sl = box.scrollLeft;
       }
 
       function draw() {
-        var base = cache.rows.filter(function (r) { return f.month === 'ALL' || r.sheet === f.month; });
+        drawCrops();
+        var base = cache.rows.filter(function (r) { return (f.month === 'ALL' || r.sheet === f.month) && (f.crop === 'ALL' || r.sp === f.crop); });
         var withG = base.filter(function (r) { return r.germ != null; });
         var avg = withG.length ? withG.reduce(function (a, r) { return a + r.germ; }, 0) / withG.length : null;
         var nGood = withG.filter(function (r) { return r.germ >= GOOD; }).length;
-        U.$('#gtSub', view).innerHTML = U.int(base.length) + ' รายการ · ความงอกเฉลี่ย <b>' + pct(avg) + '</b> · อัปเดต ' + U.time(cache.updatedAt) + ' น.';
+        U.$('#gtSub', view).innerHTML = (f.crop !== 'ALL' ? '<b>' + U.esc(f.crop) + '</b> · ' : '') + U.int(base.length) + ' รายการ · ความงอกเฉลี่ย <b>' + pct(avg) + '</b> · อัปเดต ' + U.time(cache.updatedAt) + ' น.';
         U.$('#gtChips', view).innerHTML =
           chip('ALL', 'ทั้งหมด', base.length) + chip('GOOD', '≥ ' + GOOD + '%', nGood, 'good') + chip('LOW', '< ' + GOOD + '%', withG.length - nGood, 'low');
         U.$$('[data-band]', view).forEach(function (b) { b.onclick = function () { f.band = b.getAttribute('data-band'); f.limit = 60; draw(); }; });
@@ -100,6 +163,7 @@
       var t = null;
       q.oninput = function () { clearTimeout(t); t = setTimeout(function () { f.q = q.value; f.limit = 60; draw(); }, 150); };
       sel.onchange = function () { f.month = sel.value; f.limit = 60; draw(); };
+      U.$('#gtSort', view).onchange = function () { f.sort = this.value; f.limit = 60; draw(); };
 
       function fill(force) {
         if (force) U.$('#gtList', view).innerHTML = App.ui.loading(6);
@@ -146,7 +210,7 @@
         '<div class="gt-grid">' +
         cell('Abnormal Seedling', n(r.abnormal)) + cell('Fresh Seed', n(r.fresh)) + cell('Hard Seed', n(r.hard)) + cell('Dead Seed', n(r.dead)) +
         cell('Date of testing', U.esc(dateTxt(r))) + cell('Number of days', r.days == null ? '–' : U.num(r.days) + ' วัน') +
-        cell('Lot No.', '<span class="mono">' + U.esc(r.lot || '–') + '</span>') + cell('เดือน (ชีต)', U.esc(r.sheet)) +
+        cell('Lot No.', '<span class="mono">' + U.esc(r.lot || '–') + '</span>') + cell('ชนิดพืช', U.esc(r.sp || species(r.crop)) + (TH[r.sp] ? ' · ' + TH[r.sp] : '')) +
         (r.note ? cell('Note', U.esc(r.note), 'full') : '') +
         '</div>' +
         '<div class="gt-sec">Picture' + (r.pics.length ? ' · ' + r.pics.length + ' รูป · แตะเพื่อเปิดเต็ม' : '') + '</div>' + photos,
