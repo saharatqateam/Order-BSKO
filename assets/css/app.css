@@ -267,7 +267,14 @@ table.t tbody tr { transition: background .12s; }
 table.t tbody tr.click { cursor: pointer; }
 table.t tbody tr.click:hover { background: #F8FAFD; }
 table.t .r { text-align: right; }
-table.t .nowrap { white-space: nowrap; }
+table.t .nowrap, .nowrap { white-space: nowrap; }
+/* ยอด + หน่วยต่อท้าย (บรรทัดเดียวกัน) */
+.qu { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qu b { font-size: 15px; font-weight: 700; }
+.qu.neg b { color: var(--danger); }
+.n-u { margin-left: 6px; font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.n.neg { color: var(--danger); }
+.qu .u, .qu-u { margin-left: 5px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .t-name { font-weight: 550; max-width: 420px; }
 .t-foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; color: var(--secondary); font-size: 12.5px; gap: 10px; flex-wrap: wrap; }
 
@@ -452,8 +459,9 @@ table.t .nowrap { white-space: nowrap; }
 .sh-name { font-weight: 700; font-size: 15px; line-height: 1.3; letter-spacing: -.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sh-meta { font-size: 12px; color: var(--secondary); margin-top: 2px; }
 .sh-bal { text-align: right; line-height: 1; flex: none; }
-.sh-bal .num { font-size: 26px; font-weight: 800; letter-spacing: -.03em; display: block; }
-.sh-bal small { font-size: 11.5px; color: var(--secondary); font-weight: 600; }
+.sh-bal { white-space: nowrap; }
+.sh-bal .num { font-size: 26px; font-weight: 800; letter-spacing: -.03em; }
+.sh-bal small { font-size: 12.5px; color: var(--secondary); font-weight: 600; margin-left: 5px; }
 .sh-acts { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; }
 .sh-acts .btn { height: 44px; border-radius: 14px; font-size: 14px; }
 .sh-acts .btn.icon { padding: 0; }

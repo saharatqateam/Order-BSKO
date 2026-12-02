@@ -18,6 +18,10 @@ window.App = window.App || {};
     },
     num: function (n) { return n == null || n === '' || isNaN(n) ? '–' : nf.format(Number(n)); },
     int: function (n) { return n == null || isNaN(n) ? '–' : nf0.format(Number(n)); },
+    /** ยอดคงเหลือ + หน่วยต่อท้ายบรรทัดเดียวกัน (ติดลบเป็นสีแดง) เช่น "-1,310 Seeds" */
+    qtyUnit: function (n, unit) {
+      return '<span class="qu' + (Number(n) < 0 ? ' neg' : '') + '"><b>' + U.num(n) + '</b>' + (unit ? '<span class="u">' + U.esc(unit) + '</span>' : '') + '</span>';
+    },
     compact: function (n) {
       n = Number(n) || 0;
       if (Math.abs(n) >= 1e6) return nf.format(Math.round(n / 1e5) / 10) + 'M';

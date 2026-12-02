@@ -165,7 +165,7 @@
       drop.innerHTML = items.length ? items.map(function (p, i) {
         return '<div class="dd-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '">' + U.coBadge(p.company) +
           '<div class="grow"><div class="t">' + U.esc(p.name) + '</div><div class="muted small mono">' + U.esc(p.code) + (p.barcode ? ' · ' + U.esc(p.barcode) : '') + '</div></div>' +
-          '<div class="r num" style="text-align:right"><b>' + U.num(p.balance) + '</b><div class="muted small">' + U.esc(p.unit) + '</div></div></div>';
+          '<div class="r num nowrap" style="text-align:right">' + U.qtyUnit(p.balance, p.unit) + '</div></div>';
       }).join('') : '<div class="dd-empty">ไม่พบสินค้า “' + U.esc(q) + '”</div>';
       if (opts.onCreate) drop.innerHTML += '<div class="dd-item dd-new" data-new="1">' + I('plus') + '<div class="grow"><div class="t">เพิ่มสินค้าใหม่</div><div class="muted small">' +
         (items.length ? 'ไม่ใช่รายการด้านบน? สร้างรหัสสินค้าใหม่' : 'สร้างสินค้ารหัส <span class="mono">' + U.esc(q) + '</span>') + '</div></div></div>';

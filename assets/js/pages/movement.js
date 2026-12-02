@@ -165,7 +165,7 @@
           var p = st.product;
           return '<div class="prod-card">' + U.coLogo(p.company, 34) +
             '<div class="grow"><div class="nm">' + U.esc(p.name) + '</div><div class="muted small mono">' + U.esc(p.code) + (p.barcode ? ' · ' + U.esc(p.barcode) : '') + ' · ' + U.esc(S.categoryName(p.category) || '-') + '</div></div>' +
-            '<div class="bal"><div class="muted small">คงเหลือรวม</div><div class="n">' + (st.loadingBal ? '<span class="spinner" style="display:inline-block"></span>' : U.num(st.balance)) + '</div><div class="muted small">' + U.esc(p.unit) + '</div></div>' +
+            '<div class="bal"><div class="muted small">คงเหลือรวม</div><div class="n">' + (st.loadingBal ? '<span class="spinner" style="display:inline-block"></span>' : U.num(st.balance)) + '<span class="n-u">' + U.esc(p.unit) + '</span></div></div>' +
             '<button class="icon-btn" id="mvChange" title="เปลี่ยนสินค้า" aria-label="เปลี่ยนสินค้า">' + I('x') + '</button></div>';
         }
 

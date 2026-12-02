@@ -45,7 +45,7 @@
           '<a class="btn danger" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '">' + I('out') + ' ตัดสต๊อก</a>' +
           (!p.barcode ? '<button class="btn" id="pdBarcode">' + I('barcode') + ' ลงทะเบียน Barcode</button>' : '') +
           '</div></div>' +
-          '<div class="pd-stock"><div class="muted small">Current Stock</div><div class="n">' + U.num(p.balance) + '</div><div class="muted">' + U.esc(p.unit) + '</div><div style="margin-top:8px">' + U.pill(p.stockStatus) + '</div></div></div>' +
+          '<div class="pd-stock"><div class="muted small">Current Stock</div><div class="n' + (p.balance < 0 ? ' neg' : '') + '">' + U.num(p.balance) + '<span class="n-u">' + U.esc(p.unit) + '</span></div><div style="margin-top:8px">' + U.pill(p.stockStatus) + '</div></div></div>' +
           '<div class="info-grid">' +
           cell('Company', p.company + ' — ' + info.name) + cell('Product Code', '<span class="mono">' + U.esc(p.code) + '</span>', true) +
           cell('Category', S.categoryName(p.category)) + cell('Barcode', p.barcode ? '<span class="mono">' + U.esc(p.barcode) + '</span>' : '<span class="muted">ยังไม่มี</span>', true) +
@@ -166,7 +166,7 @@
                 '<td data-m="meta" class="nowrap">' + (L.receivedDate ? 'รับเข้า ' + U.date(L.receivedDate) : '–') + '</td>' +
                 '<td data-m="meta">' + (qualityHtml(p, L) || '<span class="muted">–</span>') + '</td>' +
                 '<td data-m="hide" class="r num">' + U.num(L.opening + L.inQty) + '</td><td data-m="hide" class="r num">' + U.num(L.outQty) + '</td>' +
-                '<td data-m="right" class="r num"><b style="color:' + (L.balance < 0 ? 'var(--danger)' : 'inherit') + '">' + U.num(L.balance) + '</b> <span class="muted small">' + U.esc(p.unit) + '</span></td>' +
+                '<td data-m="right" class="r num">' + U.qtyUnit(L.balance, p.unit) + '</td>' +
                 '<td data-m="acts" class="r nowrap">' + (L.lot ? '<button class="btn sm" data-lotedit="' + ix + '" title="แก้ไขข้อมูล Lot">' + I('tag') + ' ข้อมูล Lot</button> ' : '') +
                 (L.balance > 0 ? '<a class="btn sm" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '&lot=' + encodeURIComponent(L.lot) + '">' + I('out') + ' ตัด</a>' : '') + '</td></tr>';
             }).join('') + '</tbody></table></div>'

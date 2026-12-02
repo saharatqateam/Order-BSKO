@@ -81,7 +81,7 @@
         (low.length + out.length ? low.concat(out).sort(function (a, b) { return a.balance - b.balance; }).slice(0, 8).map(function (p) {
           return '<a class="list-row click" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coLogo(p.company, 22) +
             '<div class="grow"><div class="t1">' + U.esc(p.name) + '</div><div class="t2"><span class="mono">' + U.esc(p.code) + '</span> · ' + p.company + '</div></div>' +
-            '<div class="db-qty"><div class="num"><b' + (p.balance < 0 ? ' style="color:var(--danger)"' : '') + '>' + U.num(p.balance) + '</b> <span class="muted small">' + U.esc(p.unit) + '</span></div>' + U.pill(p.stockStatus) + '</div></a>';
+            '<div class="db-qty"><div class="num nowrap">' + U.qtyUnit(p.balance, p.unit) + '</div>' + U.pill(p.stockStatus) + '</div></a>';
         }).join('') : App.ui.empty('ไม่มีสินค้าที่ต้องแจ้งเตือน', 'สต๊อกทุกรายการอยู่ในระดับปกติ', 'check')) + '</div></div>' +
 
         '<div class="db-side">' +
@@ -101,7 +101,7 @@
           return rec.map(function (t) {
             return '<a class="list-row click" href="#/product/' + t.company + '/' + encodeURIComponent(t.code) + '"><span class="type ' + t.type + '">' + t.type + '</span>' +
               '<div class="grow"><div class="t1">' + U.esc(t.name) + '</div><div class="t2">' + U.esc(t.company) + (t.lot ? ' · Lot ' + U.esc(t.lot) : '') + ' · ' + U.dateTime(t.ts) + '</div></div>' +
-              '<div class="num db-qty" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<div class="muted small" style="font-weight:500">' + U.esc(t.unit || '') + '</div></div></a>';
+              '<div class="num db-qty" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<span class="qu-u">' + U.esc(t.unit || '') + '</span></div></a>';
           }).join('');
         })() + '</div></div></div></div>';
 

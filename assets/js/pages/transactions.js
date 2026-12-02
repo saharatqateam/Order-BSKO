@@ -60,7 +60,7 @@
               '<td data-m="title" class="t-name">' + U.esc(t.name) + '</td>' +
               '<td data-m="meta">' + U.lotLabel(t) + '</td>' +
               '<td data-m="hide"><span class="type ' + t.type + '">' + t.type + '</span></td>' +
-              '<td data-m="right" class="r num" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<div class="muted small" style="font-weight:500">' + U.esc(t.unit) + '</div></td>' +
+              '<td data-m="right" class="r num" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<span class="qu-u">' + U.esc(t.unit) + '</span></td>' +
               '<td data-m="meta">' + U.esc(t.company) + ' · ' + U.esc(t.operator) + '</td></tr>';
           }).join('') + '</tbody></table></div>' +
           (list.length > 1000 ? '<div class="t-foot">แสดง 1,000 รายการแรก — ใช้ Export เพื่อดูทั้งหมด</div>' : '');
