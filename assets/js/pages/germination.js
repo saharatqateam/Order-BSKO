@@ -94,7 +94,7 @@
         });
         var keys = Object.keys(g).sort(function (a, b) { return a.localeCompare(b); });
         if (f.crop !== 'ALL' && !g[f.crop]) f.crop = 'ALL';
-        U.$('#gtCrop', view).innerHTML = '<option value="ALL">ทุกชนิดพืช (' + U.int(inMonth.length) + ')</option>' + keys.map(function (k) {
+        U.$('#gtCrop', view).innerHTML = '<option value="ALL">ทุกชนิดพืช</option>' + keys.map(function (k) {
           var avg = g[k].c ? g[k].s / g[k].c : null;
           return '<option value="' + U.esc(k) + '"' + (f.crop === k ? ' selected' : '') + '>' + U.esc(k) + (TH[k] ? ' · ' + U.esc(TH[k]) : '') +
             ' (' + U.int(g[k].n) + (avg != null ? ' · ' + pct(avg) : '') + ')</option>';
