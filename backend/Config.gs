@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.4.0',
+  APP_VERSION: '1.7.0',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -13,6 +13,8 @@ var CONFIG = {
   // Google Sheets ที่ใช้เป็นฐานข้อมูล (ชีต Master1 อยู่ในไฟล์นี้)
   SPREADSHEET_ID: '1nkotoSZ7Vtsy8rAvM2youKiHqYabGNK2Os2Osga5L2Q',
   SOURCE_SHEET: 'Master1',
+  // Germination test — Google Sheet ของ Germ App (อ่านอย่างเดียว ชีตแยกตามเดือน)
+  GERM_SPREADSHEET_ID: '1dEH9y0MJruaF_Kkl_2V7d_VST3tt7Ghk865wLfIw_ag',
   TIMEZONE: 'Asia/Bangkok',
 
   // PIN เริ่มต้น ใช้ครั้งแรกตอน setupDatabase() เท่านั้น แล้วเก็บเป็น hash ใน Script Properties

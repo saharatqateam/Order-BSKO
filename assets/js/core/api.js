@@ -9,7 +9,7 @@
   ApiError.prototype = Object.create(Error.prototype);
 
   var LOCAL_SCRIPTS = ['tests/gas-shim.js', 'backend/Config.gs', 'backend/Db.gs', 'backend/Auth.gs', 'backend/Inventory.gs',
-    'backend/Transactions.gs', 'backend/Reports.gs', 'backend/Setup.gs', 'backend/Main.gs', 'tests/local-backend.js'];
+    'backend/Transactions.gs', 'backend/Reports.gs', 'backend/Setup.gs', 'backend/Germination.gs', 'backend/Main.gs', 'tests/local-backend.js'];
   var localReady = null;
 
   function apiUrl() {

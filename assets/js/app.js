@@ -11,8 +11,8 @@
     { id: 'scanner', label: 'Barcode Scanner', th: 'สแกน', icon: 'scan' },
     { id: 'transactions', label: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'] },
     { id: 'reports', label: 'Reports', th: 'รายงาน', icon: 'report' },
-    { id: 'germination', label: 'ความงอก', th: 'ความงอก', icon: 'sprout' },
-    { id: 'settings', label: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'] }
+    { id: 'germination', label: 'Germination test', th: 'ความงอก', icon: 'sprout', section: 'Germination test' },
+    { id: 'settings', label: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'], section: 'ระบบ' }
   ];
   var current = { id: null, cleanup: null, params: {} };
   var view = U.$('#view');
@@ -89,6 +89,7 @@
     NAV.forEach(function (n, i) {
       if (i === 2) html += '<div class="nav-label">ทำรายการ</div>';
       if (i === 5) html += '<div class="nav-label">ข้อมูล</div>';
+      if (n.section) html += '<div class="nav-label">' + U.esc(n.section) + '</div>';
       html += '<a href="#/' + n.id + '" data-nav="' + n.id + '">' + I(n.icon) + '<span>' + n.label + '</span>' + (n.lock ? '<span class="lock" data-lock>' + I('lock') + '</span>' : '') + '</a>';
     });
     U.$('#nav').innerHTML = html;

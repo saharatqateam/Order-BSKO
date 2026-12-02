@@ -40,9 +40,35 @@
       sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);  // shim parses numbers like Sheets does
       setupDatabase();
       var imp = importFromMaster1();
+      if (CONFIG.GERM_SPREADSHEET_ID) seedGerm();
       return { rows: rows.length - 1, import: imp, masterData: sh.getDataRange().getValues() };
     });
     return ready;
+  }
+
+  /** ข้อมูลตัวอย่าง Germination test (โหมด Local) — รูปเป็น id สมมติ */
+  function seedGerm() {
+    var b = SpreadsheetApp._createWithId(CONFIG.GERM_SPREADSHEET_ID, 'Germ (local sample)');
+    var H = ['Crop', 'Lot No.', 'Germination', 'Abnormal Seedling', 'Fresh Seed', 'Hard Seed', 'Dead Seed', 'Date of Testing', 'Number of days', 'Note', 'Picture'];
+    var pic = function (n) { var a = []; for (var i = 0; i < n; i++) a.push('https://drive.google.com/open?id=LOCALSAMPLE' + Math.random().toString(36).slice(2, 12)); return a.join(', '); };
+    var data = {
+      'ตุลาคม': [
+        ['Hot Pepper #2', '', 100, '', '', '', '', '29/9/2026', 8, 'Paper', pic(1)],
+        ['Cucumber OM14-60', '2069N', 94, 2, '', '', 4, '8/10/2026', 5, '', pic(2)],
+        ['Marigold SP Orange', '1504H969-26-7', 78, 6, '', '', 16, '15/10/2026', 7, 'Re-test', pic(2)]
+      ],
+      'พฤศจิกายน': [
+        ['Cucumber OM14-60', '2071N', 90, 5, '', '', 5, '12/11/2026', 5, '', pic(2)],
+        ['Sweet corn 84', 'Raw Seeds', 97, 2, '', '', 1, '18/11/2026', 6, '', pic(3)],
+        ['Coriander', '320-06013036-D FC', 65, '', '', '', 35, '24/11/2026', 14, 'Low vigor', pic(1)],
+        ['Cucumber TH14-51/มณฑิรา (Pearl)', '8550N', 91, 1, '', '', 8, '26/11/26', 4, '', ''],
+        ['Watermelon Black Beauty', 'WM-2611-03', 86.5, 3, 1, '', 9.5, '28/11/2026', 7, '', pic(1)]
+      ]
+    };
+    Object.keys(data).forEach(function (name) {
+      var sh = b.insertSheet(name), rows = [H].concat(data[name]);
+      sh.getRange(1, 1, rows.length, H.length).setValues(rows);
+    });
   }
 
   /** Same contract as the HTTP API: resolves to {ok, data} | {ok:false, error} after a JSON round-trip */

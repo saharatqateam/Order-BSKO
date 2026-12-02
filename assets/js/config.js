@@ -11,8 +11,6 @@ window.APP_CONFIG = {
   TIMEZONE: 'Asia/Bangkok',
   REQUEST_TIMEOUT_MS: 45000,
   AUTO_REFRESH_SECONDS: 120,
-  // หน้า "ความงอก" — Germ App (Apps Script Web App แยกต่างหาก) แสดงฝังในระบบ
-  GERM_APP_URL: 'https://script.google.com/macros/s/AKfycby1bPtYrI7KmOM3tSaSR43FTbameayH-LZcNz6zInPJ2Mz_I1EXunKZzLn0vREsAFu1/exec',
   LIBS: {
     // BarcodeDetector polyfill (zxing-cpp WebAssembly) — ใช้เมื่อเบราว์เซอร์ไม่มี BarcodeDetector ในตัว (เช่น iPhone Safari)
     scanner: 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.4/dist/iife/index.js',

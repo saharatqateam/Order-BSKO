@@ -23,7 +23,8 @@ var ROUTES_ = {
   updateProduct: apiUpdateProduct_,
   createProduct: apiCreateProduct_,
   updateLot: apiUpdateLot_,
-  changePin: apiChangePin_
+  changePin: apiChangePin_,
+  germinationList: apiGerminationList_
 };
 
 function handleRequest_(action, payload) {
@@ -48,7 +49,7 @@ function json_(obj) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   // GET อนุญาตเฉพาะคำสั่งอ่านข้อมูลที่ไม่มีความลับ
-  var readOnly = ['ping', 'bootstrap', 'getProduct', 'findProduct', 'getTransactions', 'getTransaction', 'getReport'];
+  var readOnly = ['ping', 'bootstrap', 'getProduct', 'findProduct', 'getTransactions', 'getTransaction', 'getReport', 'germinationList'];
   var action = p.action || 'ping';
   if (readOnly.indexOf(action) < 0) return json_({ ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: 'ใช้ POST สำหรับคำสั่งนี้' } });
   return json_(handleRequest_(action, p));
