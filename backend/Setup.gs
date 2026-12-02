@@ -117,7 +117,7 @@ function importFromMaster1() {
 
   return withLock_(function () {
     var existing = {};
-    loadProducts_().forEach(function (p) { existing[key_(p.company, p.code)] = true; });
+    loadProducts_(true).forEach(function (p) { existing[key_(p.company, p.code)] = true; });
     var seen = {}, toAdd = [], issues = [], now = new Date(), skipped = 0;
 
     for (var i = 1; i < data.length; i++) {

@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.7.0',
+  APP_VERSION: '1.8.0',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -80,6 +80,6 @@ var CONFIG = {
  */
 var PERMISSIONS = {
   VIEWER: ['read'],
-  STAFF: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit'],
-  ADMIN: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.edit', 'settings.edit']
+  STAFF: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.delete'],
+  ADMIN: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.edit', 'settings.edit', 'product.delete']
 };

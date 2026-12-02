@@ -65,12 +65,14 @@
 
   /* ---------------- PIN gate ---------------- */
   /** แสดงหน้าต่างกรอก PIN — ตรวจสอบที่ Backend เท่านั้น. resolve(session) | resolve(null) */
-  UI.pin = function (reason) {
+  /** opt.submit(pin) → Promise: ใช้ PIN ยืนยันการทำรายการเฉพาะครั้ง (ไม่สร้าง session) — resolve(ผลลัพธ์) | resolve(null) */
+  UI.pin = function (reason, opt) {
+    opt = opt || {};
     return new Promise(function (resolve) {
       var pin = '', busy = false, result = null;
       var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'del'];
       var m = UI.modal({
-        title: 'ยืนยันสิทธิ์ผู้ทำรายการ',
+        title: opt.title || 'ยืนยันสิทธิ์ผู้ทำรายการ',
         subtitle: U.esc(reason || 'กรอก PIN เพื่อเข้าสู่โหมด Authorized Staff'),
         body: '<div class="pin-dots" id="pinDots">' + '<span></span>'.repeat(4) + '</div>' +
           '<div class="pin-msg muted" id="pinMsg">PIN 4 หลัก</div>' +
@@ -108,10 +110,14 @@
         msg.className = 'pin-msg muted'; msg.innerHTML = '<span class="spinner" style="display:inline-block;vertical-align:-3px"></span> กำลังตรวจสอบ…';
         var sent = pin;
         pin = ''; m.el.querySelector('#pinInput').value = '';
-        App.api.call('verifyPin', { pin: sent, clientId: S.getClientId() }).then(function (s) {
+        var req = opt.submit ? opt.submit(sent) : App.api.call('verifyPin', { pin: sent, clientId: S.getClientId() });
+        req.then(function (s) {
           sent = null;
-          result = s; S.setSession(s);
-          UI.toast('ยืนยันสิทธิ์สำเร็จ — โหมด ' + (s.role === 'ADMIN' ? 'Admin' : 'Authorized Staff'), 'ok');
+          result = s;
+          if (!opt.submit) {
+            S.setSession(s);
+            UI.toast('ยืนยันสิทธิ์สำเร็จ — โหมด ' + (s.role === 'ADMIN' ? 'Admin' : 'Authorized Staff'), 'ok');
+          }
           m.close(s);
         }).catch(function (e) {
           sent = null; busy = false; render();

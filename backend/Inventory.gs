@@ -19,10 +19,11 @@ function productFromRow_(r, i) {
   };
 }
 
-function loadProducts_() {
+/** สินค้าที่ถูกลบ (Status = DELETED) ไม่แสดง/ใช้งานในระบบ แต่แถวและประวัติยังอยู่ครบ — includeDeleted ใช้ตอนตรวจรหัสซ้ำ */
+function loadProducts_(includeDeleted) {
   return readRows_(CONFIG.SHEETS.PRODUCTS)
     .map(productFromRow_)
-    .filter(function (p) { return p.company && p.code; });
+    .filter(function (p) { return p.company && p.code && (includeDeleted || p.status !== 'DELETED'); });
 }
 
 function txnFromRow_(r) {

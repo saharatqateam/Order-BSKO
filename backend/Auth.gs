@@ -50,8 +50,11 @@ function clientId_(p) {
   return c ? c.substr(0, 64) : 'anonymous';
 }
 
-/** action: verifyPin {pin, clientId} -> {token, role, expiresAt} */
-function apiVerifyPin_(p) {
+/**
+ * ตรวจ PIN หนึ่งครั้ง (นับครั้งที่ผิด + ล็อก ตามนโยบายเดียวกับการเข้าสู่ระบบ) → คืน role ('ADMIN'|'STAFF') หรือ throw
+ * PIN ไม่ถูกบันทึกลง Log ใด ๆ
+ */
+function checkPinAttempt_(p) {
   var client = clientId_(p);
   var cache = cache_();
   var maxAttempts = settingNum_('PIN_MAX_ATTEMPTS', CONFIG.PIN_MAX_ATTEMPTS);
@@ -85,6 +88,13 @@ function apiVerifyPin_(p) {
   }
 
   cache.remove('pinfail_' + client);
+  return role;
+}
+
+/** action: verifyPin {pin, clientId} -> {token, role, expiresAt} */
+function apiVerifyPin_(p) {
+  var client = clientId_(p), cache = cache_();
+  var role = checkPinAttempt_(p);
   var minutes = settingNum_('SESSION_MINUTES', CONFIG.SESSION_MINUTES);
   var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   var expiresAt = Date.now() + minutes * 60000;

@@ -255,6 +255,31 @@ function runAcceptanceSuite_(masterData, staffPin) {
     return 'สร้าง ' + code + ' (ยอด 0) · กันรหัสซ้ำ/รูปแบบผิด · รับเข้าได้ทันที · รหัสเดียวกันใช้ได้ต่างบริษัท';
   });
 
+  t('Extra: Delete product (PIN ทุกครั้ง · soft delete · ประวัติคงอยู่)', function () {
+    var code = 'DEL' + String(new Date().getTime()).slice(-7), dc = 'del-test-' + new Date().getTime();
+    var mk = call('createProduct', { token: token, company: 'BSI', code: code, name: 'สินค้าทดสอบลบ', category: 'SEED', unit: 'Kg.' });
+    assert(mk.ok, mk.error && mk.error.message);
+    var si = call('stockIn', lotIn({ token: token, company: 'BSI', code: code, qty: 3, operator: 'T', requestId: rid() }, LOT + '-D'));
+    assert(si.ok, si.error && si.error.message);
+    var base = { clientId: dc, company: 'BSI', code: code, reason: 'ทดสอบ', operator: 'Tester' };
+    var dp = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o || {}).forEach(function (k) { x[k] = o[k]; }); return call('deleteProduct', x); };
+    expectErr(dp({ token: token }), 'PIN_INVALID');                 // มี session แล้วก็ยังต้องกรอก PIN
+    expectErr(dp({ pin: '0000' }), 'PIN_INVALID');
+    expectErr(dp({ pin: staffPin, reason: '' }), 'BAD_REQUEST');
+    expectErr(dp({ pin: staffPin, code: 'NOPE-' + code }), 'NOT_FOUND');
+    var r = dp({ pin: staffPin });
+    assert(r.ok && r.data.deleted && r.data.balance === 3, r.error ? r.error.message : 'ลบไม่สำเร็จ');
+    assert(dp({ pin: staffPin }).data.already, 'ลบซ้ำควรคืน already');
+    assert(!call('bootstrap', { force: true }).data.products.some(function (p) { return p.company === 'BSI' && p.code === code; }), 'สินค้าที่ลบยังแสดงอยู่');
+    assert(loadTransactions_().some(function (t) { return t.company === 'BSI' && t.code === code; }), 'ประวัติรายการเดิมหาย');
+    expectErr(call('stockIn', lotIn({ token: token, company: 'BSI', code: code, qty: 1, operator: 'T', requestId: rid() }, LOT + '-D')), 'NOT_FOUND');
+    expectErr(call('createProduct', { token: token, company: 'BSI', code: code, name: 'ซ้ำ', category: 'SEED', unit: 'Kg.' }), 'DUPLICATE_CODE');
+    var audit = readRows_(CONFIG.SHEETS.AUDIT).filter(function (a) { return a[1] === 'PRODUCT_DELETED' && String(a[4]).indexOf(code) >= 0; });
+    assert(audit.length === 1 && String(audit[0][4]).indexOf('Tester') >= 0, 'Audit Log ไม่ครบ');
+    assert(String(audit[0][4]).split(code).join('').indexOf(staffPin) < 0, 'ห้ามบันทึก PIN ใน Audit Log');
+    return 'PIN ผิด/ไม่มี PIN ถูกปฏิเสธ · ลบแล้วหายจากสต๊อก · ประวัติยังอยู่ · ทำรายการ/สร้างรหัสเดิมไม่ได้ · Audit ไม่มี PIN';
+  });
+
   t('Extra: Reversal (append-only correction)', function () {
     var b = bal(target.company, target.code);
     var r = call('stockIn', lotIn({ token: token, company: target.company, code: target.code, qty: 5, operator: 'T', requestId: rid() }, LOT + '-R'));

@@ -44,6 +44,7 @@
           '<a class="btn success" href="#/stock-in?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '">' + I('in') + ' รับเข้า</a>' +
           '<a class="btn danger" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '">' + I('out') + ' ตัดสต๊อก</a>' +
           (!p.barcode ? '<button class="btn" id="pdBarcode">' + I('barcode') + ' ลงทะเบียน Barcode</button>' : '') +
+          '<button class="btn ghost pd-del" id="pdDelete" title="ลบสินค้า (ต้องกรอก PIN ทุกครั้ง)">' + I('trash') + ' ลบสินค้า</button>' +
           '</div></div>' +
           '<div class="pd-stock"><div class="muted small">Current Stock</div><div class="n' + (p.balance < 0 ? ' neg' : '') + '">' + U.num(p.balance) + '<span class="n-u">' + U.esc(p.unit) + '</span></div><div style="margin-top:8px">' + U.pill(p.stockStatus) + '</div></div></div>' +
           '<div class="info-grid">' +
@@ -85,11 +86,61 @@
         U.$('#hType', view).onchange = function () { hf.type = this.value; draw(); };
         var bc = U.$('#pdBarcode', view);
         if (bc) bc.onclick = function () { App.pages.scanner.registerFlow(p, null, function () { load(); }); };
+        U.$('#pdDelete', view).onclick = function () { deleteFlow(p); };
         U.$$('[data-rev]', view).forEach(function (b) {
           b.onclick = function () { App.pages.transactions.reverseFlow(data.history.filter(function (t) { return t.id === b.getAttribute('data-rev'); })[0], load); };
         });
         U.$$('[data-lotedit]', view).forEach(function (b) {
           b.onclick = function () { editLot(p, (data.lots || [])[+b.getAttribute('data-lotedit')]); };
+        });
+      }
+
+      /**
+       * ลบสินค้า: ระบุเหตุผล + ผู้ลบ → กรอก PIN ใหม่ทุกครั้ง (ตรวจที่ Backend ไม่ใช้ session เดิม)
+       * Soft delete — ประวัติรายการเดิมยังอยู่ครบ
+       */
+      function deleteFlow(p) {
+        var lots = (data.lots || []).filter(function (L) { return Math.abs(L.balance) > 1e-9 && L.lot; }).length;
+        var warn = Math.abs(p.balance) > 1e-9;
+        App.ui.modal({
+          title: 'ลบสินค้า',
+          subtitle: U.esc(p.company + ' · ' + p.code + ' · ' + p.name),
+          sticky: true,
+          body:
+            '<div class="del-sum"><div><span class="k">ยอดคงเหลือ</span><b class="num' + (warn ? ' warn' : '') + '">' + U.num(p.balance) + ' ' + U.esc(p.unit) + '</b></div>' +
+            '<div><span class="k">ประวัติรายการ</span><b class="num">' + U.num(p.txnCount || (data.history || []).length) + '</b></div>' +
+            (lots ? '<div><span class="k">Lot คงเหลือ</span><b class="num">' + lots + '</b></div>' : '') + '</div>' +
+            (warn ? '<div class="del-warn">' + I('alert') + '<span>สินค้านี้ยังมียอดคงเหลือ — หลังลบจะไม่แสดงในสต๊อกและรับเข้า/ตัดออกไม่ได้อีก</span></div>' : '') +
+            '<div class="field"><label for="delReason">เหตุผลที่ลบ <span class="req">*</span></label><input class="input" id="delReason" maxlength="200" placeholder="เช่น สร้างซ้ำ / เลิกจำหน่าย / รหัสผิด"></div>' +
+            '<div class="field"><label for="delOp">ผู้ลบ <span class="req">*</span></label><input class="input" id="delOp" maxlength="100" value="' + U.esc(S.operator()) + '"></div>' +
+            '<div class="hint">' + I('shield') + ' ต้องกรอก PIN ทุกครั้งที่ลบ · ประวัติรายการเดิมถูกเก็บไว้ครบ · บันทึกผู้ลบ เวลา และเหตุผลใน Audit Log · ใช้รหัสนี้สร้างสินค้าใหม่ไม่ได้</div>',
+          foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn danger" id="delGo">' + I('trash') + ' กรอก PIN เพื่อลบ</button>',
+          onOpen: function (m) {
+            var $ = function (s) { return m.el.querySelector(s); };
+            $('#delGo').onclick = function () {
+              var reason = $('#delReason').value.trim(), op = $('#delOp').value.trim();
+              if (!reason) { $('#delReason').focus(); return App.ui.toast('กรุณาระบุเหตุผลที่ลบ', 'warn'); }
+              if (!op) { $('#delOp').focus(); return App.ui.toast('กรุณาระบุชื่อผู้ลบ', 'warn'); }
+              S.operator(op);
+              var requestId = U.uuid();
+              m.close(false);
+              App.ui.pin('ยืนยันการลบ ' + p.code + ' — ' + p.name, {
+                title: 'กรอก PIN เพื่อลบสินค้า',
+                submit: function (pin) {
+                  return App.api.call('deleteProduct', {
+                    pin: pin, clientId: S.getClientId(), company: p.company, code: p.code,
+                    reason: reason, operator: op, requestId: requestId
+                  });
+                }
+              }).then(function (r) {
+                if (!r) return;
+                App.ui.toast('ลบสินค้า ' + p.code + ' แล้ว — ประวัติเดิมยังเก็บไว้', 'ok', 4000);
+                alive = false;
+                location.hash = '#/inventory';
+                S.load(true);
+              });
+            };
+          }
         });
       }
 

@@ -342,6 +342,7 @@ function apiRegisterBarcode_(p) {
     var target = -1;
     for (var i = 0; i < rows.length; i++) {
       var c = str_(rows[i][0]).toUpperCase(), pc = normCode_(rows[i][1]), bc = normCode_(rows[i][6]);
+      if (str_(rows[i][9]).toUpperCase() === 'DELETED') continue;
       if (c === company && pc === code) target = i;
       else if (c === company && bc && bc.toUpperCase() === barcode.toUpperCase()) {
         throw appError_('BARCODE_IN_USE', 'Barcode นี้ถูกใช้กับสินค้า ' + pc + ' ของ ' + c + ' แล้ว');
@@ -385,10 +386,12 @@ function apiCreateProduct_(p) {
   if (minStock !== '' && (minStock == null || minStock < 0)) throw appError_('BAD_REQUEST', 'Minimum Stock ไม่ถูกต้อง');
 
   return withLock_(function () {
-    var list = loadProducts_();
+    var list = loadProducts_(true);   // รวมสินค้าที่ถูกลบ: ห้ามใช้รหัสเดิมซ้ำ (ประวัติเดิมยังผูกกับรหัสนั้น)
     var CU = code.toUpperCase(), BU = barcode.toUpperCase();
     list.forEach(function (x) {
       if (x.company !== company) return;
+      if (x.code.toUpperCase() === CU && x.status === 'DELETED') throw appError_('DUPLICATE_CODE', 'รหัส ' + code + ' เคยถูกใช้กับสินค้าที่ลบไปแล้ว (' + x.name + ') — ประวัติเดิมยังผูกกับรหัสนี้ กรุณาใช้รหัสอื่น', { code: x.code });
+      if (x.status === 'DELETED') return;
       if (x.code.toUpperCase() === CU) throw appError_('DUPLICATE_CODE', 'รหัส ' + code + ' มีอยู่แล้วใน ' + company + ' (' + x.name + ')', { code: x.code });
       if (x.barcode && x.barcode.toUpperCase() === CU) throw appError_('DUPLICATE_CODE', 'รหัส ' + code + ' ซ้ำกับ Barcode ของสินค้า ' + x.code);
       if (BU && ((x.barcode && x.barcode.toUpperCase() === BU) || x.code.toUpperCase() === BU)) throw appError_('BARCODE_IN_USE', 'Barcode นี้ถูกใช้กับสินค้า ' + x.code + ' แล้ว');
@@ -462,5 +465,42 @@ function apiUpdateProduct_(p) {
       return { updated: true };
     }
     throw appError_('NOT_FOUND', 'ไม่พบสินค้า');
+  });
+}
+
+/**
+ * ลบสินค้า (Soft delete) — ต้องกรอก PIN ใหม่ทุกครั้ง ตรวจที่ Backend (นับครั้งผิด/ล็อกเหมือนเข้าสู่ระบบ)
+ * - เปลี่ยน Status เป็น DELETED: สินค้าหายจากรายการ/รายงาน/การทำรายการ
+ * - ไม่ลบแถวสินค้า และไม่แตะประวัติ Transactions / Lots (ตรวจสอบย้อนหลังได้)
+ * - บันทึก Audit Log: ผู้ลบ เวลา เหตุผล ยอดคงเหลือขณะลบ (ไม่บันทึก PIN)
+ */
+function apiDeleteProduct_(p) {
+  var role = checkPinAttempt_(p);
+  if ((PERMISSIONS[role] || []).indexOf('product.delete') < 0) throw appError_('FORBIDDEN', 'สิทธิ์ ' + role + ' ไม่สามารถลบสินค้าได้');
+  var client = clientId_(p);
+  var company = str_(p.company).toUpperCase(), code = normCode_(p.code);
+  var reason = safeText_(p.reason, 200), operator = safeText_(p.operator, 100);
+  if (!reason) throw appError_('BAD_REQUEST', 'กรุณาระบุเหตุผลที่ลบสินค้า');
+  if (!operator) throw appError_('BAD_REQUEST', 'กรุณาระบุชื่อผู้ลบ');
+  return withLock_(function () {
+    var rows = readRows_(CONFIG.SHEETS.PRODUCTS);
+    for (var i = 0; i < rows.length; i++) {
+      if (str_(rows[i][0]).toUpperCase() !== company || normCode_(rows[i][1]) !== code) continue;
+      var prod = productFromRow_(rows[i], i);
+      if (prod.status === 'DELETED') return { deleted: true, already: true };
+      var txns = loadTransactions_().filter(function (t) { return t.company === company && t.code === code; });
+      var bal = prod.opening;
+      txns.forEach(function (t) { if (t.type === 'IN') bal += t.qty; else if (t.type === 'OUT') bal -= t.qty; });
+      bal = round4_(bal);
+      var sh = sheet_(CONFIG.SHEETS.PRODUCTS), r = i + 2;
+      sh.getRange(r, 10).setValue('DELETED');
+      sh.getRange(r, 12).setValue(new Date());
+      SpreadsheetApp.flush();
+      bumpVersion_();
+      audit_('PRODUCT_DELETED', role, client, company + '/' + code + ' ' + prod.name + ' · balance ' + bal + ' ' + prod.unit +
+        ' · txns ' + txns.length + ' · by ' + operator + ' · reason: ' + reason);
+      return { deleted: true, company: company, code: code, balance: bal, txnCount: txns.length };
+    }
+    throw appError_('NOT_FOUND', 'ไม่พบสินค้า ' + company + ' / ' + code);
   });
 }
