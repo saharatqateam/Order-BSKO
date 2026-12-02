@@ -1,0 +1,21 @@
+/**
+ * Frontend configuration
+ * API_URL = URL ของ Google Apps Script Web App (ลงท้ายด้วย /exec)
+ *   - ใส่ค่าที่นี่ก่อน push ขึ้น GitHub หรือ
+ *   - ตั้งค่าภายหลังได้จากหน้า Settings (เก็บใน browser เครื่องนั้น)
+ *   - "local" = โหมดทดสอบในเครื่อง (รัน backend จริงบนฐานข้อมูลจำลองใน browser)
+ */
+window.APP_CONFIG = {
+  API_URL: '',
+  APP_NAME: 'BSKO Inventory',
+  TIMEZONE: 'Asia/Bangkok',
+  REQUEST_TIMEOUT_MS: 45000,
+  AUTO_REFRESH_SECONDS: 120,
+  LIBS: {
+    scanner: 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+    xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+    html2pdf: 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'
+  },
+  COMPANY_COLORS: { BSI: '#2563EB', KSI: '#7C3AED', SPK: '#0D9488', OBI: '#DB2777' },
+  STOCK_OUT_PURPOSES: ['เบิกขาย / ส่งลูกค้า', 'เบิกใช้ภายใน', 'ส่งตัวอย่าง', 'แปลงทดลอง / R&D', 'สินค้าเสียหาย / หมดอายุ', 'โอนย้ายคลัง', 'อื่น ๆ']
+};

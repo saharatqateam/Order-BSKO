@@ -1,0 +1,60 @@
+/**
+ * HTTP entry points (Web App)
+ * Frontend (GitHub Pages) ส่ง POST แบบ text/plain JSON: { action: '...', ...payload }
+ * ตอบกลับ: { ok: true, data } | { ok: false, error: { code, message } }
+ * Browser ไม่เคยเข้าถึง Google Sheets โดยตรง — ผ่าน API นี้เท่านั้น
+ */
+var ROUTES_ = {
+  ping: function () { return { app: CONFIG.APP_NAME, version: CONFIG.APP_VERSION, time: new Date().toISOString() }; },
+  bootstrap: apiBootstrap_,
+  refresh: apiRefresh_,
+  getProduct: apiGetProduct_,
+  findProduct: apiFindProduct_,
+  getTransactions: apiGetTransactions_,
+  getTransaction: apiGetTransaction_,
+  getReport: apiGetReport_,
+  verifyPin: apiVerifyPin_,
+  checkSession: apiCheckSession_,
+  logout: apiLogout_,
+  stockIn: apiStockIn_,
+  stockOut: apiStockOut_,
+  reverseTransaction: apiReverseTransaction_,
+  registerBarcode: apiRegisterBarcode_,
+  updateProduct: apiUpdateProduct_,
+  changePin: apiChangePin_
+};
+
+function handleRequest_(action, payload) {
+  try {
+    var fn = ROUTES_[action];
+    if (!fn) throw appError_('UNKNOWN_ACTION', 'ไม่รู้จักคำสั่ง: ' + action);
+    return { ok: true, data: fn(payload || {}) };
+  } catch (err) {
+    var code = err.code || 'SERVER_ERROR';
+    if (code === 'SERVER_ERROR') console.error('[' + action + '] ' + (err && err.stack));
+    return {
+      ok: false,
+      error: { code: code, message: code === 'SERVER_ERROR' ? 'เกิดข้อผิดพลาดในระบบ: ' + err.message : err.message, details: err.details || null }
+    };
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  // GET อนุญาตเฉพาะคำสั่งอ่านข้อมูลที่ไม่มีความลับ
+  var readOnly = ['ping', 'bootstrap', 'getProduct', 'findProduct', 'getTransactions', 'getTransaction', 'getReport'];
+  var action = p.action || 'ping';
+  if (readOnly.indexOf(action) < 0) return json_({ ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: 'ใช้ POST สำหรับคำสั่งนี้' } });
+  return json_(handleRequest_(action, p));
+}
+
+function doPost(e) {
+  var body;
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
+  catch (err) { return json_({ ok: false, error: { code: 'BAD_REQUEST', message: 'รูปแบบข้อมูลไม่ถูกต้อง' } }); }
+  return json_(handleRequest_(body.action, body));
+}

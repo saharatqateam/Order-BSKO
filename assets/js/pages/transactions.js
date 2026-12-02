@@ -1,0 +1,141 @@
+/* Transaction History — append-only audit trail */
+(function (App) {
+  'use strict';
+  var U = App.util, I = App.icon, S = App.store;
+  var f = { q: '', type: 'ALL', from: '', to: '' };
+
+  App.pages.transactions = {
+    title: 'Transactions',
+    render: function (view, params) {
+      var rows = null, alive = true, reqSeq = 0;
+      if (params.type) f.type = params.type;
+      if (params.range === 'today') { f.from = f.to = U.ymd(); }
+      if (!f.from && !f.to) { f.from = U.addDays(U.ymd(), -29); f.to = U.ymd(); }
+
+      view.innerHTML =
+        '<div class="page-head"><div><h1>ประวัติธุรกรรม</h1><div class="sub" id="txSub">Transaction History · บันทึกแบบ Append-only แก้ไขด้วยรายการย้อนกลับเท่านั้น</div></div>' +
+        '<div class="actions"><button class="btn" data-exp="csv">' + I('download') + ' CSV</button><button class="btn" data-exp="xlsx">' + I('sheet') + ' Excel</button></div></div>' +
+        '<div class="card"><div class="toolbar">' +
+        '<div class="grow">' + I('search') + '<input class="input" id="txQ" type="search" placeholder="ค้นหา Transaction ID, รหัสสินค้า, ชื่อสินค้า, ผู้ดำเนินการ" value="' + U.esc(f.q) + '" autocomplete="off"></div>' +
+        '<select class="select" id="txType"><option value="ALL">ทุกประเภท</option><option value="IN">รับเข้า (IN)</option><option value="OUT">ตัดออก (OUT)</option></select>' +
+        '<input class="input" type="date" id="txFrom" value="' + f.from + '" aria-label="ตั้งแต่วันที่">' +
+        '<input class="input" type="date" id="txTo" value="' + f.to + '" aria-label="ถึงวันที่">' +
+        '</div><div id="txBody">' + App.ui.loading(6) + '</div></div>';
+
+      U.$('#txType', view).value = f.type;
+
+      function load() {
+        var my = ++reqSeq;
+        U.$('#txBody', view).innerHTML = App.ui.loading(6);
+        App.api.call('getTransactions', { company: S.company, type: f.type, from: f.from, to: f.to, limit: 5000 }).then(function (d) {
+          if (!alive || my !== reqSeq) return;
+          rows = d.rows; draw();
+          if (d.total > d.rows.length) App.ui.toast('แสดง ' + d.rows.length + ' จาก ' + d.total + ' รายการ — กรุณาจำกัดช่วงวันที่', 'warn');
+        }).catch(function (e) {
+          if (!alive) return;
+          U.$('#txBody', view).innerHTML = App.ui.errorBox(e, 'txRetry');
+          U.$('#txRetry', view).onclick = load;
+        });
+      }
+
+      function visible() {
+        var q = f.q.toLowerCase();
+        if (!q) return rows;
+        return rows.filter(function (t) { return (t.id + ' ' + t.code + ' ' + t.name + ' ' + t.operator + ' ' + t.ref).toLowerCase().indexOf(q) >= 0; });
+      }
+
+      function draw() {
+        var list = visible();
+        var inQ = 0, outQ = 0;
+        list.forEach(function (t) { if (t.type === 'IN') inQ += t.qty; else outQ += t.qty; });
+        U.$('#txSub', view).innerHTML = (S.company === 'ALL' ? 'ทุกบริษัท' : U.esc(S.company)) + ' · ' + U.int(list.length) + ' รายการ · <span style="color:var(--success)">รับเข้า +' + U.num(inQ) + '</span> · <span style="color:var(--danger)">ตัดออก −' + U.num(outQ) + '</span>';
+        if (!list.length) { U.$('#txBody', view).innerHTML = App.ui.empty('ไม่พบธุรกรรม', 'ลองเปลี่ยนช่วงวันที่หรือเงื่อนไขการค้นหา', 'history'); return; }
+        U.$('#txBody', view).innerHTML = '<div class="table-wrap"><table class="t cards"><thead><tr><th>Date &amp; Time</th><th>Transaction ID</th><th>Company</th><th>Product Code</th><th>Product Name</th><th>Type</th><th class="r">Quantity</th><th>Operator</th></tr></thead><tbody>' +
+          list.slice(0, 1000).map(function (t, i) {
+            return '<tr class="click" data-i="' + i + '">' +
+              '<td data-m="meta" class="nowrap">' + U.dateTime(t.ts) + '</td>' +
+              '<td data-m="meta" class="mono nowrap">' + U.esc(t.id) + (t.relatedId ? ' ' + I('undo') : '') + '</td>' +
+              '<td data-m="hide">' + U.coBadge(t.company) + '</td>' +
+              '<td data-m="hide" class="mono">' + U.esc(t.code) + '</td>' +
+              '<td data-m="title" class="t-name">' + U.esc(t.name) + '</td>' +
+              '<td data-m="hide"><span class="type ' + t.type + '">' + t.type + '</span></td>' +
+              '<td data-m="right" class="r num" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<div class="muted small" style="font-weight:500">' + U.esc(t.unit) + '</div></td>' +
+              '<td data-m="meta">' + U.esc(t.company) + ' · ' + U.esc(t.operator) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          (list.length > 1000 ? '<div class="t-foot">แสดง 1,000 รายการแรก — ใช้ Export เพื่อดูทั้งหมด</div>' : '');
+        U.$('#txBody tbody', view).onclick = function (e) {
+          var tr = e.target.closest('tr[data-i]'); if (tr) App.pages.transactions.detail(list[+tr.getAttribute('data-i')], load);
+        };
+      }
+
+      U.$('#txQ', view).addEventListener('input', U.debounce(function () { f.q = this.value.trim(); if (rows) draw(); }, 80));
+      U.$('#txType', view).onchange = function () { f.type = this.value; load(); };
+      U.$('#txFrom', view).onchange = function () { f.from = this.value; load(); };
+      U.$('#txTo', view).onchange = function () { f.to = this.value; load(); };
+      U.$$('[data-exp]', view).forEach(function (b) {
+        b.onclick = function () {
+          if (!rows) return;
+          App.exporter.table(b.getAttribute('data-exp'), 'Transaction History Report (' + (f.from || '…') + ' ถึง ' + (f.to || '…') + ')',
+            ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark', 'Related Txn ID'],
+            visible().map(function (t) { return [U.dateTime(t.ts), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit, t.before, t.after, t.ref, t.operator, t.remark, t.relatedId]; }),
+            'transactions', 2);
+        };
+      });
+      load();
+      var off = S.on('data', function () { if (alive) load(); });
+      return function () { alive = false; off(); };
+    },
+
+    detail: function (t, reload) {
+      App.ui.modal({
+        title: 'รายละเอียดธุรกรรม', subtitle: '<span class="mono">' + U.esc(t.id) + '</span>',
+        body: '<div class="kv">' +
+          '<div class="k">วันที่และเวลา</div><div class="v">' + U.dateTime(t.ts) + '</div>' +
+          '<div class="k">ประเภท</div><div class="v"><span class="type ' + t.type + '">' + (t.type === 'IN' ? 'IN · รับเข้า' : 'OUT · ตัดออก') + '</span></div>' +
+          '<div class="k">บริษัท</div><div class="v">' + U.esc(t.company + ' — ' + S.companyInfo(t.company).name) + '</div>' +
+          '<div class="k">สินค้า</div><div class="v">' + U.esc(t.name) + '<div class="muted small mono">' + U.esc(t.code) + '</div></div>' +
+          '<div class="k">จำนวน</div><div class="v num">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + ' ' + U.esc(t.unit) + '</div>' +
+          '<div class="k">ยอดก่อน → หลัง</div><div class="v num">' + U.num(t.before) + ' → ' + U.num(t.after) + '</div>' +
+          '<div class="k">เอกสารอ้างอิง</div><div class="v">' + U.esc(t.ref || '–') + '</div>' +
+          '<div class="k">ผู้ดำเนินการ</div><div class="v">' + U.esc(t.operator) + ' <span class="muted small">(' + U.esc(t.role || '-') + ')</span></div>' +
+          '<div class="k">หมายเหตุ</div><div class="v">' + U.esc(t.remark || '–') + '</div>' +
+          (t.relatedId ? '<div class="k">ย้อนกลับรายการ</div><div class="v mono">' + U.esc(t.relatedId) + '</div>' : '') +
+          '</div>',
+        foot: '<a class="btn" href="#/product/' + t.company + '/' + encodeURIComponent(t.code) + '" data-close>ดูสินค้า</a>' +
+          (!t.relatedId ? '<button class="btn" id="tdRev">' + I('undo') + ' กลับรายการ</button>' : '') +
+          '<button class="btn primary" data-close>ปิด</button>',
+        onOpen: function (m) {
+          var b = U.$('#tdRev', m.el);
+          if (b) b.onclick = function () { m.close(); App.pages.transactions.reverseFlow(t, reload); };
+        }
+      });
+    },
+
+    /** สร้างรายการย้อนกลับ (ไม่แก้ไขรายการเดิม) */
+    reverseFlow: function (t, reload) {
+      if (!t) return;
+      App.ui.requirePermission('txn.reverse', 'กรอก PIN เพื่อกลับรายการ').then(function (ok) {
+        if (!ok) return;
+        var rid = U.uuid();
+        App.ui.modal({
+          title: 'กลับรายการ (Reversal)', subtitle: 'ระบบจะสร้างรายการ ' + (t.type === 'IN' ? 'OUT' : 'IN') + ' ใหม่ที่อ้างอิง ' + U.esc(t.id) + ' — รายการเดิมจะไม่ถูกลบหรือแก้ไข',
+          body: '<div class="alert warn" style="margin-bottom:14px">' + I('alert') + '<div>' + U.esc(t.name) + ' · ' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + ' ' + U.esc(t.unit) + '</div></div>' +
+            '<div class="field"><label>เหตุผล <span class="req">*</span></label><input class="input" id="rvReason" maxlength="200" placeholder="เช่น คีย์จำนวนผิด" autofocus></div>' +
+            '<div class="field" style="margin-top:12px"><label>ผู้ดำเนินการ <span class="req">*</span></label><input class="input" id="rvOp" maxlength="100" value="' + U.esc(S.operator()) + '"></div>',
+          foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn danger" id="rvOk">ยืนยันกลับรายการ</button>',
+          onOpen: function (m) {
+            U.$('#rvOk', m.el).onclick = function () {
+              var reason = U.$('#rvReason', m.el).value.trim(), op = U.$('#rvOp', m.el).value.trim();
+              if (!reason || !op) return App.ui.toast('กรุณากรอกเหตุผลและผู้ดำเนินการ', 'warn');
+              var btn = this; App.ui.btnBusy(btn, true);
+              App.api.call('reverseTransaction', { token: S.token(), txnId: t.id, reason: reason, operator: op, requestId: rid }).then(function (r) {
+                m.close(); App.ui.toast('สร้างรายการย้อนกลับ ' + r.txn.id + ' แล้ว', 'ok');
+                S.load(false).catch(function () {}); reload && reload();
+              }).catch(function (e) { App.ui.btnBusy(btn, false); App.ui.toast(e.message, 'err', 6000); });
+            };
+          }
+        });
+      });
+    }
+  };
+})(window.App);

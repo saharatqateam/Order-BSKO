@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend Acceptance Tests</title>
+<style>
+  body { font: 14px/1.6 system-ui, "Noto Sans Thai", sans-serif; background: #F5F7FA; color: #172B4D; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06); max-width: 980px; }
+  .row { padding: 10px 0; border-bottom: 1px solid #EEF1F5; }
+  .pass { color: #16A34A; font-weight: 600; } .fail { color: #DC2626; font-weight: 600; }
+  .muted { color: #64748B; }
+  #summary { font-size: 16px; margin: 12px 0; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>BSKO Inventory — Backend Acceptance Tests (Local)</h1>
+  <div class="muted">รันโค้ด backend/*.gs ตัวจริงบน in-memory Google Sheets shim พร้อมข้อมูล Master1</div>
+  <div id="summary">Running…</div>
+  <div id="out"></div>
+</div>
+<script src="gas-shim.js"></script>
+<script src="../backend/Config.gs"></script>
+<script src="../backend/Db.gs"></script>
+<script src="../backend/Auth.gs"></script>
+<script src="../backend/Inventory.gs"></script>
+<script src="../backend/Transactions.gs"></script>
+<script src="../backend/Reports.gs"></script>
+<script src="../backend/Setup.gs"></script>
+<script src="../backend/Main.gs"></script>
+<script src="../backend/Tests.gs"></script>
+<script src="local-backend.js"></script>
+<script>
+  LocalBackend.init('fixtures/master1.csv').then(function (info) {
+    var t0 = performance.now();
+    var res = runAcceptanceSuite_(info.masterData, '1175');
+    var ms = Math.round(performance.now() - t0);
+    var issues = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Import_Issues').getLastRow() - 1;
+    document.getElementById('summary').innerHTML =
+      '<span class="' + (res.passed === res.total ? 'pass' : 'fail') + '">ผ่าน ' + res.passed + '/' + res.total + '</span>' +
+      ' <span class="muted">· Master1 ' + info.rows + ' แถว → นำเข้า ' + info.import.imported + ' รายการ, Import issues ' + issues + ' · ' + ms + ' ms</span>';
+    document.getElementById('out').innerHTML = res.results.map(function (r) {
+      return '<div class="row"><span class="' + (r.pass ? 'pass' : 'fail') + '">' + (r.pass ? 'PASS' : 'FAIL') + '</span> ' +
+        r.name + '<div class="muted">' + String(r.detail).replace(/</g, '&lt;') + '</div></div>';
+    }).join('');
+    window.__TEST_RESULT__ = res;
+  }).catch(function (e) {
+    document.getElementById('summary').innerHTML = '<span class="fail">ERROR: ' + e.message + '</span>';
+    window.__TEST_RESULT__ = { error: e.message, stack: e.stack };
+  });
+</script>
+</body>
+</html>

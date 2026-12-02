@@ -1,0 +1,261 @@
+/**
+ * Inventory read model
+ * ยอดคงเหลือ = Opening Stock + ΣIN − ΣOUT  (คำนวณจากชีต Transactions เสมอ ไม่เขียนทับยอดใน Product Master)
+ */
+
+function productFromRow_(r, i) {
+  return {
+    row: i + 2,
+    company: str_(r[0]).toUpperCase(),
+    code: normCode_(r[1]),
+    name: str_(r[2]),
+    category: str_(r[3]).toUpperCase(),
+    unit: str_(r[4]),
+    opening: num_(r[5]) || 0,
+    barcode: normCode_(r[6]),
+    minStock: num_(r[7]),
+    location: str_(r[8]),
+    status: (str_(r[9]) || 'ACTIVE').toUpperCase()
+  };
+}
+
+function loadProducts_() {
+  return readRows_(CONFIG.SHEETS.PRODUCTS)
+    .map(productFromRow_)
+    .filter(function (p) { return p.company && p.code; });
+}
+
+function txnFromRow_(r) {
+  var ts = toDate_(r[1]);
+  return {
+    id: str_(r[0]),
+    ts: ts ? ts.toISOString() : '',
+    day: ts ? fmtDate_(ts, 'yyyy-MM-dd') : '',
+    company: str_(r[2]).toUpperCase(),
+    code: normCode_(r[3]),
+    type: str_(r[4]).toUpperCase(),
+    qty: num_(r[5]) || 0,
+    before: num_(r[6]),
+    after: num_(r[7]),
+    ref: str_(r[8]),
+    operator: str_(r[9]),
+    remark: str_(r[10]),
+    name: str_(r[11]),
+    unit: str_(r[12]),
+    requestId: str_(r[13]),
+    relatedId: str_(r[14]),
+    role: str_(r[15])
+  };
+}
+
+function loadTransactions_() {
+  return readRows_(CONFIG.SHEETS.TRANSACTIONS).map(txnFromRow_).filter(function (t) { return t.id; });
+}
+
+function stockStatus_(balance, minStock) {
+  if (balance <= 0) return 'OUT';
+  if (minStock != null && minStock > 0 && balance <= minStock) return 'LOW';
+  return 'IN';
+}
+
+function effectiveMin_(p) {
+  if (p.minStock != null) return p.minStock;
+  var d = num_(settings_().DEFAULT_MIN_STOCK);
+  return d == null ? null : d;
+}
+
+/** อ่านข้อมูลบริษัท / ประเภทสินค้า */
+function loadCompanies_() {
+  return readRows_(CONFIG.SHEETS.COMPANIES).map(function (r) {
+    return { code: str_(r[0]).toUpperCase(), name: str_(r[1]), thaiName: str_(r[2]), status: (str_(r[3]) || 'ACTIVE').toUpperCase() };
+  }).filter(function (c) { return c.code; });
+}
+
+function loadCategories_() {
+  return readRows_(CONFIG.SHEETS.CATEGORIES).map(function (r) {
+    return { code: str_(r[0]).toUpperCase(), name: str_(r[1]), thaiName: str_(r[2]), status: (str_(r[3]) || 'ACTIVE').toUpperCase() };
+  }).filter(function (c) { return c.code; });
+}
+
+/** สร้าง snapshot ทั้งหมดของระบบ (ใช้ cache ตาม DATA_VERSION) */
+function buildSnapshot_() {
+  var products = loadProducts_();
+  var txns = loadTransactions_();
+  var agg = {};
+  txns.forEach(function (t) {
+    var k = key_(t.company, t.code);
+    var a = agg[k] || (agg[k] = { inQty: 0, outQty: 0, count: 0, last: '' });
+    if (t.type === 'IN') a.inQty += t.qty; else if (t.type === 'OUT') a.outQty += t.qty;
+    a.count++;
+    if (t.ts > a.last) a.last = t.ts;
+  });
+
+  products.forEach(function (p) {
+    var a = agg[key_(p.company, p.code)] || { inQty: 0, outQty: 0, count: 0, last: '' };
+    p.totalIn = round4_(a.inQty);
+    p.totalOut = round4_(a.outQty);
+    p.balance = round4_(p.opening + a.inQty - a.outQty);
+    p.minEffective = effectiveMin_(p);
+    p.stockStatus = stockStatus_(p.balance, p.minEffective);
+    p.txnCount = a.count;
+    p.lastMovement = a.last;
+    delete p.row;
+  });
+
+  var recent = txns.slice(-30).reverse();
+  var issues = 0;
+  try { issues = Math.max(0, sheet_(CONFIG.SHEETS.ISSUES).getLastRow() - 1); } catch (e) {}
+
+  return {
+    generatedAt: new Date().toISOString(),
+    dataVersion: dataVersion_(),
+    companies: loadCompanies_(),
+    categories: loadCategories_(),
+    products: products,
+    recent: recent,
+    dashboard: buildDashboard_(products, txns),
+    importIssues: issues,
+    txnTotal: txns.length
+  };
+}
+
+function buildDashboard_(products, txns) {
+  var DAYS = 30, now = new Date();
+  var days = [];
+  for (var i = DAYS - 1; i >= 0; i--) days.push(fmtDate_(new Date(now.getTime() - i * 86400000), 'yyyy-MM-dd'));
+  var dayIndex = {};
+  days.forEach(function (d, i) { dayIndex[d] = i; });
+
+  var scopes = ['ALL'];
+  products.forEach(function (p) { if (scopes.indexOf(p.company) < 0) scopes.push(p.company); });
+  var series = {};
+  scopes.forEach(function (s) {
+    series[s] = { inQty: zeros_(DAYS), outQty: zeros_(DAYS), inCount: zeros_(DAYS), outCount: zeros_(DAYS), level: zeros_(DAYS), stock: 0 };
+  });
+
+  txns.forEach(function (t) {
+    var i = dayIndex[t.day];
+    if (i == null) return;
+    [series.ALL, series[t.company]].forEach(function (s) {
+      if (!s) return;
+      if (t.type === 'IN') { s.inQty[i] += t.qty; s.inCount[i]++; }
+      else if (t.type === 'OUT') { s.outQty[i] += t.qty; s.outCount[i]++; }
+    });
+  });
+
+  products.forEach(function (p) {
+    if (p.status !== 'ACTIVE') return;
+    series.ALL.stock += p.balance;
+    if (series[p.company]) series[p.company].stock += p.balance;
+  });
+
+  // ระดับสต๊อกรวม ณ สิ้นวัน ย้อนหลัง (คำนวณถอยหลังจากยอดปัจจุบัน)
+  Object.keys(series).forEach(function (k) {
+    var s = series[k], level = s.stock;
+    for (var i = DAYS - 1; i >= 0; i--) {
+      s.level[i] = round4_(level);
+      level = level - s.inQty[i] + s.outQty[i];
+    }
+    ['inQty', 'outQty'].forEach(function (f) { s[f] = s[f].map(round4_); });
+    s.stock = round4_(s.stock);
+  });
+
+  return { days: days, today: days[DAYS - 1], series: series };
+}
+
+function zeros_(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }
+
+function getSnapshot_(force) {
+  var k = 'snap_' + String(DB_ID_OVERRIDE_ || 'main').substr(0, 10) + '_' + dataVersion_();
+  if (!force) {
+    var c = cacheGetJson_(k);
+    if (c) return c;
+  }
+  var s = buildSnapshot_();
+  cachePutJson_(k, s, CONFIG.CACHE_SECONDS);
+  return s;
+}
+
+/* ======================= API ======================= */
+
+function apiBootstrap_(p) {
+  var s = getSnapshot_(p.force === true);
+  s.settings = {
+    defaultMinStock: num_(settings_().DEFAULT_MIN_STOCK),
+    sessionMinutes: settingNum_('SESSION_MINUTES', CONFIG.SESSION_MINUTES),
+    timezone: CONFIG.TIMEZONE,
+    appVersion: CONFIG.APP_VERSION
+  };
+  return s;
+}
+
+function apiRefresh_() {
+  bumpVersion_();
+  return apiBootstrap_({ force: true });
+}
+
+function findProductInList_(products, company, code) {
+  for (var i = 0; i < products.length; i++) {
+    if (products[i].company === company && products[i].code === code) return products[i];
+  }
+  return null;
+}
+
+/** action: getProduct {company, code} -> product + transaction history */
+function apiGetProduct_(p) {
+  var company = str_(p.company).toUpperCase(), code = normCode_(p.code);
+  var snap = getSnapshot_(false);
+  var prod = findProductInList_(snap.products, company, code);
+  if (!prod) throw appError_('NOT_FOUND', 'ไม่พบสินค้า ' + company + ' / ' + code);
+  var history = loadTransactions_().filter(function (t) { return t.company === company && t.code === code; }).reverse();
+  // ยอดล่าสุดจริงจากธุรกรรม (กรณี cache ยังไม่อัปเดต)
+  var bal = prod.opening;
+  history.forEach(function (t) { bal += t.type === 'IN' ? t.qty : (t.type === 'OUT' ? -t.qty : 0); });
+  prod.balance = round4_(bal);
+  prod.stockStatus = stockStatus_(prod.balance, prod.minEffective);
+  return { product: prod, history: history };
+}
+
+/** action: findProduct {q, company?} -> ค้นหาแบบตรงตัวด้วย Barcode หรือ Product Code */
+function apiFindProduct_(p) {
+  var q = normCode_(p.q).toUpperCase();
+  if (!q) throw appError_('BAD_REQUEST', 'กรุณาระบุ Barcode หรือรหัสสินค้า');
+  var company = str_(p.company).toUpperCase();
+  var matches = getSnapshot_(false).products.filter(function (x) {
+    if (company && company !== 'ALL' && x.company !== company) return false;
+    return (x.barcode && x.barcode.toUpperCase() === q) || x.code.toUpperCase() === q;
+  });
+  return { query: q, matches: matches };
+}
+
+/** action: getTransactions {company,type,from,to,q,limit,offset} */
+function apiGetTransactions_(p) {
+  var company = str_(p.company).toUpperCase();
+  var type = str_(p.type).toUpperCase();
+  var from = str_(p.from), to = str_(p.to);
+  var q = str_(p.q).toLowerCase();
+  var limit = Math.min(Math.max(Number(p.limit) || 500, 1), 5000);
+  var offset = Math.max(Number(p.offset) || 0, 0);
+
+  var rows = loadTransactions_().filter(function (t) {
+    if (company && company !== 'ALL' && t.company !== company) return false;
+    if (type && type !== 'ALL' && t.type !== type) return false;
+    if (from && t.day < from) return false;
+    if (to && t.day > to) return false;
+    if (q && (t.id + ' ' + t.code + ' ' + t.name + ' ' + t.ref + ' ' + t.operator).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).reverse();
+  return { total: rows.length, offset: offset, rows: rows.slice(offset, offset + limit) };
+}
+
+function apiGetTransaction_(p) {
+  var id = str_(p.id);
+  var all = loadTransactions_();
+  var t = null, reversals = [];
+  all.forEach(function (x) {
+    if (x.id === id) t = x;
+    if (x.relatedId === id) reversals.push(x);
+  });
+  if (!t) throw appError_('NOT_FOUND', 'ไม่พบธุรกรรม ' + id);
+  return { txn: t, reversals: reversals };
+}

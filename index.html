@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F7FA">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="ระบบบริหารคลังสินค้า 4 บริษัท — BSI, KSI, SPK, OBI">
+  <title>BSKO Inventory</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
+      <div class="brand">
+        <div class="brand-mark">BS</div>
+        <div>
+          <div class="brand-name">BSKO Inventory</div>
+          <div class="brand-sub">Multi-Company Warehouse</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidebar-foot" id="sidebarFoot"></div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main">
+      <header class="topbar" id="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="เปิดเมนู"></button>
+        <div class="segmented" id="companySeg" role="tablist" aria-label="เลือกบริษัท"></div>
+        <select class="select company-select" id="companySelect" aria-label="เลือกบริษัท"></select>
+        <div class="search-wrap" id="searchWrap">
+          <span data-icon="search"></span>
+          <input id="globalSearch" type="search" placeholder="ค้นหาสินค้า รหัส หรือ Barcode" autocomplete="off" aria-label="ค้นหาสินค้า">
+          <span class="kbd">/</span>
+          <div class="dropdown hidden" id="searchDrop"></div>
+        </div>
+        <button class="icon-btn mobile-search hidden" id="mobileSearchBtn" aria-label="ค้นหา"></button>
+        <div class="rel">
+          <button class="icon-btn" id="bellBtn" aria-label="การแจ้งเตือนสต๊อก"></button>
+          <div class="dropdown popover hidden" id="bellDrop"></div>
+        </div>
+        <button class="role-chip" id="roleChip" aria-label="สถานะผู้ใช้"></button>
+      </header>
+      <main class="content" id="view" tabindex="-1"></main>
+    </div>
+    <nav class="tabbar" id="tabbar" aria-label="เมนูด่วน"></nav>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/core/util.js"></script>
+  <script src="assets/js/core/icons.js"></script>
+  <script src="assets/js/core/api.js"></script>
+  <script src="assets/js/core/store.js"></script>
+  <script src="assets/js/core/ui.js"></script>
+  <script src="assets/js/core/exporter.js"></script>
+  <script src="assets/js/pages/dashboard.js"></script>
+  <script src="assets/js/pages/inventory.js"></script>
+  <script src="assets/js/pages/product.js"></script>
+  <script src="assets/js/pages/movement.js"></script>
+  <script src="assets/js/pages/scanner.js"></script>
+  <script src="assets/js/pages/transactions.js"></script>
+  <script src="assets/js/pages/reports.js"></script>
+  <script src="assets/js/pages/settings.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

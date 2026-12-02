@@ -1,0 +1,215 @@
+/* App shell: navigation, router, top bar, session timer, auto refresh */
+(function (App) {
+  'use strict';
+  var U = App.util, I = App.icon, S = App.store;
+
+  var NAV = [
+    { id: 'dashboard', label: 'Dashboard', th: 'ภาพรวม', icon: 'dashboard', rerender: ['data', 'company'] },
+    { id: 'inventory', label: 'Inventory', th: 'สินค้า', icon: 'box', rerender: ['data', 'company'] },
+    { id: 'stock-in', label: 'Stock In', th: 'รับเข้า', icon: 'in', page: 'stockIn', lock: 'stock.in' },
+    { id: 'stock-out', label: 'Stock Out', th: 'ตัดสต๊อก', icon: 'out', page: 'stockOut', lock: 'stock.out' },
+    { id: 'scanner', label: 'Barcode Scanner', th: 'สแกน', icon: 'scan' },
+    { id: 'transactions', label: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'] },
+    { id: 'reports', label: 'Reports', th: 'รายงาน', icon: 'report' },
+    { id: 'settings', label: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'] }
+  ];
+  var current = { id: null, cleanup: null, params: {} };
+  var view = U.$('#view');
+
+  /* ---------------- Router ---------------- */
+  function parseHash() {
+    var h = location.hash.replace(/^#\/?/, '');
+    var qi = h.indexOf('?'), path = qi >= 0 ? h.slice(0, qi) : h, qs = qi >= 0 ? h.slice(qi + 1) : '';
+    var params = {};
+    qs.split('&').forEach(function (kv) { if (!kv) return; var p = kv.split('='); params[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); });
+    var parts = path.split('/').filter(Boolean);
+    var id = parts[0] || 'dashboard';
+    if (id === 'product') { params.company = parts[1]; params.code = decodeURIComponent(parts[2] || ''); }
+    return { id: id, params: params };
+  }
+
+  function route() {
+    var r = parseHash();
+    var nav = NAV.filter(function (n) { return n.id === r.id; })[0];
+    var pageKey = r.id === 'product' ? 'product' : (nav && (nav.page || nav.id));
+    var page = App.pages[pageKey];
+    if (!page) { location.hash = '#/dashboard'; return; }
+    document.body.classList.remove('nav-open');
+    if (current.cleanup) { try { current.cleanup(); } catch (e) {} }
+    current = { id: r.id, params: r.params, nav: nav, cleanup: null };
+    highlight(r.id === 'product' ? 'inventory' : r.id);
+    document.title = page.title + ' · BSKO Inventory';
+
+    if (!S.snapshot) {
+      if (!App.api.url()) { renderOnboarding(); return; }
+      view.innerHTML = '<div class="page-head"><div><div class="skel" style="width:220px;height:30px"></div><div class="skel" style="width:300px;height:14px;margin-top:10px"></div></div></div><div class="grid g-6">' +
+        '<div class="card skel" style="height:124px"></div>'.repeat(6) + '</div>' + '<div style="margin-top:20px">' + App.ui.loading(8) + '</div>';
+      if (S.error && !S.loading) renderLoadError();
+      return;
+    }
+    try { current.cleanup = page.render(view, r.params) || null; }
+    catch (e) { console.error(e); view.innerHTML = App.ui.errorBox(e); }
+    window.scrollTo(0, 0);
+  }
+  App.refreshView = function () {
+    if (current.cleanup) { try { current.cleanup(); } catch (e) {} current.cleanup = null; }
+    route();
+  };
+
+  function renderLoadError() {
+    var e = S.error;
+    view.innerHTML = '<div style="padding-top:24px">' + App.ui.errorBox(e, 'bootRetry') + '</div>' +
+      '<div style="text-align:center;margin-top:12px"><a class="btn ghost" href="#/settings" id="bootSettings">' + I('settings') + ' ตั้งค่าการเชื่อมต่อ</a></div>';
+    U.$('#bootRetry').onclick = function () { S.load(true).catch(function () {}); route(); };
+    U.$('#bootSettings').onclick = function (ev) { ev.preventDefault(); S.snapshot = { products: [], companies: [], categories: [] }; location.hash = '#/settings'; route(); S.snapshot = null; };
+  }
+
+  function renderOnboarding() {
+    view.innerHTML = '<div style="max-width:560px;margin:48px auto 0"><div class="card card-pad" style="padding:32px">' +
+      '<div class="brand-mark" style="width:52px;height:52px;border-radius:15px;font-size:19px;margin-bottom:18px">BS</div>' +
+      '<h1 style="margin:0 0 6px;letter-spacing:-.03em">ยินดีต้อนรับสู่ BSKO Inventory</h1>' +
+      '<div class="muted" style="margin-bottom:22px">เชื่อมต่อกับ Google Apps Script Web App ที่ Deploy แล้ว เพื่อเริ่มใช้งานกับข้อมูลจริงใน Google Sheets</div>' +
+      '<div class="field"><label for="obUrl">Web App URL</label><input class="input mono" id="obUrl" placeholder="https://script.google.com/macros/s/…/exec" style="font-size:13px"></div>' +
+      '<button class="btn primary lg block" id="obGo" style="margin-top:14px">เชื่อมต่อ</button>' +
+      '<div class="muted small" style="margin-top:18px">ยังไม่ได้ Deploy? ดูขั้นตอนใน docs/INSTALL.md' + (location.hostname === 'localhost' ? ' · <a href="#" id="obLocal" style="text-decoration:underline">ทดลองโหมด Local (ฐานข้อมูลจำลองในเครื่อง)</a>' : '') + '</div></div></div>';
+    U.$('#obGo').onclick = function () {
+      var v = U.$('#obUrl').value.trim();
+      if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(v)) { App.ui.toast('URL ต้องขึ้นต้นด้วย https://script.google.com/ และลงท้ายด้วย /exec', 'err', 5000); return; }
+      U.storage.set('apiUrl', v); boot();
+    };
+    var lc = U.$('#obLocal'); if (lc) lc.onclick = function (e) { e.preventDefault(); U.storage.set('apiUrl', 'local'); boot(); };
+  }
+
+  /* ---------------- Shell ---------------- */
+  function buildNav() {
+    var html = '<div class="nav-label">เมนูหลัก</div>';
+    NAV.forEach(function (n, i) {
+      if (i === 2) html += '<div class="nav-label">ทำรายการ</div>';
+      if (i === 5) html += '<div class="nav-label">ข้อมูล</div>';
+      html += '<a href="#/' + n.id + '" data-nav="' + n.id + '">' + I(n.icon) + '<span>' + n.label + '</span>' + (n.lock ? '<span class="lock" data-lock>' + I('lock') + '</span>' : '') + '</a>';
+    });
+    U.$('#nav').innerHTML = html;
+    var tabs = [['dashboard', 'ภาพรวม', 'dashboard'], ['inventory', 'สินค้า', 'box'], ['scanner', 'สแกน', 'scan'], ['stock-in', 'รับเข้า', 'in'], ['stock-out', 'ตัดสต๊อก', 'out']];
+    U.$('#tabbar').innerHTML = tabs.map(function (t) {
+      return t[0] === 'scanner'
+        ? '<a href="#/scanner" class="scan" data-nav="scanner" aria-label="สแกน Barcode"><span class="fab">' + I('scan') + '</span></a>'
+        : '<a href="#/' + t[0] + '" data-nav="' + t[0] + '">' + I(t[2]) + '<span>' + t[1] + '</span></a>';
+    }).join('');
+    U.$('#menuBtn').innerHTML = I('menu');
+    U.$('#bellBtn').innerHTML = I('bell') + '<span class="badge-dot hidden" id="bellCount"></span>';
+    U.$('#mobileSearchBtn').innerHTML = I('search');
+    App.hydrateIcons(document.getElementById('searchWrap'));
+  }
+  function highlight(id) { U.$$('[data-nav]').forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-nav') === id); }); }
+
+  function buildCompany() {
+    var cos = [{ code: 'ALL', name: 'ทั้งหมด' }].concat(S.companies().filter(function (c) { return c.status === 'ACTIVE'; }));
+    U.$('#companySeg').innerHTML = cos.map(function (c) { return '<button role="tab" data-co="' + c.code + '" title="' + U.esc(c.name) + '">' + (c.code === 'ALL' ? 'ทั้งหมด' : c.code) + '</button>'; }).join('');
+    U.$('#companySelect').innerHTML = cos.map(function (c) { return '<option value="' + c.code + '">' + (c.code === 'ALL' ? 'ทุกบริษัท' : c.code + ' · ' + U.esc(c.name)) + '</option>'; }).join('');
+    syncCompany();
+  }
+  function syncCompany() {
+    U.$$('#companySeg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-co') === S.company); b.setAttribute('aria-selected', b.getAttribute('data-co') === S.company); });
+    U.$('#companySelect').value = S.company;
+  }
+
+  function updateBell() {
+    var list = S.products().filter(function (p) { return p.status === 'ACTIVE' && p.stockStatus !== 'IN'; });
+    var low = list.filter(function (p) { return p.stockStatus === 'LOW'; });
+    var c = U.$('#bellCount');
+    c.textContent = list.length > 99 ? '99+' : list.length;
+    c.classList.toggle('hidden', !list.length);
+    U.$('#bellDrop').innerHTML = '<div style="padding:10px 10px 6px;display:flex;justify-content:space-between;align-items:center"><b>การแจ้งเตือนสต๊อก</b><span class="muted small">' + low.length + ' ใกล้หมด · ' + (list.length - low.length) + ' หมด</span></div>' +
+      (list.length ? list.sort(function (a, b) { return (a.stockStatus === 'LOW' ? 0 : 1) - (b.stockStatus === 'LOW' ? 0 : 1) || a.balance - b.balance; }).slice(0, 12).map(function (p) {
+        return '<a class="dd-item" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coBadge(p.company) + '<div class="grow"><div class="t">' + U.esc(p.name) + '</div><div class="muted small">คงเหลือ ' + U.num(p.balance) + ' ' + U.esc(p.unit) + '</div></div>' + U.pill(p.stockStatus) + '</a>';
+      }).join('') + '<a class="dd-item" href="#/inventory?status=ALERT" style="justify-content:center;font-weight:600;color:var(--primary)">ดูทั้งหมด ' + list.length + ' รายการ</a>'
+        : '<div class="dd-empty">' + I('check') + '<div>ไม่มีสินค้าที่ต้องแจ้งเตือน</div></div>');
+  }
+
+  function updateRole() {
+    var chip = U.$('#roleChip'), staff = S.isStaff();
+    chip.className = 'role-chip' + (staff ? ' staff' : '');
+    var left = staff ? Math.max(0, S.session.expiresAt - Date.now()) : 0;
+    var mm = Math.floor(left / 60000), ss = Math.floor(left / 1000) % 60;
+    chip.innerHTML = '<span class="av">' + I(staff ? 'unlock' : 'user') + '</span><span class="lbl">' + (staff ? (S.role() === 'ADMIN' ? 'Admin' : 'Staff') : 'Viewer') + '</span>' +
+      (staff ? '<span class="timer num">' + mm + ':' + (ss < 10 ? '0' : '') + ss + '</span>' : '');
+    chip.title = staff ? 'โหมดทำรายการ — คลิกเพื่อออก' : 'โหมดดูอย่างเดียว — คลิกเพื่อกรอก PIN';
+    U.$$('[data-lock]').forEach(function (l) { l.classList.toggle('hidden', staff); });
+    U.$('#sidebarFoot').innerHTML = (App.api.isLocal() ? '<div style="color:var(--warning-700);font-weight:600;margin-bottom:6px">● LOCAL TEST MODE</div>' : '') +
+      'สิทธิ์: <b>' + (staff ? (S.role() === 'ADMIN' ? 'Admin' : 'Authorized Staff') : 'Viewer') + '</b><br>' +
+      (S.snapshot ? 'ข้อมูล ณ ' + U.time(S.snapshot.generatedAt) + ' น.' : '');
+  }
+
+  App.logout = function () {
+    var tok = S.token();
+    S.clearSession();
+    if (tok) App.api.call('logout', { token: tok }).catch(function () {});
+    App.ui.toast('ออกจากโหมดทำรายการแล้ว', 'info');
+  };
+
+  function bindShell() {
+    U.$('#menuBtn').onclick = function () { document.body.classList.toggle('nav-open'); };
+    U.$('#scrim').onclick = function () { document.body.classList.remove('nav-open'); };
+    U.$('#companySeg').onclick = function (e) { var b = e.target.closest('button[data-co]'); if (b) S.setCompany(b.getAttribute('data-co')); };
+    U.$('#companySelect').onchange = function () { S.setCompany(this.value); };
+    U.$('#roleChip').onclick = function () {
+      if (S.isStaff()) App.ui.confirm({ title: 'ออกจากโหมดทำรายการ?', body: '<div class="muted">กลับสู่โหมด Viewer — ต้องกรอก PIN ใหม่เมื่อต้องการทำรายการ</div>', okText: 'ออก' }).then(function (y) { if (y) App.logout(); });
+      else App.ui.pin();
+    };
+    var bell = U.$('#bellBtn'), drop = U.$('#bellDrop');
+    bell.onclick = function (e) { e.stopPropagation(); drop.classList.toggle('hidden'); };
+    document.addEventListener('click', function (e) { if (!drop.contains(e.target)) drop.classList.add('hidden'); });
+    drop.addEventListener('click', function (e) { if (e.target.closest('a')) drop.classList.add('hidden'); });
+
+    var gs = U.$('#globalSearch'), wrap = U.$('#searchWrap');
+    App.ui.productSearch(gs, U.$('#searchDrop'), {
+      company: function () { return S.company; }, limit: 8,
+      onPick: function (p) { gs.value = ''; wrap.classList.remove('mobile-open'); location.hash = '#/product/' + p.company + '/' + encodeURIComponent(p.code); },
+      onEnter: function (v) { wrap.classList.remove('mobile-open'); location.hash = '#/inventory?q=' + encodeURIComponent(v); }
+    });
+    U.$('#mobileSearchBtn').onclick = function () { wrap.classList.add('mobile-open'); gs.focus(); };
+    gs.addEventListener('blur', function () { setTimeout(function () { wrap.classList.remove('mobile-open'); }, 200); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); gs.focus(); }
+    });
+    window.addEventListener('scroll', function () { U.$('#topbar').classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
+    window.addEventListener('hashchange', route);
+
+    S.on('company', function () {
+      syncCompany(); updateBell();
+      if (current.nav && (current.nav.rerender || []).indexOf('company') >= 0) App.refreshView();
+    });
+    S.on('data', function () {
+      buildCompany(); updateBell(); updateRole();
+      if (current.nav && (current.nav.rerender || []).indexOf('data') >= 0) App.refreshView();
+    });
+    S.on('session', updateRole);
+    S.on('sessionExpired', function () { App.ui.toast('Session หมดอายุ — กรุณากรอก PIN ใหม่', 'warn', 5000); });
+
+    // session countdown + auto-expire
+    setInterval(function () {
+      if (S.session && S.session.expiresAt <= Date.now()) S.clearSession(true);
+      updateRole();
+    }, 1000);
+    // background refresh (keeps dashboard current while visible)
+    setInterval(function () {
+      if (document.visibilityState === 'visible' && S.snapshot && !S.loading && !/stock-|scanner/.test(current.id || '')) S.load(false).catch(function () {});
+    }, (APP_CONFIG.AUTO_REFRESH_SECONDS || 120) * 1000);
+    // mobile scanner layout: show search icon on narrow screens
+    var mq = window.matchMedia('(max-width: 900px)');
+    var onMq = function () { U.$('#mobileSearchBtn').classList.toggle('hidden', !mq.matches); };
+    mq.addEventListener ? mq.addEventListener('change', onMq) : mq.addListener(onMq); onMq();
+  }
+
+  function boot() {
+    route();
+    if (!App.api.url()) return;
+    S.load(false).then(function () { route(); }).catch(function () { route(); });
+    if (S.session) App.api.call('checkSession', { token: S.session.token }).then(function (r) { if (!r.valid) S.clearSession(); }).catch(function () {});
+  }
+
+  buildNav();
+  bindShell();
+  updateRole();
+  boot();
+})(window.App);

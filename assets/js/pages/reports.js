@@ -1,0 +1,102 @@
+/* Reports & Export (Excel / CSV / PDF) */
+(function (App) {
+  'use strict';
+  var U = App.util, I = App.icon, S = App.store;
+  var TYPES = [
+    { id: 'BALANCE', t: 'Inventory Balance', d: 'ยอดคงเหลือ ณ วันที่สิ้นสุด พร้อมยอดรับ/จ่ายในช่วง', icon: 'box', range: true },
+    { id: 'STOCK_IN', t: 'Stock In', d: 'รายการรับสินค้าเข้าในช่วงวันที่', icon: 'in', range: true },
+    { id: 'STOCK_OUT', t: 'Stock Out', d: 'รายการตัดสต๊อก / เบิกออกในช่วงวันที่', icon: 'out', range: true },
+    { id: 'TRANSACTIONS', t: 'Transaction History', d: 'ธุรกรรมทั้งหมด (รับเข้า + ตัดออก)', icon: 'history', range: true },
+    { id: 'LOW_STOCK', t: 'Low Stock', d: 'สินค้าใกล้หมดและหมดสต๊อก ณ ปัจจุบัน', icon: 'alert', range: false },
+    { id: 'COMPANY', t: 'Company Inventory', d: 'สรุปตามบริษัท × ประเภทสินค้า', icon: 'building', range: true }
+  ];
+  var f = { type: 'BALANCE', company: null, from: '', to: '' };
+
+  App.pages.reports = {
+    title: 'Reports',
+    render: function (view) {
+      var today = U.ymd();
+      if (!f.from) { f.from = today.slice(0, 8) + '01'; f.to = today; }
+      if (!f.company) f.company = S.company;
+      var last = null, alive = true;
+
+      view.innerHTML =
+        '<div class="page-head"><div><h1>รายงาน</h1><div class="sub">เลือกประเภทรายงาน บริษัท และช่วงวันที่ แล้วส่งออกเป็น Excel, CSV หรือ PDF</div></div></div>' +
+        '<div class="card card-pad"><div class="rep-types" id="repTypes">' + TYPES.map(function (t) {
+          return '<button class="rep-type" data-t="' + t.id + '"><span class="stat-ic">' + I(t.icon) + '</span><span><div class="t">' + t.t + ' Report</div><div class="d">' + t.d + '</div></span></button>';
+        }).join('') + '</div>' +
+        '<div class="form-grid rep-form" style="margin-top:20px" id="repForm">' +
+        '<div class="field"><label>บริษัท</label><select class="select input" id="repCo"><option value="ALL">ทุกบริษัท (แยกตามบริษัท)</option>' +
+        S.companies().map(function (c) { return '<option value="' + c.code + '">' + U.esc(c.code + ' — ' + c.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label>ช่วงเวลา</label><select class="select input" id="repPreset"><option value="month">เดือนนี้</option><option value="today">วันนี้</option><option value="7">7 วันล่าสุด</option><option value="30">30 วันล่าสุด</option><option value="year">ปีนี้</option><option value="all">ทั้งหมด</option><option value="custom">กำหนดเอง</option></select></div>' +
+        '<div class="field"><label>ตั้งแต่วันที่</label><input class="input" type="date" id="repFrom"></div>' +
+        '<div class="field"><label>ถึงวันที่</label><input class="input" type="date" id="repTo"></div></div>' +
+        '<div class="actions" style="margin-top:20px">' +
+        '<button class="btn primary" id="repPreview">' + I('report') + ' แสดงตัวอย่าง</button>' +
+        '<span style="flex:1"></span>' +
+        '<button class="btn" data-fmt="xlsx">' + I('sheet') + ' Excel (.xlsx)</button>' +
+        '<button class="btn" data-fmt="csv">' + I('download') + ' CSV</button>' +
+        '<button class="btn" data-fmt="pdf">' + I('pdf') + ' PDF</button></div></div>' +
+        '<div id="repOut" style="margin-top:16px"></div>';
+
+      var coSel = U.$('#repCo', view), fromEl = U.$('#repFrom', view), toEl = U.$('#repTo', view);
+      coSel.value = f.company; fromEl.value = f.from; toEl.value = f.to;
+      U.$('#repPreset', view).value = 'month';
+
+      function syncTypes() {
+        U.$$('.rep-type', view).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === f.type); });
+        var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
+        [fromEl, toEl, U.$('#repPreset', view)].forEach(function (el) { el.disabled = !t.range; });
+      }
+      U.$$('.rep-type', view).forEach(function (b) { b.onclick = function () { f.type = b.getAttribute('data-t'); last = null; syncTypes(); U.$('#repOut', view).innerHTML = ''; }; });
+      coSel.onchange = function () { f.company = this.value; last = null; };
+      fromEl.onchange = function () { f.from = this.value; U.$('#repPreset', view).value = 'custom'; last = null; };
+      toEl.onchange = function () { f.to = this.value; U.$('#repPreset', view).value = 'custom'; last = null; };
+      U.$('#repPreset', view).onchange = function () {
+        var v = this.value, t = U.ymd();
+        if (v === 'today') { f.from = t; f.to = t; }
+        else if (v === '7' || v === '30') { f.from = U.addDays(t, -(+v - 1)); f.to = t; }
+        else if (v === 'month') { f.from = t.slice(0, 8) + '01'; f.to = t; }
+        else if (v === 'year') { f.from = t.slice(0, 5) + '01-01'; f.to = t; }
+        else if (v === 'all') { f.from = ''; f.to = ''; }
+        fromEl.value = f.from; toEl.value = f.to; last = null;
+      };
+
+      function fetchReport() {
+        if (f.from && f.to && f.from > f.to) return Promise.reject(new Error('วันที่เริ่มต้องไม่มากกว่าวันที่สิ้นสุด'));
+        if (last) return Promise.resolve(last);
+        var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
+        return App.api.call('getReport', { type: f.type, company: f.company, from: t.range ? f.from : '', to: t.range ? f.to : '' }).then(function (r) {
+          last = {
+            title: r.title, columns: r.columns, rows: r.rows, groupBy: r.columns.indexOf('Company'),
+            meta: { generatedAt: r.generatedAt, companyName: r.companyName, from: r.from, to: r.to }
+          };
+          return last;
+        });
+      }
+
+      function preview(rep) {
+        U.$('#repOut', view).innerHTML = '<div class="card"><div class="card-head"><div><h3 class="card-title">' + U.esc(rep.title) + '</h3>' +
+          '<div class="card-sub">' + U.esc(rep.meta.companyName) + (rep.meta.from || rep.meta.to ? ' · ' + U.esc((rep.meta.from || '…') + ' ถึง ' + (rep.meta.to || '…')) : '') + ' · จัดทำเมื่อ ' + U.esc(rep.meta.generatedAt) + ' · ' + U.int(rep.rows.length) + ' แถว</div></div></div>' +
+          (rep.rows.length ? '<div class="table-wrap" style="margin-top:12px;max-height:520px"><table class="t"><thead><tr>' + rep.columns.map(function (c) { return '<th>' + U.esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+            rep.rows.slice(0, 200).map(function (r) { return '<tr>' + r.map(function (v) { return '<td class="' + (typeof v === 'number' ? 'r num' : '') + '">' + U.esc(typeof v === 'number' ? U.num(v) : v) + '</td>'; }).join('') + '</tr>'; }).join('') +
+            '</tbody></table></div>' + (rep.rows.length > 200 ? '<div class="t-foot">ตัวอย่าง 200 แถวแรก — ไฟล์ที่ส่งออกมีครบทุกแถว</div>' : '')
+            : App.ui.empty('ไม่มีข้อมูล', 'ไม่มีรายการตามเงื่อนไขที่เลือก', 'report')) + '</div>';
+      }
+
+      U.$('#repPreview', view).onclick = function () {
+        var b = this; App.ui.btnBusy(b, true, 'กำลังสร้าง…');
+        fetchReport().then(function (r) { if (alive) preview(r); }).catch(function (e) { App.ui.toast(e.message, 'err'); }).finally(function () { App.ui.btnBusy(b, false); });
+      };
+      U.$$('[data-fmt]', view).forEach(function (b) {
+        b.onclick = function () {
+          App.ui.btnBusy(b, true);
+          fetchReport().then(function (r) { if (alive) preview(r); return App.exporter.run(b.getAttribute('data-fmt'), r, f.type.toLowerCase() + '-' + f.company.toLowerCase()); })
+            .catch(function (e) { App.ui.toast(e.message, 'err'); }).finally(function () { App.ui.btnBusy(b, false); });
+        };
+      });
+      syncTypes();
+      return function () { alive = false; };
+    }
+  };
+})(window.App);

@@ -1,0 +1,4 @@
+# Real product data — keep out of the public repo
+tests/fixtures/
+# Local tooling
+.claude/

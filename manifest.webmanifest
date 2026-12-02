@@ -1,0 +1,9 @@
+{
+  "name": "BSKO Inventory",
+  "short_name": "BSKO Stock",
+  "start_url": "./#/dashboard",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#172B4D",
+  "icons": [{ "src": "assets/img/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

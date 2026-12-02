@@ -1,0 +1,75 @@
+/**
+ * BSKO Inventory — Configuration
+ * ------------------------------------------------------------------
+ * แก้ไขค่าในไฟล์นี้เพียงไฟล์เดียวเมื่อย้ายฐานข้อมูลหรือปรับนโยบายระบบ
+ */
+var CONFIG = {
+  APP_NAME: 'BSKO Inventory',
+  APP_VERSION: '1.0.0',
+
+  // Google Sheets ที่ใช้เป็นฐานข้อมูล (ชีต Master1 อยู่ในไฟล์นี้)
+  SPREADSHEET_ID: '1nkotoSZ7Vtsy8rAvM2youKiHqYabGNK2Os2Osga5L2Q',
+  SOURCE_SHEET: 'Master1',
+  TIMEZONE: 'Asia/Bangkok',
+
+  // PIN เริ่มต้น ใช้ครั้งแรกตอน setupDatabase() เท่านั้น แล้วเก็บเป็น hash ใน Script Properties
+  DEFAULT_PIN: '1175',
+
+  // Security policy (ค่าเริ่มต้น — แก้ได้ในชีต Settings)
+  PIN_MAX_ATTEMPTS: 5,        // ผิดเกินกี่ครั้งต่อเครื่องจึงล็อก
+  PIN_LOCK_MINUTES: 15,       // ล็อกนานกี่นาที
+  PIN_GLOBAL_MAX: 30,         // ผิดรวมทุกเครื่องเกินกี่ครั้งใน 15 นาที จึงล็อกทั้งระบบ
+  SESSION_MINUTES: 30,        // อายุ session หลังกรอก PIN ถูก
+
+  CACHE_SECONDS: 300,
+  LOCK_WAIT_MS: 25000,
+  MAX_QTY: 1000000000,
+
+  SHEETS: {
+    COMPANIES: 'Companies',
+    PRODUCTS: 'Products',
+    TRANSACTIONS: 'Transactions',
+    SETTINGS: 'Settings',
+    USERS: 'Users',
+    CATEGORIES: 'Categories',
+    AUDIT: 'Audit_Log',
+    ISSUES: 'Import_Issues'
+  },
+
+  HEADERS: {
+    Companies: ['Company Code', 'Company Name', 'Thai Name', 'Status'],
+    Products: ['Company Code', 'Product Code', 'Product Name', 'Category', 'Unit', 'Opening Stock',
+      'Barcode', 'Minimum Stock', 'Location', 'Status', 'Created At', 'Updated At'],
+    Transactions: ['Transaction ID', 'Timestamp', 'Company Code', 'Product Code', 'Transaction Type',
+      'Quantity', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark',
+      'Product Name', 'Unit', 'Request ID', 'Related Txn ID', 'Role', 'Session'],
+    Settings: ['Key', 'Value', 'Description'],
+    Users: ['User ID', 'Name', 'Role', 'Status'],
+    Categories: ['Category Code', 'Category Name', 'Thai Name', 'Status'],
+    Audit_Log: ['Timestamp', 'Event', 'Role', 'Client', 'Detail'],
+    Import_Issues: ['Row In Master1', 'Company Code', 'Product Code', 'Product Name', 'Unit', 'Quantity', 'Issue', 'Logged At']
+  },
+
+  COMPANIES: [
+    ['BSI', 'Bhalsar International', 'พัลซาร์ อินเตอร์เนชั่นแนล', 'ACTIVE'],
+    ['KSI', 'Kengkosodai International', 'เค็งโคโซได อินเตอร์เนชั่นแนล', 'ACTIVE'],
+    ['SPK', 'Suwanphingkarn', 'สุวรรณ์พิงคาร', 'ACTIVE'],
+    ['OBI', 'Orbi Bioscience', 'ออร์บิ ไบโอไซเอนซ์', 'ACTIVE']
+  ],
+
+  CATEGORIES: [
+    ['SEED', 'Seed', 'เมล็ดพันธุ์', 'ACTIVE'],
+    ['BIO', 'Bio Product', 'ผลิตภัณฑ์ชีวภาพ', 'ACTIVE'],
+    ['MATERIAL', 'Material', 'วัสดุและอุปกรณ์', 'ACTIVE']
+  ]
+};
+
+/**
+ * สิทธิ์การใช้งาน (Role-based). เพิ่ม role / permission ใหม่ได้ที่นี่
+ * VIEWER = ไม่ต้องใช้ PIN, STAFF = PIN ร่วม (1175), ADMIN = Admin PIN (ตั้งด้วย setAdminPin)
+ */
+var PERMISSIONS = {
+  VIEWER: ['read'],
+  STAFF: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse'],
+  ADMIN: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.edit', 'settings.edit']
+};
