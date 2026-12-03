@@ -41,9 +41,39 @@
       setupDatabase();
       var imp = importFromMaster1();
       if (CONFIG.GERM_SPREADSHEET_ID) seedGerm();
+      if (CONFIG.PARTNER_SPREADSHEET_ID) seedPartners();
       return { rows: rows.length - 1, import: imp, masterData: sh.getDataRange().getValues() };
     });
     return ready;
+  }
+
+  /** ข้อมูลตัวอย่างลูกค้า / ผู้จำหน่าย (โหมด Local) — รูปแบบบล็อกเหมือนชีตจริง ข้อมูลสมมติ */
+  function seedPartners() {
+    var b = SpreadsheetApp._createWithId(CONFIG.PARTNER_SPREADSHEET_ID, 'Partners (local sample)');
+    var cus = [
+      ['รหัส', 'คำนำหน้า+ชื่อลูกค้า', '', ''],
+      ['C-ALPHA', 'Alpha Seeds Co., Ltd.', 'ที่อยู่:', '12 Sample Road,'],
+      ['', '', '', 'Bangkok 10110'],
+      ['', '', 'โทร. :', '02-000-0001'],
+      ['', '', 'TAX ID:', '0105500000001'],
+      ['C-BETA', 'Beta Agro Trading', 'ที่อยู่:', '99 Test Street, Chiang Mai'],
+      ['', '', 'โทร. :', '#ERROR!'],
+      ['C-GAMMA', 'Gamma Farm Export Pte.', 'ที่อยู่:', 'Singapore 000001'],
+      ['', '', 'โทร. :', '']
+    ];
+    var sup = [
+      ['รหัส', 'คำนำหน้า+ชื่อผู้จำหน่าย', '', ''],
+      ['S-ONE', 'บริษัท ตัวอย่างหนึ่ง จำกัด', 'ที่อยู่', '1 หมู่ 1 ต.ทดสอบ อ.เมือง จ.ปทุมธานี 12000'],
+      ['', '', 'เบอร์โทรศัพท์', '080-000-0000'],
+      ['', '', 'เลขที่ประจำตัวผู้เสียภาษี', '0135500000002'],
+      ['', '', 'สาขา', 'สำนักงานใหญ่'],
+      ['S-TWO', 'Sample Seed Supplier Ltd.', 'ที่อยู่', 'Bangalore, India'],
+      ['', '', 'เบอร์โทรศัพท์', ''],
+      ['', '', 'สาขา', 'สำนักงานใหญ่']
+    ];
+    [[CONFIG.PARTNER_SHEETS.CUSTOMER, cus], [CONFIG.PARTNER_SHEETS.SUPPLIER, sup]].forEach(function (x) {
+      var sh = b.insertSheet(x[0]); sh.getRange(1, 1, x[1].length, 4).setValues(x[1]);
+    });
   }
 
   /** ข้อมูลตัวอย่าง Germination test (โหมด Local) — รูปเป็น id สมมติ */

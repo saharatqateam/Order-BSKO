@@ -19,6 +19,8 @@ var ROUTES_ = {
   stockIn: apiStockIn_,
   stockOut: apiStockOut_,
   stockOrder: apiStockOrder_,
+  stockConvert: apiStockConvert_,
+  getPartners: apiGetPartners_,
   uploadAttachment: apiUploadAttachment_,
   getAttachment: apiGetAttachment_,
   reverseTransaction: apiReverseTransaction_,

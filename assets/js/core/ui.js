@@ -424,4 +424,117 @@
       });
     });
   };
+
+  /* ---------- ประเภทเอกสาร (วัตถุประสงค์การตัด / รับเข้า) ---------- */
+  var DOC_GROUPS = [['ขาย', ['HS', 'IV', 'IN']], ['เบิก', ['PD', 'PI', 'OU', 'XS']], ['ตัดออก', ['ZZ']], ['ซื้อ', ['HP', 'RR', 'RI']]];
+  UI.docTypes = function (dir) {
+    var s = S.snapshot, list = (s && s.settings && s.settings.docTypes) || APP_CONFIG.DOC_TYPES || [];
+    return dir ? list.filter(function (d) { return (d.dirs || []).indexOf(dir) >= 0; }) : list;
+  };
+  UI.docType = function (code) { return UI.docTypes().filter(function (d) { return d.code === code; })[0] || null; };
+  /** <option> จัดกลุ่ม ขาย / เบิก / ตัดออก / ซื้อ */
+  UI.docOptions = function (dir, blank) {
+    var list = UI.docTypes(dir), used = {};
+    var opt = function (d) { used[d.code] = 1; return '<option value="' + d.code + '">' + U.esc(d.code + ' — ' + d.name) + '</option>'; };
+    var html = '<option value="">' + U.esc(blank || '— เลือก —') + '</option>';
+    DOC_GROUPS.forEach(function (g) {
+      var items = list.filter(function (d) { return g[1].indexOf(d.code) >= 0; });
+      if (items.length) html += '<optgroup label="' + g[0] + '">' + items.map(opt).join('') + '</optgroup>';
+    });
+    var rest = list.filter(function (d) { return !used[d.code]; });
+    if (rest.length) html += '<optgroup label="อื่น ๆ">' + rest.map(opt).join('') + '</optgroup>';
+    return html;
+  };
+  /** เลขที่ต่อท้ายตัวย่อ: ตัวพิมพ์ใหญ่ ไม่มีช่องว่าง (ถ้าพิมพ์ตัวย่อมาด้วยจะตัดออก) */
+  UI.docNo = function (code, v) {
+    var s = String(v || '').toUpperCase().replace(/\s+/g, '');
+    if (code && s.indexOf(code) === 0 && /^[0-9\-]/.test(s.slice(code.length))) s = s.slice(code.length);
+    return s;
+  };
+  UI.docNoValid = function (s) { return /^[A-Z0-9][A-Z0-9\-\/\.]{0,29}$/.test(s); };
+  /** ป้ายประเภทเอกสาร (ใช้ในประวัติ / สรุป) */
+  UI.docBadge = function (t) {
+    if (!t || !t.docType) return '';
+    var d = UI.docType(t.docType);
+    var name = t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการแปลงสินค้า' : (d ? d.name : '');
+    return '<span class="doc-badge" title="' + U.esc(name) + '">' + U.esc(t.docType) + '</span>';
+  };
+
+  /* ---------- ลูกค้า / ผู้จำหน่าย (โหลดครั้งเดียวต่อการเปิดแอป · ต้องยืนยัน PIN) ---------- */
+  var partnersP = null;
+  UI.partners = function (force) {
+    if (partnersP && !force) return partnersP;
+    partnersP = App.api.call('getPartners', { token: S.token(), force: !!force }).catch(function (e) { partnersP = null; throw e; });
+    return partnersP;
+  };
+  UI.partnerKindOf = function (t) {
+    var d = t && t.docType ? UI.docType(t.docType) : null;
+    return d && d.partner ? d.partner : (t && t.type === 'IN' ? 'SUPPLIER' : 'CUSTOMER');
+  };
+  UI.partnerKindLabel = function (kind) { return kind === 'SUPPLIER' ? 'ผู้จำหน่าย' : kind === 'CUSTOMER' ? 'ลูกค้า' : 'ลูกค้า / ผู้จำหน่าย'; };
+  /** ช่องค้นหาลูกค้า/ผู้จำหน่าย (รหัส ชื่อ เลขผู้เสียภาษี) — พิมพ์ชื่อที่ไม่มีในฐานข้อมูลได้ (บันทึกเป็นชื่ออย่างเดียว) */
+  UI.partnerSearch = function (input, drop, opts) {
+    var items = [], active = -1, data = null;
+    function pool() {
+      if (!data) return [];
+      var k = opts.kind ? opts.kind() : 'BOTH';
+      var c = data.customers.map(function (x) { x.kind = 'CUSTOMER'; return x; }), s = data.suppliers.map(function (x) { x.kind = 'SUPPLIER'; return x; });
+      return k === 'CUSTOMER' ? c : k === 'SUPPLIER' ? s : c.concat(s);
+    }
+    function label(x) { return x.code + ' · ' + x.name; }
+    function match() {
+      var v = input.value.trim().toLowerCase();
+      if (!v) return null;
+      return pool().filter(function (x) { return label(x).toLowerCase() === v || x.code.toLowerCase() === v; })[0] || null;
+    }
+    function render() {
+      var q = input.value.trim().toLowerCase();
+      if (!q || !data) { drop.classList.add('hidden'); return; }
+      var words = q.split(/\s+/);
+      items = pool().filter(function (x) {
+        var hay = (x.code + ' ' + x.name + ' ' + x.taxId).toLowerCase();
+        return words.every(function (w) { return hay.indexOf(w) >= 0; });
+      }).sort(function (a, b) {
+        var ac = a.code.toLowerCase().indexOf(q) === 0 ? 0 : 1, bc = b.code.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+        return ac - bc || (a.code < b.code ? -1 : 1);
+      }).slice(0, 8);
+      active = items.length ? 0 : -1;
+      drop.innerHTML = items.length ? items.map(function (x, i) {
+        return '<div class="dd-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '"><span class="pt-code mono">' + U.esc(x.code) + '</span>' +
+          '<div class="grow"><div class="t">' + U.esc(x.name) + '</div><div class="muted small pt-addr">' + U.esc(x.address || '–') + '</div></div>' +
+          (opts.kind && opts.kind() === 'BOTH' ? '<span class="pill neutral nodot" style="font-size:11px">' + UI.partnerKindLabel(x.kind) + '</span>' : '') + '</div>';
+      }).join('') : '<div class="dd-empty">ไม่พบ “' + U.esc(input.value.trim()) + '” ในฐานข้อมูล — จะบันทึกเป็นชื่อที่พิมพ์</div>';
+      drop.classList.remove('hidden');
+    }
+    function changed() { if (opts.onChange) opts.onChange(api.get()); }
+    function pick(i) { var x = items[i]; if (!x) return; input.value = label(x); drop.classList.add('hidden'); changed(); }
+    input.addEventListener('input', function () { render(); changed(); });
+    input.addEventListener('focus', function () { if (input.value.trim()) render(); });
+    input.addEventListener('keydown', function (e) {
+      if (drop.classList.contains('hidden')) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        active = Math.max(0, Math.min(items.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
+        U.$$('.dd-item', drop).forEach(function (el, i) { el.classList.toggle('active', i === active); });
+      } else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) pick(active); else drop.classList.add('hidden'); }
+      else if (e.key === 'Escape') drop.classList.add('hidden');
+    });
+    drop.addEventListener('mousedown', function (e) {
+      var it = e.target.closest('.dd-item'); if (!it) return;
+      e.preventDefault(); pick(+it.getAttribute('data-i'));
+    });
+    document.addEventListener('click', function (e) { if (!drop.contains(e.target) && e.target !== input) drop.classList.add('hidden'); });
+    var api = {
+      /** {code, name, partner|null} — code ว่างถ้าพิมพ์ชื่อเอง */
+      get: function () {
+        var m = match(), v = input.value.trim();
+        if (m) return { code: m.code, name: m.name, partner: m };
+        return { code: '', name: v, partner: null };
+      },
+      ready: false
+    };
+    UI.partners().then(function (d) { data = d; api.ready = true; if (document.activeElement === input) render(); changed(); })
+      .catch(function (e) { if (opts.onError) opts.onError(e); });
+    return api;
+  };
 })(window.App);

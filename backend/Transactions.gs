@@ -345,7 +345,7 @@ function findOrderTxns_(base) {
  * - แต่ละบรรทัดเป็น 1 ธุรกรรม (Append-only) ใช้ Ref เดียวกัน และ Request ID = <ออเดอร์>-01, -02 …
  */
 function commitOrder_(spec) {
-  var type = spec.type;
+  var otype = spec.type;   // 'IN' | 'OUT' | 'CONVERT' (แปลงสินค้า PD-PI: แต่ละบรรทัดกำหนด type เอง)
   var company = str_(spec.company).toUpperCase();
   if (!company) throw appError_('BAD_REQUEST', 'กรุณาเลือกบริษัท');
   var operator = safeText_(spec.operator, 100);
@@ -355,23 +355,30 @@ function commitOrder_(spec) {
   var raw = spec.items;
   if (!raw || !raw.length) throw appError_('BAD_REQUEST', 'กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ');
   if (raw.length > CONFIG.MAX_ORDER_LINES) throw appError_('BAD_REQUEST', '1 ออเดอร์ทำได้ไม่เกิน ' + CONFIG.MAX_ORDER_LINES + ' รายการ');
-  var receivedDate = type === 'IN' ? validateDay_(spec.receivedDate, 'วันที่รับเข้า') : '';
+  var hasIn = otype === 'IN' || raw.some(function (it) { return it && it.type === 'IN'; });
+  var receivedDate = hasIn ? validateDay_(spec.receivedDate, otype === 'CONVERT' ? 'วันที่แปลงสินค้า' : 'วันที่รับเข้า') : '';
   var ref = safeText_(spec.ref, 100), remark = safeText_(spec.remark, 500);
+  var docType = str_(spec.docType).toUpperCase();
+  var partnerCode = safeText_(spec.partnerCode, 40), partnerName = safeText_(spec.partnerName, 200);
 
   // ตรวจรูปแบบแต่ละบรรทัดก่อนเข้า lock
   var items = raw.map(function (it, i) {
     var tag = 'รายการที่ ' + (i + 1) + ': ';
     var code = normCode_(it && it.code);
     if (!code) throw appError_('BAD_REQUEST', tag + 'ไม่ระบุรหัสสินค้า');
+    var t = otype === 'CONVERT' ? str_(it.type).toUpperCase() : otype;
+    if (t !== 'IN' && t !== 'OUT') throw appError_('BAD_REQUEST', tag + 'ประเภทรายการไม่ถูกต้อง');
     try {
       return {
-        n: i + 1, tag: tag, code: code, qty: validateQty_(it.qty), lot: validateLotNo_(it.lot),
+        n: i + 1, tag: tag, code: code, type: t, qty: validateQty_(it.qty), lot: validateLotNo_(it.lot),
         crop: safeText_(it.crop, 80), variety: safeText_(it.variety, 80),
-        lotInfo: type === 'IN' ? validateLotInfo_(it.lotInfo) : {}
+        lotInfo: t === 'IN' ? validateLotInfo_(it.lotInfo) : {},
+        docType: str_(it.docType).toUpperCase() || docType,
+        ref: it.ref != null ? safeText_(it.ref, 100) : ref
       };
     } catch (e) { e.message = tag + e.message; throw e; }
   });
-  var atts = resolveAttachments_(spec.attachments, type);
+  var atts = resolveAttachments_(spec.attachments, otype);
 
   return withLock_(function () {
     var prev = findOrderTxns_(base);
@@ -390,8 +397,15 @@ function commitOrder_(spec) {
 
     // ยอดที่เปลี่ยนไประหว่างออเดอร์ (สะสม)
     var runTotal = {}, runLot = {}, seenLot = {};
-    var rows = [], lines = [];
+    var rows = [], lines = [], src = null;   // src = บรรทัดตัดออกแรก (ต้นทางของการแปลงสินค้า)
     items.forEach(function (it) {
+      var type = it.type;
+      // แปลงสินค้า: สินค้าปลายทางที่ไม่ระบุ Lot / ชนิด / สายพันธุ์ → ใช้ของ Lot ต้นทาง (ติดตามย้อนกลับได้)
+      if (otype === 'CONVERT' && type === 'IN' && src) {
+        if (!it.lot) it.lot = src.lot;
+        if (!it.crop) it.crop = src.crop;
+        if (!it.variety) it.variety = src.variety;
+      }
       var k = key_(company, it.code), product = prods[k], st = stock[k];
       if (runTotal[k] == null) runTotal[k] = st.total;
       var lk = k + '|' + lotKey_(it.lot);
@@ -410,6 +424,7 @@ function commitOrder_(spec) {
             { line: it.n, code: product.code, balance: before, requested: it.qty });
         }
         if (L) { lot = L.lot || lot; crop = L.crop; variety = L.variety; rdate = L.receivedDate || ''; }
+        if (!src) src = { code: product.code, lot: lot, crop: crop, variety: variety };
       } else {
         if (CONFIG.LOT_REQUIRED_CATEGORIES.indexOf(product.category) >= 0) {
           if (!crop) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุชนิด');
@@ -439,30 +454,42 @@ function commitOrder_(spec) {
 
     var ids = nextTxnIds_(lines.length), now = new Date();
     lines.forEach(function (x, i) {
-      x.row = [ids[i], now, company, x.product.code, type, x.it.qty, x.before, x.after,
-        ref, operator, remark, x.product.name, x.product.unit, lineRequestId_(base, i), '',
+      x.row = [ids[i], now, company, x.product.code, x.it.type, x.it.qty, x.before, x.after,
+        x.it.ref, operator, remark, x.product.name, x.product.unit, lineRequestId_(base, i), '',
         spec.session.role, spec.session.token.substr(0, 8),
-        safeText_(x.lot, 40), x.crop, x.variety, x.rdate, x.lotAfter];
+        safeText_(x.lot, 40), x.crop, x.variety, x.rdate, x.lotAfter,
+        x.it.docType, partnerCode, partnerName];
       rows.push(x.row);
     });
     var sh = sheet_(CONFIG.SHEETS.TRANSACTIONS);
+    ensureTxnColumns_(sh);
     var at = sh.getLastRow() + 1;
     sh.getRange(at, 18, rows.length, 4).setNumberFormat('@');
+    sh.getRange(at, 23, rows.length, 2).setNumberFormat('@');
     sh.getRange(at, 1, rows.length, rows[0].length).setValues(rows);
     if (atts.length) {
       var ash = hasSheet_(CONFIG.SHEETS.ATTACHMENTS) ? sheet_(CONFIG.SHEETS.ATTACHMENTS) : ensureSheet_(CONFIG.SHEETS.ATTACHMENTS);
       var txnIds = ids.join(',');
       var arows = atts.map(function (a) {
-        return [a.id, base, txnIds, company, ref, type, a.name, a.mime, a.size, a.thumb || '', now, operator, spec.session.role];
+        return [a.id, base, txnIds, company, ref, otype, a.name, a.mime, a.size, a.thumb || '', now, operator, spec.session.role];
       });
       var aat = ash.getLastRow() + 1;
       ash.getRange(aat, 1, arows.length, 1).setNumberFormat('@');
       ash.getRange(aat, 1, arows.length, arows[0].length).setValues(arows);
     }
-    if (type === 'IN') {
+    if (hasIn) {
+      // แปลงสินค้า: คัดลอกข้อมูลคุณภาพของ Lot ต้นทาง (วันหมดอายุ ความงอก ฯลฯ) ไปยัง Lot ปลายทางที่ยังว่าง
+      var srcInfo = {};
+      if (otype === 'CONVERT' && src && src.lot) {
+        var si = loadLotInfo_()[lotInfoKey_(company, src.code, src.lot)];
+        if (si) ['expiry', 'germination', 'purity', 'moisture', 'supplier'].forEach(function (f) { if (si[f] !== '' && si[f] != null) srcInfo[f] = si[f]; });
+        srcInfo.note = 'แปลงจาก ' + src.code + ' Lot ' + src.lot;
+      }
       lines.forEach(function (x) {
-        if (!x.lot) return;
-        try { upsertLotInfo_(company, x.product.code, x.lot, { crop: x.crop, variety: x.variety, receivedDate: x.rdate }, x.it.lotInfo, operator, true); }
+        if (x.it.type !== 'IN' || !x.lot) return;
+        var info = x.it.lotInfo;
+        if (otype === 'CONVERT') { info = {}; Object.keys(srcInfo).forEach(function (f) { info[f] = srcInfo[f]; }); Object.keys(x.it.lotInfo).forEach(function (f) { info[f] = x.it.lotInfo[f]; }); }
+        try { upsertLotInfo_(company, x.product.code, x.lot, { crop: x.crop, variety: x.variety, receivedDate: x.rdate }, info, operator, true); }
         catch (e) { console.error('lot register: ' + e.message); }
       });
     }
@@ -589,6 +616,31 @@ function apiGetAttachment_(p) {
   return { id: id, name: str_(row[6]), mime: str_(row[7]) || blob.getContentType(), data: 'data:' + (str_(row[7]) || blob.getContentType()) + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
 }
 
+/* ================== ประเภทเอกสาร (วัตถุประสงค์) ================== */
+
+function docTypeInfo_(code) {
+  code = str_(code).toUpperCase();
+  for (var i = 0; i < CONFIG.DOC_TYPES.length; i++) if (CONFIG.DOC_TYPES[i].code === code) return CONFIG.DOC_TYPES[i];
+  return null;
+}
+
+/** เลขที่เอกสารที่ผู้ทำรายการพิมพ์ต่อท้ายตัวย่อ (ถ้าพิมพ์ตัวย่อมาด้วยจะตัดออกให้) */
+function validateDocNo_(docType, v) {
+  var s = str_(v).toUpperCase().replace(/\s+/g, '');
+  if (docType && s.indexOf(docType) === 0 && /^[0-9\-]/.test(s.substr(docType.length))) s = s.substr(docType.length);
+  if (!s) throw appError_('BAD_REQUEST', 'กรุณาระบุเลขที่เอกสารต่อท้าย ' + docType);
+  if (!/^[A-Z0-9][A-Z0-9\-\/\.]{0,29}$/.test(s)) throw appError_('BAD_REQUEST', 'เลขที่เอกสารใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ - / . (ไม่เกิน 30 ตัว)');
+  return s;
+}
+
+/** หัวคอลัมน์ใหม่ของชีต Transactions (เพิ่มให้อัตโนมัติครั้งแรกที่ใช้ — ไม่แตะข้อมูลเดิม) */
+function ensureTxnColumns_(sh) {
+  var H = CONFIG.HEADERS.Transactions;
+  if (sh.getMaxColumns && sh.getMaxColumns() < H.length) sh.insertColumnsAfter(sh.getMaxColumns(), H.length - sh.getMaxColumns());
+  var cur = sh.getRange(1, 1, 1, H.length).getValues()[0];
+  for (var i = 0; i < H.length; i++) if (!cur[i]) sh.getRange(1, i + 1).setValue(H[i]);
+}
+
 /* ======================= API ======================= */
 
 /** รับเข้า / ตัดออกตามออเดอร์ (หลายรายการ) */
@@ -596,16 +648,112 @@ function apiStockOrder_(p) {
   var type = str_(p.type).toUpperCase();
   if (type !== 'IN' && type !== 'OUT') throw appError_('BAD_REQUEST', 'ประเภทรายการไม่ถูกต้อง');
   var s = requirePermission_(p, type === 'IN' ? 'stock.in' : 'stock.out');
-  var remark = str_(p.remark);
-  if (type === 'OUT') {
+  var remark = str_(p.remark), ref = p.ref, docType = '';
+  var dt = str_(p.docType).toUpperCase();
+  if (dt) {
+    var info = docTypeInfo_(dt);
+    if (!info || info.dirs.indexOf(type) < 0) throw appError_('BAD_REQUEST', 'ประเภทเอกสาร ' + dt + ' ใช้กับรายการ' + (type === 'IN' ? 'รับเข้า' : 'ตัดสต๊อก') + 'ไม่ได้');
+    docType = info.code;
+    ref = docType + validateDocNo_(docType, p.docNo);
+  } else if (type === 'OUT') {
+    // หน้าเว็บรุ่นก่อน (ยังไม่รีเฟรช) ส่งวัตถุประสงค์เป็นข้อความ
     var purpose = str_(p.purpose);
-    if (!purpose) throw appError_('BAD_REQUEST', 'กรุณาระบุวัตถุประสงค์ในการเบิก');
+    if (!purpose) throw appError_('BAD_REQUEST', 'กรุณาเลือกวัตถุประสงค์การตัด (ประเภทเอกสาร)');
     remark = purpose + (remark ? ' — ' + remark : '');
   }
+  var partner = p.partner || {};
   return commitOrder_({
-    type: type, company: p.company, items: p.items, ref: p.ref, operator: p.operator, remark: remark,
-    receivedDate: p.receivedDate, requestId: p.requestId, session: s, attachments: p.attachments
+    type: type, company: p.company, items: p.items, ref: ref, operator: p.operator, remark: remark,
+    receivedDate: p.receivedDate, requestId: p.requestId, session: s, attachments: p.attachments,
+    docType: docType, partnerCode: partner.code, partnerName: partner.name
   });
+}
+
+/**
+ * แปลงสินค้า PD-PI (ปรับปรุงสต๊อก) — เช่น เมล็ดเปลือย Kg. → เมล็ดเคลือบ / แพ็กซอง 100g.
+ * ตัดสินค้าต้นทาง (PD<เลขที่>) แล้วรับเข้าสินค้าปลายทาง (PI<เลขที่>) ในธุรกรรมเดียว — สำเร็จทั้งหมดหรือไม่บันทึกเลย
+ * p: {company, docNo, date, operator, remark, requestId, from:[{code, lot, qty}], to:[{code, qty, lot?, crop?, variety?}]}
+ * สินค้าปลายทางที่ไม่ระบุ Lot จะใช้ Lot / ชนิด / สายพันธุ์ ของต้นทาง และคัดลอกข้อมูลคุณภาพ Lot ให้
+ */
+function apiStockConvert_(p) {
+  requirePermission_(p, 'stock.in');
+  var s = requirePermission_(p, 'stock.out');
+  var no = validateDocNo_('PD', p.docNo);
+  var from = p.from || [], to = p.to || [];
+  if (!from.length) throw appError_('BAD_REQUEST', 'กรุณาเพิ่มสินค้าต้นทางที่จะตัด (PD) อย่างน้อย 1 รายการ');
+  if (!to.length) throw appError_('BAD_REQUEST', 'กรุณาเพิ่มสินค้าปลายทางที่จะรับเข้า (PI) อย่างน้อย 1 รายการ');
+  var srcCodes = {};
+  from.forEach(function (x) { srcCodes[normCode_(x && x.code)] = true; });
+  to.forEach(function (x) {
+    if (srcCodes[normCode_(x && x.code)]) throw appError_('BAD_REQUEST', 'สินค้าปลายทาง ' + normCode_(x.code) + ' ต้องไม่ใช่สินค้าเดียวกับต้นทาง');
+  });
+  var items = from.map(function (x) { return { type: 'OUT', docType: 'PD', ref: 'PD' + no, code: x.code, qty: x.qty, lot: x.lot }; })
+    .concat(to.map(function (x) {
+      return { type: 'IN', docType: 'PI', ref: 'PI' + no, code: x.code, qty: x.qty, lot: x.lot, crop: x.crop, variety: x.variety };
+    }));
+  return commitOrder_({
+    type: 'CONVERT', company: p.company, items: items, ref: 'PD' + no, operator: p.operator,
+    remark: 'แปลงสินค้า PD-PI ' + no + (str_(p.remark) ? ' — ' + str_(p.remark) : ''),
+    receivedDate: p.date, requestId: p.requestId, session: s, attachments: p.attachments
+  });
+}
+
+/* ================== ลูกค้า / ผู้จำหน่าย ==================
+ * อ่านจาก Google Sheet "รายละเอียดลูกค้า - ผู้จำหน่าย" (อ่านอย่างเดียว) ชีตเป็นบล็อก:
+ *   คอลัมน์ A = รหัส (เฉพาะแถวแรกของบล็อก) · B = ชื่อ · C = หัวข้อ (ที่อยู่ / โทร / เลขผู้เสียภาษี / สาขา) · D = ค่า
+ *   แถวที่หัวข้อว่าง = บรรทัดต่อของหัวข้อก่อนหน้า (เช่น ที่อยู่หลายบรรทัด)
+ * ต้องยืนยัน PIN ก่อน (ข้อมูลคู่ค้าไม่เปิดให้ผู้ชมทั่วไป)
+ */
+function parsePartnerBlocks_(rows) {
+  var out = [], cur = null, last = null;
+  var fieldOf = function (label) {
+    var l = label.toLowerCase();
+    if (!l) return null;
+    if (l.indexOf('ที่อยู่') >= 0 || l.indexOf('address') >= 0) return 'address';
+    if (l.indexOf('โทร') >= 0 || l.indexOf('tel') >= 0 || l.indexOf('phone') >= 0) return 'phone';
+    if (l.indexOf('ภาษี') >= 0 || l.indexOf('tax') >= 0) return 'taxId';
+    if (l.indexOf('สาขา') >= 0 || l.indexOf('branch') >= 0) return 'branch';
+    return 'note';
+  };
+  rows.forEach(function (r, i) {
+    var code = str_(r[0]), name = str_(r[1]), label = str_(r[2]), value = str_(r[3]);
+    if (i === 0 && /รหัส/.test(code)) return;               // หัวตาราง
+    if (code) { cur = { code: code, name: name, address: '', phone: '', taxId: '', branch: '', note: '' }; out.push(cur); last = null; }
+    else if (cur && name && !cur.name) cur.name = name;
+    if (!cur) return;
+    if (/^#(ERROR|REF|N\/A|VALUE)/i.test(value)) value = '';
+    var f = fieldOf(label.replace(/[:：]/g, '').trim()) || last;
+    if (!f) return;
+    if (label) last = f;
+    if (value) cur[f] = cur[f] ? cur[f] + (f === 'address' ? ' ' : ', ') + value : value;
+  });
+  return out.filter(function (x) { return x.code && x.name; }).map(function (x) {
+    Object.keys(x).forEach(function (k) { x[k] = x[k].replace(/\s+/g, ' ').trim().substr(0, k === 'address' ? 300 : 160); });
+    return x;
+  });
+}
+
+function loadPartners_(force) {
+  var ck = 'partners_v1';
+  if (!force) { var hit = cacheGetJson_(ck); if (hit) return hit; }
+  var book = SpreadsheetApp.openById(CONFIG.PARTNER_SPREADSHEET_ID);
+  var read = function (name) {
+    var sh = book.getSheetByName(name);
+    if (!sh || sh.getLastRow() < 1) return [];
+    var nc = Math.min(4, sh.getLastColumn());
+    var vals = sh.getRange(1, 1, sh.getLastRow(), nc).getDisplayValues ? sh.getRange(1, 1, sh.getLastRow(), nc).getDisplayValues() : sh.getRange(1, 1, sh.getLastRow(), nc).getValues();
+    return parsePartnerBlocks_(vals);
+  };
+  var data = { customers: read(CONFIG.PARTNER_SHEETS.CUSTOMER), suppliers: read(CONFIG.PARTNER_SHEETS.SUPPLIER), loadedAt: new Date().toISOString() };
+  cachePutJson_(ck, data, 21600);
+  return data;
+}
+
+function apiGetPartners_(p) {
+  var s = getSession_(p.token);
+  if (!s) throw appError_('AUTH_REQUIRED', 'กรุณายืนยัน PIN เพื่อดูข้อมูลลูกค้า / ผู้จำหน่าย');
+  try { return loadPartners_(p.force === true); }
+  catch (e) { throw appError_('PARTNER_UNAVAILABLE', 'เปิดชีตลูกค้า / ผู้จำหน่ายไม่ได้: ' + e.message); }
 }
 
 function apiStockIn_(p) {

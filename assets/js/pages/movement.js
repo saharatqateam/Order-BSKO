@@ -8,7 +8,7 @@
   var U = App.util, I = App.icon, S = App.store;
 
   var LINE_FIELDS = ['mvCrop', 'mvVariety', 'mvLot', 'mvQty', 'mvLotFind', 'mvExp', 'mvGerm', 'mvPurity', 'mvMoist', 'mvSupplier', 'mvLoc'];
-  var HEAD_FIELDS = ['mvDate', 'mvRef', 'mvOp', 'mvRemark', 'mvPurpose', 'mvPurposeOther'];
+  var HEAD_FIELDS = ['mvDate', 'mvDoc', 'mvDocNo', 'mvPartner', 'mvOp', 'mvRemark'];
   var FIELDS = LINE_FIELDS.concat(HEAD_FIELDS);
   var QFIELDS = { mvExp: 'expiry', mvGerm: 'germination', mvPurity: 'purity', mvMoist: 'moisture', mvSupplier: 'supplier', mvLoc: 'location' };
   var MAX_LINES = 60;
@@ -202,24 +202,48 @@
           drawAtts();
         }
 
+        /* ---------- ประเภทเอกสาร (วัตถุประสงค์) + เลขที่ → รหัสเอกสาร เช่น IV6812001 ---------- */
+        function docCode() { return val('mvDoc'); }
+        function partnerKind() {
+          var d = App.ui.docType(docCode());
+          return d && d.partner ? d.partner : (IN ? 'SUPPLIER' : 'CUSTOMER');
+        }
         function headDetails() {
           var dis = st.company ? '' : ' disabled';
-          if (IN) {
-            return '<div class="form-grid c3">' +
-              field('mvDate', 'วันที่รับเข้า', true, '<input class="input" id="mvDate" type="date" max="' + U.ymd() + '" value="' + U.ymd() + '"' + dis + '>') +
-              field('mvRef', 'เลขที่ออเดอร์ / เอกสาร', false, '<input class="input" id="mvRef" maxlength="100" placeholder="PO / ใบส่งของ"' + dis + '>') +
-              field('mvOp', 'ผู้รับสินค้า', true, '<input class="input" id="mvOp" maxlength="100" value="' + U.esc(S.operator()) + '" placeholder="ชื่อ-นามสกุล"' + dis + '>') +
-              field('mvRemark', 'หมายเหตุ', false, '<input class="input" id="mvRemark" maxlength="500" placeholder="ถ้ามี"' + dis + '>', 'full') +
-              '</div>';
-          }
+          var docF = field('mvDoc', IN ? 'ประเภทเอกสาร' : 'วัตถุประสงค์การตัด', !IN,
+            '<select class="select input" id="mvDoc"' + dis + '>' + App.ui.docOptions(mode, IN ? '— ไม่ระบุ —' : '— เลือกวัตถุประสงค์ —') + '</select>');
+          var noF = field('mvDocNo', IN ? 'เลขที่เอกสาร' : 'เลขที่เอกสาร (ต่อท้ายตัวย่อ)', !IN,
+            '<div class="in-prefix"><span class="pfx" id="mvDocPfx"></span><input class="input mono" id="mvDocNo" maxlength="40" placeholder="' + (IN ? 'เช่น 6812001 / ใบส่งของ' : 'เช่น 6812001') + '" autocomplete="off" autocapitalize="characters" spellcheck="false"' + dis + '></div>', '', '');
+          var ptF = field('mvPartner', '<span id="mvPartnerLbl">' + App.ui.partnerKindLabel(partnerKind()) + '</span>', false,
+            '<div class="prod-pick"><input class="input" id="mvPartner" maxlength="200" placeholder="พิมพ์รหัสหรือชื่อเพื่อค้นหา" autocomplete="off"' + dis + '>' +
+            '<div class="dropdown hidden" id="mvPartnerDrop"></div></div>', 'span2', '');
+          var opF = field('mvOp', IN ? 'ผู้รับสินค้า' : 'ผู้เบิก / ผู้ดำเนินการ', true, '<input class="input" id="mvOp" maxlength="100" value="' + U.esc(S.operator()) + '" placeholder="ชื่อ-นามสกุล"' + dis + '>');
           return '<div class="form-grid c3">' +
-            field('mvRef', 'เลขที่ออเดอร์ / เอกสาร', false, '<input class="input" id="mvRef" maxlength="100" placeholder="SO / ใบเบิก"' + dis + '>') +
-            field('mvPurpose', 'วัตถุประสงค์', true, '<select class="select input" id="mvPurpose"' + dis + '><option value="">— เลือก —</option>' +
-              APP_CONFIG.STOCK_OUT_PURPOSES.map(function (x) { return '<option>' + U.esc(x) + '</option>'; }).join('') + '</select>') +
-            field('mvOp', 'ผู้เบิก / ผู้ดำเนินการ', true, '<input class="input" id="mvOp" maxlength="100" value="' + U.esc(S.operator()) + '" placeholder="ชื่อ-นามสกุล"' + dis + '>') +
-            field('mvPurposeOther', 'ระบุวัตถุประสงค์', true, '<input class="input" id="mvPurposeOther" maxlength="100">', 'full hidden" id="mvPurposeOtherWrap') +
-            field('mvRemark', 'หมายเหตุ', false, '<input class="input" id="mvRemark" maxlength="500" placeholder="ถ้ามี"' + dis + '>', 'full') +
+            (IN ? field('mvDate', 'วันที่รับเข้า', true, '<input class="input" id="mvDate" type="date" max="' + U.ymd() + '" value="' + U.ymd() + '"' + dis + '>') : '') +
+            docF + noF + (IN ? '' : opF) + ptF + (IN ? opF : '') +
+            field('mvRemark', 'หมายเหตุ', false, '<input class="input" id="mvRemark" maxlength="500" placeholder="ถ้ามี"' + dis + '>', IN ? 'full' : '') +
             '</div>';
+        }
+        var partnerBox = null;
+        function syncDoc() {
+          var code = docCode(), pfx = U.$('#mvDocPfx', view), no = U.$('#mvDocNo', view);
+          if (pfx) { pfx.textContent = code; pfx.classList.toggle('hidden', !code); }
+          if (no) no.parentNode.classList.toggle('on', !!code);
+          var h = U.$('#mvDocNoHint', view);
+          if (h) {
+            var n = App.ui.docNo(code, no ? no.value : '');
+            var d = App.ui.docType(code);
+            h.innerHTML = code && n ? (App.ui.docNoValid(n) ? 'รหัสเอกสาร <b class="mono">' + U.esc(code + n) + '</b>' + (d ? ' · ' + U.esc(d.name) : '')
+              : '<span style="color:var(--danger)">ใช้ได้เฉพาะ A–Z 0–9 - / .</span>') : (code ? 'พิมพ์เลขต่อท้าย ' + code : '');
+          }
+          var lbl = U.$('#mvPartnerLbl', view); if (lbl) lbl.textContent = App.ui.partnerKindLabel(partnerKind());
+          partnerInfo();
+        }
+        function partnerInfo() {
+          var h = U.$('#mvPartnerHint', view); if (!h || !partnerBox) return;
+          var p = partnerBox.get();
+          h.innerHTML = p.partner ? U.esc([p.partner.address, p.partner.taxId ? 'เลขผู้เสียภาษี ' + p.partner.taxId : '', p.partner.branch].filter(Boolean).join(' · ') || 'ไม่มีที่อยู่ในฐานข้อมูล')
+            : (p.name ? (partnerBox.ready ? '<span style="color:var(--warning)">ไม่พบในฐานข้อมูล — จะบันทึกเป็นชื่อที่พิมพ์</span>' : '') : (partnerBox.err ? '<span style="color:var(--danger)">' + U.esc(partnerBox.err) + '</span>' : 'ไม่บังคับ · ค้นหาจากฐานข้อมูลลูกค้า / ผู้จำหน่าย'));
         }
 
         function render() {
@@ -544,9 +568,22 @@
               lotHint();
             }
           });
-          var pur = U.$('#mvPurpose', view);
-          if (pur) pur.onchange = function () { U.$('#mvPurposeOtherWrap', view).classList.toggle('hidden', pur.value !== 'อื่น ๆ'); saveDraft(); };
-          if (pur && pur.value === 'อื่น ๆ') U.$('#mvPurposeOtherWrap', view).classList.remove('hidden');
+          var doc = U.$('#mvDoc', view), dno = U.$('#mvDocNo', view);
+          if (doc) doc.addEventListener('change', function () { doc.classList.remove('invalid'); syncDoc(); saveDraft(); });
+          if (dno) {
+            dno.addEventListener('input', function () { dno.classList.remove('invalid'); syncDoc(); });
+            dno.addEventListener('blur', function () { var c = docCode(); if (c) { dno.value = App.ui.docNo(c, dno.value); syncDoc(); } });
+          }
+          var pin = U.$('#mvPartner', view);
+          if (pin && st.company) {
+            partnerBox = App.ui.partnerSearch(pin, U.$('#mvPartnerDrop', view), {
+              kind: partnerKind,
+              onChange: function () { partnerInfo(); },
+              onError: function (e) { if (partnerBox) { partnerBox.err = 'โหลดฐานข้อมูลลูกค้า/ผู้จำหน่ายไม่ได้: ' + e.message; partnerInfo(); } }
+            });
+            pin.addEventListener('change', saveDraft);
+          } else partnerBox = null;
+          syncDoc();
           if (!IN) drawLots();
           var first = st.product && U.$(IN ? (lotRequired(st.product) && !(U.$('#mvCrop', view) || {}).value ? '#mvCrop' : '#mvLot') : '#mvQty', view);
           if (first && !first.value && window.matchMedia('(pointer:fine)').matches) first.focus();
@@ -683,17 +720,18 @@
           // รายการที่กรอกค้างไว้ (เลือกสินค้าและใส่จำนวนแล้ว) → เพิ่มให้อัตโนมัติ
           if (st.product && qtyVal() != null) { if (!addLine()) return; }
           if (!st.lines.length) return App.ui.toast('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ', 'warn');
-          var op = val('mvOp'), ref = val('mvRef'), remark = val('mvRemark');
-          var purpose = '', rdate = '';
+          var op = val('mvOp'), remark = val('mvRemark');
+          var rdate = '', code = docCode(), dinfo = App.ui.docType(code);
+          var docNo = code ? App.ui.docNo(code, val('mvDocNo')) : val('mvDocNo');
+          var ref = code ? code + docNo : docNo;
           if (IN) {
             rdate = val('mvDate');
             if (!/^\d{4}-\d{2}-\d{2}$/.test(rdate)) return need('mvDate', 'กรุณาระบุวันที่รับเข้า');
             if (rdate > U.ymd()) return need('mvDate', 'วันที่รับเข้าต้องไม่เป็นวันในอนาคต');
-          } else {
-            purpose = val('mvPurpose');
-            if (purpose === 'อื่น ๆ') purpose = val('mvPurposeOther');
-            if (!purpose) return need(val('mvPurpose') === 'อื่น ๆ' ? 'mvPurposeOther' : 'mvPurpose', 'กรุณาระบุวัตถุประสงค์การเบิก');
-          }
+          } else if (!code) return need('mvDoc', 'กรุณาเลือกวัตถุประสงค์การตัด (ประเภทเอกสาร)');
+          if (code && !docNo) return need('mvDocNo', 'กรุณาระบุเลขที่เอกสารต่อท้าย ' + code);
+          if (code && !App.ui.docNoValid(docNo)) return need('mvDocNo', 'เลขที่เอกสารใช้ได้เฉพาะ A–Z 0–9 - / . (ไม่เกิน 30 ตัว)');
+          var partner = partnerBox ? partnerBox.get() : { code: '', name: '' };
           if (!op) return need('mvOp', 'กรุณาระบุชื่อผู้ดำเนินการ');
           if (st.atts.some(function (a) { return a.status === 'up'; })) return App.ui.toast('กรุณารอไฟล์แนบอัปโหลดให้เสร็จก่อน', 'warn');
           if (st.atts.some(function (a) { return a.status === 'err'; })) return App.ui.toast('มีไฟล์แนบที่อัปโหลดไม่สำเร็จ — กดลองใหม่หรือนำออกก่อน', 'warn');
@@ -709,8 +747,9 @@
             title: 'ยืนยันการ' + T.verb + 'สินค้า · ' + lines.length + ' รายการ', wide: true,
             okText: 'ยืนยัน ' + T.en + ' ' + lines.length + ' รายการ', okClass: T.btn,
             body: '<div class="kv"><div class="k">บริษัท</div><div class="v">' + U.coLogo(st.company, 16) + ' ' + U.esc(st.company + ' — ' + S.companyInfo(st.company).name) + '</div>' +
-              (ref ? '<div class="k">เลขที่ออเดอร์</div><div class="v"><b>' + U.esc(ref) + '</b></div>' : '') +
-              (IN ? '<div class="k">วันที่รับเข้า</div><div class="v">' + U.date(rdate) + '</div>' : '<div class="k">วัตถุประสงค์</div><div class="v">' + U.esc(purpose) + '</div>') +
+              (ref ? '<div class="k">' + (code ? 'รหัสเอกสาร' : 'เลขที่เอกสาร') + '</div><div class="v"><b class="mono">' + U.esc(ref) + '</b>' + (dinfo ? ' · ' + U.esc(dinfo.name) : '') + '</div>' : '') +
+              (IN ? '<div class="k">วันที่รับเข้า</div><div class="v">' + U.date(rdate) + '</div>' : '') +
+              (partner.name ? '<div class="k">' + App.ui.partnerKindLabel(partnerKind()) + '</div><div class="v">' + (partner.code ? '<span class="mono">' + U.esc(partner.code) + '</span> · ' : '') + U.esc(partner.name) + '</div>' : '') +
               '<div class="k">' + (IN ? 'ผู้รับสินค้า' : 'ผู้เบิก') + '</div><div class="v">' + U.esc(op) + '</div></div>' +
               '<div class="ol-list ol-confirm">' + lines.map(function (x, i) {
                 return '<div class="ol-row"><span class="ol-n">' + (i + 1) + '</span><span class="grow"><span class="ol-nm">' + U.esc(x.name) + '</span>' +
@@ -735,7 +774,9 @@
               }),
               attachments: atts.map(function (a) { return { id: a.id, thumb: a.thumb || '' }; })
             };
-            if (IN) payload.receivedDate = rdate; else payload.purpose = purpose;
+            if (IN) payload.receivedDate = rdate;
+            if (code) { payload.docType = code; payload.docNo = docNo; }
+            if (partner.name) payload.partner = { code: partner.code, name: partner.name };
             App.api.call('stockOrder', payload).then(function (res) {
               st.busy = false;
               st.done = { res: res, ref: ref, lines: lines, atts: res.attachments || atts };
@@ -770,7 +811,8 @@
           view.innerHTML = head() + '<div class="card success-panel">' +
             '<div class="ok-ic" style="background:' + (IN ? 'var(--success)' : 'var(--primary)') + '">' + I('check') + '</div>' +
             '<h2 style="margin:0 0 2px;letter-spacing:-.02em;font-size:20px">' + T.verb + 'สินค้าสำเร็จ ' + txns.length + ' รายการ</h2>' +
-            '<div class="muted small" style="margin-bottom:16px">' + (t0.ref ? 'ออเดอร์ <b>' + U.esc(t0.ref) + '</b> · ' : '') + U.coLogo(t0.company, 14) + ' ' + U.esc(t0.company || '') + ' · ' + U.dateTime(t0.ts) + ' · ' + U.esc(t0.operator || '') + '</div>' +
+            '<div class="muted small" style="margin-bottom:16px">' + (t0.ref ? (t0.docType ? 'รหัสเอกสาร' : 'ออเดอร์') + ' <b class="mono">' + U.esc(t0.ref) + '</b> · ' : '') + U.coLogo(t0.company, 14) + ' ' + U.esc(t0.company || '') + ' · ' + U.dateTime(t0.ts) + ' · ' + U.esc(t0.operator || '') +
+            (t0.partnerName ? '<br>' + App.ui.partnerKindLabel(App.ui.partnerKindOf(t0)) + ': ' + (t0.partnerCode ? '<span class="mono">' + U.esc(t0.partnerCode) + '</span> · ' : '') + U.esc(t0.partnerName) : '') + '</div>' +
             '<div class="card ol-done" style="max-width:620px;margin:0 auto;text-align:left;box-shadow:none;background:var(--bg)"><div class="ol-list">' +
             txns.map(function (t, i) {
               return '<div class="ol-row"><span class="ol-n">' + (i + 1) + '</span><span class="grow"><span class="ol-nm">' + U.esc(t.name) + '</span>' +
@@ -787,7 +829,7 @@
           App.ui.bindAttGrid(view, st.done.atts);
           U.$('#mvAgain', view).onclick = function () {
             var keepHead = {};
-            ['mvOp', 'mvPurpose', 'mvDate'].forEach(function (k) { if (st.keep[k] != null) keepHead[k] = st.keep[k]; });
+            ['mvOp', 'mvDoc', 'mvDate'].forEach(function (k) { if (st.keep[k] != null) keepHead[k] = st.keep[k]; });
             st.done = null; resetProduct(); st.keep = keepHead; render();
           };
         }

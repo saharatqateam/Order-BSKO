@@ -7,6 +7,8 @@
     { id: 'STOCK_IN', t: 'Stock In', d: 'รายการรับสินค้าเข้าในช่วงวันที่', icon: 'in', range: true },
     { id: 'STOCK_OUT', t: 'Stock Out', d: 'รายการตัดสต๊อก / เบิกออกในช่วงวันที่', icon: 'out', range: true },
     { id: 'TRANSACTIONS', t: 'Transaction History', d: 'ธุรกรรมทั้งหมด (รับเข้า + ตัดออก)', icon: 'history', range: true },
+    { id: 'BY_DOC', t: 'Summary by Purpose', d: 'สรุปตามวัตถุประสงค์การตัด / ประเภทเอกสาร (HS IV IN PD PI OU XS ZZ …)', icon: 'tag', range: true },
+    { id: 'CONVERSION', t: 'PD-PI Conversion', d: 'การแปลงสินค้า: ตัดต้นทาง (PD) → รับเข้าปลายทาง (PI)', icon: 'swap', range: true },
     { id: 'LOW_STOCK', t: 'Low Stock', d: 'สินค้าใกล้หมดและหมดสต๊อก ณ ปัจจุบัน', icon: 'alert', range: false },
     { id: 'COMPANY', t: 'Company Inventory', d: 'สรุปตามบริษัท × ประเภทสินค้า', icon: 'building', range: true },
     { id: 'LOTS', t: 'Stock by Lot', d: 'คงเหลือแยกตาม Lot · ชนิด · สายพันธุ์ · วันที่รับเข้า', icon: 'layers', range: true }

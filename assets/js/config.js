@@ -24,5 +24,18 @@ window.APP_CONFIG = {
   COMPANY_LOGOS: { BSI: 'assets/img/logos/bsi.png', KSI: 'assets/img/logos/ksi.png', SPK: 'assets/img/logos/spk.png', OBI: 'assets/img/logos/obi.png' },
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. เมื่อรับเข้า (ต้องตรงกับ Backend)
   LOT_CATEGORIES: ['SEED', 'BIO'],
-  STOCK_OUT_PURPOSES: ['เบิกขาย / ส่งลูกค้า', 'เบิกใช้ภายใน', 'ส่งตัวอย่าง', 'แปลงทดลอง / R&D', 'สินค้าเสียหาย / หมดอายุ', 'โอนย้ายคลัง', 'อื่น ๆ']
+  // ประเภทเอกสาร / วัตถุประสงค์ (ค่าสำรอง — ใช้ค่าจาก Backend เป็นหลัก ต้องตรงกับ CONFIG.DOC_TYPES)
+  DOC_TYPES: [
+    { code: 'HP', name: 'ซื้อเงินสด', dirs: ['IN', 'OUT'], partner: 'SUPPLIER' },
+    { code: 'RR', name: 'ซื้อเชื่อในไทย', dirs: ['IN', 'OUT'], partner: 'SUPPLIER' },
+    { code: 'RI', name: 'ซื้อเชื่อต่างประเทศ', dirs: ['IN', 'OUT'], partner: 'SUPPLIER' },
+    { code: 'HS', name: 'ขายเงินสด', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'IV', name: 'ขายเงินเชื่อ', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'IN', name: 'ขายเชื่อต่างประเทศ', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'PD', name: 'เบิกเพื่อผลิต', dirs: ['OUT'], partner: '' },
+    { code: 'PI', name: 'เบิกเพื่อขาย', dirs: ['OUT'], partner: '' },
+    { code: 'OU', name: 'เบิกใช้ภายใน / กรมศุล', dirs: ['OUT'], partner: '' },
+    { code: 'XS', name: 'เบิกตัวอย่างให้ลูกค้า', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'ZZ', name: 'ตัดสินค้าออก reject', dirs: ['OUT'], partner: '' }
+  ]
 };

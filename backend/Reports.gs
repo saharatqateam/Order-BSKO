@@ -9,8 +9,51 @@ var REPORT_TYPES = {
   TRANSACTIONS: 'Transaction History Report',
   LOW_STOCK: 'Low Stock Report',
   COMPANY: 'Company Inventory Report',
-  LOTS: 'Stock by Lot Report'
+  LOTS: 'Stock by Lot Report',
+  BY_DOC: 'Summary by Purpose / Doc Type Report',
+  CONVERSION: 'PD-PI Conversion Report'
 };
+
+/** รหัสคำสั่ง (Request ID ของออเดอร์) — บรรทัดในออเดอร์เดียวกันมี Request ID = <ออเดอร์>-01, -02 … */
+function orderIdOf_(t) { return str_(t.requestId).replace(/-\d{2}$/, ''); }
+
+/** ชื่อประเภทเอกสาร (รายการเดิมที่ไม่มีประเภท = ข้อมูลก่อนระบบรหัสเอกสาร) */
+function docTypeLabel_(t) {
+  if (t.docType === 'PI' && t.type === 'IN') return 'รับเข้าจากการแปลงสินค้า (PI)';
+  var d = t.docType ? docTypeInfo_(t.docType) : null;
+  if (d) return d.name;
+  if (t.relatedId) return 'กลับรายการ (Reversal)';
+  return t.type === 'IN' ? 'รับเข้า (ไม่ระบุประเภทเอกสาร)' : 'ตัดออก (ไม่ระบุประเภทเอกสาร)';
+}
+
+/**
+ * สรุปการแปลงสินค้า PD-PI ตามเดือน — นับ 1 ครั้งต่อ 1 คำสั่งแปลง
+ * คืน [{month, count, lines, out:{unit:qty}, in:{unit:qty}}] เรียงจากเดือนล่าสุด
+ */
+function conversionByMonth_(txns) {
+  var orders = {};
+  txns.forEach(function (t) {
+    if (t.docType !== 'PD' && t.docType !== 'PI') return;
+    var oid = orderIdOf_(t);
+    var o = orders[oid] || (orders[oid] = { month: t.day.substr(0, 7), hasIn: false, hasOut: false, lines: [] });
+    if (t.type === 'IN' && t.docType === 'PI') o.hasIn = true;
+    if (t.type === 'OUT' && t.docType === 'PD') o.hasOut = true;
+    o.lines.push(t);
+  });
+  var months = {};
+  Object.keys(orders).forEach(function (k) {
+    var o = orders[k];
+    if (!o.hasIn || !o.hasOut) return;           // PD ที่ตัดแยกเดี่ยว ๆ ไม่นับเป็นการแปลง
+    var m = months[o.month] || (months[o.month] = { month: o.month, count: 0, lines: 0, out: {}, 'in': {} });
+    m.count++;
+    o.lines.forEach(function (t) {
+      m.lines++;
+      var bag = t.type === 'IN' ? m['in'] : m.out;
+      bag[t.unit || '-'] = round4_((bag[t.unit || '-'] || 0) + t.qty);
+    });
+  });
+  return Object.keys(months).sort().reverse().map(function (k) { return months[k]; });
+}
 
 function apiGetReport_(p) {
   var type = str_(p.type).toUpperCase();
@@ -86,15 +129,45 @@ function apiGetReport_(p) {
           round4_(L.opening + L.inQty), L.outQty, L.balance]);
       });
     });
+  } else if (type === 'BY_DOC') {
+    // สรุปตามวัตถุประสงค์ / ประเภทเอกสาร: จำนวนเอกสาร รายการ และปริมาณ (แยกหน่วย)
+    columns = ['Company', 'Company Name', 'Type', 'Doc Type', 'Purpose', 'Unit', 'Documents', 'Lines', 'Quantity'];
+    var gd = {};
+    txns.forEach(function (t) {
+      if (!inRange(t) || (t.type !== 'IN' && t.type !== 'OUT')) return;
+      var k = [t.company, t.type, t.docType || '-', t.relatedId ? 'R' : '', t.unit].join('|');
+      var r = gd[k] || (gd[k] = { company: t.company, type: t.type, doc: t.docType || '-', label: docTypeLabel_(t), unit: t.unit, docs: {}, lines: 0, qty: 0 });
+      r.docs[t.ref || orderIdOf_(t) || t.id] = 1; r.lines++; r.qty += t.qty;
+    });
+    var order = {};
+    CONFIG.DOC_TYPES.forEach(function (d, i) { order[d.code] = i; });
+    rows = Object.keys(gd).map(function (k) { return gd[k]; }).sort(function (a, b) {
+      return a.company < b.company ? -1 : a.company > b.company ? 1 : a.type !== b.type ? (a.type === 'OUT' ? -1 : 1) :
+        (order[a.doc] == null ? 99 : order[a.doc]) - (order[b.doc] == null ? 99 : order[b.doc]) || (a.unit < b.unit ? -1 : 1);
+    }).map(function (r) {
+      return [r.company, cname(r.company), r.type === 'IN' ? 'Stock In' : 'Stock Out', r.doc, r.label, r.unit, Object.keys(r.docs).length, r.lines, round4_(r.qty)];
+    });
+  } else if (type === 'CONVERSION') {
+    columns = ['Date & Time', 'Doc No.', 'Company', 'Direction', 'Product Code', 'Product Name', 'Lot No.', 'Crop / Type', 'Variety', 'Quantity', 'Unit', 'Operator', 'Remark', 'Transaction ID'];
+    var convIds = {};
+    txns.forEach(function (t) { if (t.docType === 'PI' && t.type === 'IN') convIds[orderIdOf_(t)] = 1; });
+    rows = txns.filter(function (t) { return inRange(t) && (t.docType === 'PD' || t.docType === 'PI') && convIds[orderIdOf_(t)]; })
+      .sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : (a.id < b.id ? -1 : 1); })
+      .map(function (t) {
+        return [fmtDate_(new Date(t.ts)), t.ref, t.company, t.type === 'OUT' ? 'PD ตัดต้นทาง' : 'PI รับเข้าปลายทาง', t.code, t.name,
+          t.lot, t.crop, t.variety, t.qty, t.unit, t.operator, t.remark, t.id];
+      });
   } else {
     columns = ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit',
-      'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark'];
+      'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Doc Type', 'Purpose', 'Reference No.',
+      'Customer / Supplier Code', 'Customer / Supplier', 'Operator', 'Remark'];
     var want = type === 'STOCK_IN' ? 'IN' : (type === 'STOCK_OUT' ? 'OUT' : null);
     rows = txns.filter(function (t) { return inRange(t) && (!want || t.type === want); })
       .sort(function (a, b) { return a.company < b.company ? -1 : a.company > b.company ? 1 : (a.ts < b.ts ? -1 : 1); })
       .map(function (t) {
         return [fmtDate_(new Date(t.ts)), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit,
-          t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.ref, t.operator, t.remark];
+          t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docType, t.docType ? docTypeLabel_(t) : '', t.ref,
+          t.partnerCode, t.partnerName, t.operator, t.remark];
       });
   }
 

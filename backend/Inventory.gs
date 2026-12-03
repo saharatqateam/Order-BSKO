@@ -50,7 +50,10 @@ function txnFromRow_(r) {
     crop: str_(r[18]),
     variety: str_(r[19]),
     receivedDate: dayStr_(r[20]),
-    lotAfter: num_(r[21])
+    lotAfter: num_(r[21]),
+    docType: str_(r[22]).toUpperCase(),
+    partnerCode: str_(r[23]),
+    partnerName: str_(r[24])
   };
 }
 
@@ -317,7 +320,29 @@ function buildDashboard_(products, txns) {
   });
   Object.keys(expiring).forEach(function (s) { expiring[s] = expiring[s].sort(function (a, b) { return a.expiry < b.expiry ? -1 : 1; }).slice(0, 8); });
 
-  return { days: days, today: days[DAYS - 1], series: series, topOut: topOut, lotExpiry: expiry, expiring: expiring };
+  // ---- เดือนนี้: แยกตามวัตถุประสงค์ (ประเภทเอกสาร) · การแปลงสินค้า PD-PI ย้อนหลัง 6 เดือน ----
+  var month = today.substr(0, 7), docMonth = {}, conversions = {};
+  scopes.forEach(function (s) { docMonth[s] = {}; });
+  txns.forEach(function (t) {
+    if (t.day.substr(0, 7) !== month || (t.type !== 'IN' && t.type !== 'OUT')) return;
+    var code = t.docType || (t.relatedId ? 'REV' : '');
+    if (!code && t.type === 'IN') return;           // รับเข้าที่ไม่ระบุประเภทเอกสาร ไม่ต้องสรุป
+    var k = t.type + '|' + (code || '-');
+    [docMonth.ALL, docMonth[t.company]].forEach(function (m) {
+      if (!m) return;
+      var r = m[k] || (m[k] = { type: t.type, code: code || '-', label: docTypeLabel_(t), docs: {}, lines: 0, qty: {} });
+      r.docs[t.ref || orderIdOf_(t) || t.id] = 1; r.lines++;
+      r.qty[t.unit || '-'] = round4_((r.qty[t.unit || '-'] || 0) + t.qty);
+    });
+  });
+  scopes.forEach(function (s) {
+    docMonth[s] = Object.keys(docMonth[s]).map(function (k) { var r = docMonth[s][k]; r.docs = Object.keys(r.docs).length; return r; })
+      .sort(function (a, b) { return a.type !== b.type ? (a.type === 'OUT' ? -1 : 1) : b.lines - a.lines; });
+    conversions[s] = conversionByMonth_(s === 'ALL' ? txns : txns.filter(function (t) { return t.company === s; })).slice(0, 6);
+  });
+
+  return { days: days, today: days[DAYS - 1], series: series, topOut: topOut, lotExpiry: expiry, expiring: expiring,
+    month: month, docMonth: docMonth, conversions: conversions };
 }
 
 function zeros_(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }
@@ -341,7 +366,8 @@ function apiBootstrap_(p) {
     defaultMinStock: num_(settings_().DEFAULT_MIN_STOCK),
     sessionMinutes: settingNum_('SESSION_MINUTES', CONFIG.SESSION_MINUTES),
     timezone: CONFIG.TIMEZONE,
-    appVersion: CONFIG.APP_VERSION
+    appVersion: CONFIG.APP_VERSION,
+    docTypes: CONFIG.DOC_TYPES
   };
   return s;
 }
@@ -396,6 +422,7 @@ function apiFindProduct_(p) {
 function apiGetTransactions_(p) {
   var company = str_(p.company).toUpperCase();
   var type = str_(p.type).toUpperCase();
+  var doc = str_(p.docType).toUpperCase();
   var from = str_(p.from), to = str_(p.to);
   var q = str_(p.q).toLowerCase();
   var limit = Math.min(Math.max(Number(p.limit) || 500, 1), 5000);
@@ -404,9 +431,10 @@ function apiGetTransactions_(p) {
   var rows = loadTransactions_().filter(function (t) {
     if (company && company !== 'ALL' && t.company !== company) return false;
     if (type && type !== 'ALL' && t.type !== type) return false;
+    if (doc && doc !== 'ALL' && t.docType !== doc) return false;
     if (from && t.day < from) return false;
     if (to && t.day > to) return false;
-    if (q && [t.id, t.code, t.name, t.ref, t.operator, t.lot, t.crop, t.variety].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    if (q && [t.id, t.code, t.name, t.ref, t.operator, t.lot, t.crop, t.variety, t.docType, t.partnerCode, t.partnerName].join(' ').toLowerCase().indexOf(q) < 0) return false;
     return true;
   }).reverse();
   var page = rows.slice(offset, offset + limit);

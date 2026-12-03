@@ -23,6 +23,38 @@
   }
   function sum(a) { return a.reduce(function (s, x) { return s + x; }, 0); }
 
+  var TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  function monthLabel(ym) { var p = String(ym || '').split('-'); return p.length < 2 ? ym : TH_MONTH[+p[1] - 1] + ' ' + (+p[0] + 543); }
+  function qtyList(o) { return Object.keys(o || {}).map(function (u) { return U.num(o[u]) + ' ' + U.esc(u); }).join(' · ') || '–'; }
+
+  /** สรุปเดือนนี้ตามวัตถุประสงค์การตัด / ประเภทเอกสาร */
+  function docMonthCard(d, co, coLabel) {
+    var rows = (d.docMonth && (d.docMonth[co] || [])) || [];
+    return '<div class="card db-chart"><div class="card-head"><div><h3 class="card-title">สรุปตามวัตถุประสงค์ — ' + U.esc(monthLabel(d.month)) + '</h3>' +
+      '<div class="card-sub">จำนวนเอกสาร · รายการ · ปริมาณ แยกตามรหัสเอกสาร · ' + U.esc(coLabel) + '</div></div>' +
+      '<a class="btn sm ghost" href="#/reports">รายงาน</a></div>' +
+      (rows.length ? '<table class="doc-tbl"><tbody>' + rows.map(function (r) {
+        var t = { docType: r.code === '-' || r.code === 'REV' ? '' : r.code, type: r.type };
+        return '<tr><td>' + (t.docType ? App.ui.docBadge(t) : '<span class="type ' + r.type + '">' + r.type + '</span>') + '</td>' +
+          '<td class="nm">' + U.esc(r.label) + '<div class="muted small">' + U.int(r.docs) + ' เอกสาร · ' + U.int(r.lines) + ' รายการ</div></td>' +
+          '<td class="r num" style="color:' + (r.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + qtyList(r.qty) + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="db-empty muted small">ยังไม่มีรายการในเดือนนี้</div>') + '</div>';
+  }
+
+  /** การแปลงสินค้า PD-PI รายเดือน (6 เดือนล่าสุดที่มีรายการ) */
+  function convCard(d, co, coLabel) {
+    var rows = (d.conversions && (d.conversions[co] || [])) || [];
+    var cur = rows.filter(function (r) { return r.month === d.month; })[0];
+    return '<div class="card db-chart"><div class="card-head"><div><h3 class="card-title">แปลงสินค้า PD-PI รายเดือน</h3>' +
+      '<div class="card-sub">' + (cur ? 'เดือนนี้ ' + U.int(cur.count) + ' ครั้ง · ' + U.int(cur.lines) + ' รายการ' : 'เดือนนี้ยังไม่มีการแปลง') + ' · ' + U.esc(coLabel) + '</div></div>' +
+      '<a class="btn sm ghost" href="#/convert">' + I('swap') + ' แปลงสินค้า</a></div>' +
+      (rows.length ? '<table class="doc-tbl"><tbody>' + rows.map(function (r) {
+        return '<tr><td class="nm nowrap"><b>' + U.esc(monthLabel(r.month)) + '</b><div class="muted small">' + U.int(r.count) + ' ครั้ง · ' + U.int(r.lines) + ' รายการ</div></td>' +
+          '<td class="r num"><div style="color:var(--danger)"><span class="doc-badge">PD</span> −' + qtyList(r.out) + '</div>' +
+          '<div style="color:var(--success);margin-top:3px"><span class="doc-badge in">PI</span> +' + qtyList(r['in']) + '</div></td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="db-empty muted small">ยังไม่มีการแปลงสินค้า PD-PI</div>') + '</div>';
+  }
+
   App.pages.dashboard = {
     title: 'Dashboard',
     render: function (view) {
@@ -92,6 +124,7 @@
             }).join('') + '</div>';
           })() + '</div>' +
         card('chExp', 'อายุ Lot คงเหลือ', 'จำนวน Lot ที่ยังมียอด แยกตามวันหมดอายุ / ตรวจซ้ำ') +
+        docMonthCard(d, co, coLabel) + convCard(d, co, coLabel) +
         '</div>';
 
       var LISTS =

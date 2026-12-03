@@ -250,6 +250,84 @@ function runAcceptanceSuite_(masterData, staffPin) {
     return 'อัปโหลดต้องใช้ PIN, กันไฟล์อันตราย/ชื่อสูตร, ปลอมรหัสไฟล์ถูกปฏิเสธ, ผูกไฟล์กับออเดอร์ และเปิดไฟล์ได้เมื่อยืนยัน PIN';
   });
 
+  t('Extra: วัตถุประสงค์การตัด (รหัสเอกสาร) + ลูกค้า / ผู้จำหน่าย', function () {
+    var DL = 'DOC-' + new Date().getTime();
+    var r0 = call('stockOrder', { token: token, type: 'IN', company: target.company, operator: 'Tester', receivedDate: today, requestId: rid(),
+      docType: 'RI', docNo: '6812-001', partner: { code: 'ACSEN', name: 'ACSEN Agriscience' }, items: [lotIn({ code: target.code, qty: 10 }, DL)] });
+    assert(r0.ok, r0.error && r0.error.message);
+    var t0 = r0.data.txns[0];
+    assert(t0.ref === 'RI6812-001' && t0.docType === 'RI' && t0.partnerCode === 'ACSEN', 'รหัสเอกสาร/ผู้จำหน่ายรับเข้าไม่ถูกบันทึก: ' + t0.ref);
+    var out = function (o) {
+      var x = { token: token, type: 'OUT', company: target.company, operator: 'Tester', requestId: rid(), items: [{ code: target.code, qty: 2, lot: DL }] };
+      Object.keys(o).forEach(function (k) { x[k] = o[k]; });
+      return call('stockOrder', x);
+    };
+    expectErr(out({}), 'BAD_REQUEST');                                   // ไม่ระบุวัตถุประสงค์
+    expectErr(out({ docType: 'QQ', docNo: '1' }), 'BAD_REQUEST');        // ไม่มีในรายการ
+    expectErr(out({ docType: 'IV', docNo: '' }), 'BAD_REQUEST');         // ไม่มีเลขที่
+    expectErr(out({ docType: 'IV', docNo: '=1+1' }), 'BAD_REQUEST');     // อักขระไม่อนุญาต
+    expectErr(call('stockOrder', { token: token, type: 'IN', company: target.company, operator: 'T', receivedDate: today, requestId: rid(),
+      docType: 'IV', docNo: '1', items: [lotIn({ code: target.code, qty: 1 }, DL)] }), 'BAD_REQUEST');   // IV ใช้กับรับเข้าไม่ได้
+    var r1 = out({ docType: 'IV', docNo: 'iv 6812005', partner: { code: 'ALAM', name: 'ALAM AL Engaz FZ-LLC' } });
+    assert(r1.ok, r1.error && r1.error.message);
+    var t1 = r1.data.txns[0];
+    assert(t1.ref === 'IV6812005' && t1.docType === 'IV' && t1.partnerName === 'ALAM AL Engaz FZ-LLC', 'รหัสการตัดไม่ถูกต้อง: ' + t1.ref);
+    var r2 = out({ docType: 'ZZ', docNo: '0001' });
+    assert(r2.ok && r2.data.txns[0].ref === 'ZZ0001', 'ตัด reject ไม่สำเร็จ');
+    var list = call('getTransactions', { docType: 'IV', q: 'ALAM' }).data.rows;
+    assert(list.length >= 1 && list[0].id === t1.id, 'กรองประวัติตามประเภทเอกสาร/ลูกค้าไม่ได้');
+    var rep = call('getReport', { type: 'BY_DOC', company: target.company, from: today, to: today }).data;
+    var row = rep.rows.filter(function (x) { return x[3] === 'IV' && x[2] === 'Stock Out'; })[0];
+    assert(row && row[4] === 'ขายเงินเชื่อ' && row[6] >= 1, 'รายงานสรุปตามวัตถุประสงค์ไม่มี IV');
+    // ฐานข้อมูลลูกค้า / ผู้จำหน่าย: ต้องยืนยัน PIN
+    expectErr(call('getPartners', {}), 'AUTH_REQUIRED');
+    var pr = call('getPartners', { token: token });
+    assert(pr.ok, pr.error && pr.error.message);
+    assert(pr.data.customers.length > 0 && pr.data.suppliers.length > 0, 'อ่านรายชื่อลูกค้า/ผู้จำหน่ายไม่ได้');
+    var c0 = pr.data.customers[0];
+    assert(c0.code && c0.name && c0.address, 'ข้อมูลลูกค้าไม่ครบ: ' + JSON.stringify(c0));
+    return 'รับเข้า RI6812-001 จากผู้จำหน่าย, ตัด IV6812005 ให้ลูกค้า, ปฏิเสธเอกสารผิดประเภท/ไม่มีเลข, สรุปตามวัตถุประสงค์, ลูกค้า ' +
+      pr.data.customers.length + ' / ผู้จำหน่าย ' + pr.data.suppliers.length + ' ราย';
+  });
+
+  t('Extra: แปลงสินค้า PD-PI (ปรับปรุงสต๊อก)', function () {
+    var p2 = products.filter(function (x) { return x.company === target.company && x.code !== target.code; })[1];
+    assert(p2, 'ไม่มีสินค้าปลายทาง');
+    var CL = 'CV-' + new Date().getTime();
+    var r0 = call('stockOrder', { token: token, type: 'IN', company: target.company, operator: 'T', receivedDate: today, requestId: rid(), docType: 'HP', docNo: '1',
+      items: [{ code: target.code, qty: 5, lot: CL, crop: 'แตงร้าน', variety: 'กรีนภัทรา', lotInfo: { germination: 92, expiry: '2027-06-30' } }] });
+    assert(r0.ok, r0.error && r0.error.message);
+    var b1 = bal(target.company, target.code), b2 = bal(p2.company, p2.code);
+    var conv = function (o) {
+      var x = { token: token, company: target.company, docNo: '6812-01', date: today, operator: 'Tester', requestId: rid(),
+        from: [{ code: target.code, lot: CL, qty: 2 }], to: [{ code: p2.code, qty: 20 }] };
+      Object.keys(o).forEach(function (k) { x[k] = o[k]; });
+      return call('stockConvert', x);
+    };
+    expectErr(conv({ from: [{ code: target.code, lot: CL, qty: 6 }] }), 'INSUFFICIENT_LOT');   // ตัดต้นทางเกิน Lot
+    expectErr(conv({ to: [] }), 'BAD_REQUEST');
+    expectErr(conv({ to: [{ code: target.code, qty: 1 }] }), 'BAD_REQUEST');                   // ปลายทางซ้ำต้นทาง
+    assert(bal(target.company, target.code) === b1 && bal(p2.company, p2.code) === b2, 'คำสั่งที่ถูกปฏิเสธต้องไม่เปลี่ยนยอด');
+    var id = rid();
+    var r = conv({ requestId: id });
+    assert(r.ok, r.error && r.error.message);
+    var tx = r.data.txns;
+    assert(tx.length === 2 && tx[0].type === 'OUT' && tx[0].ref === 'PD6812-01' && tx[1].type === 'IN' && tx[1].ref === 'PI6812-01', 'รหัส PD/PI ไม่ถูกต้อง');
+    assert(tx[1].lot === CL && tx[1].crop === 'แตงร้าน' && tx[1].variety === 'กรีนภัทรา', 'Lot ปลายทางต้องรับช่วงจากต้นทาง');
+    assert(bal(target.company, target.code) === round4_(b1 - 2) && bal(p2.company, p2.code) === round4_(b2 + 20), 'ยอดหลังแปลงไม่ถูกต้อง');
+    var again = conv({ requestId: id });
+    assert(again.ok && again.data.duplicate, 'ส่งคำสั่งแปลงซ้ำต้องไม่บันทึกซ้ำ');
+    var lots = call('getProduct', { company: p2.company, code: p2.code }).data.lots;
+    var L = lots.filter(function (x) { return x.lot === CL; })[0];
+    assert(L && L.balance === 20 && L.germination === 92 && L.expiry === '2027-06-30', 'ข้อมูลคุณภาพ Lot ต้องคัดลอกไปปลายทาง');
+    var rep = call('getReport', { type: 'CONVERSION', company: target.company, from: today, to: today }).data;
+    assert(rep.rows.filter(function (x) { return x[1] === 'PD6812-01' || x[1] === 'PI6812-01'; }).length === 2, 'รายงาน PD-PI ไม่ครบ');
+    var dash = call('bootstrap', { force: true }).data.dashboard;
+    var m = (dash.conversions[target.company] || [])[0];
+    assert(m && m.month === today.substr(0, 7) && m.count >= 1, 'สรุปการแปลงรายเดือนไม่ถูกต้อง');
+    return 'ตัด ' + target.code + ' 2 → รับเข้า ' + p2.code + ' 20 (Lot เดิม + ข้อมูลคุณภาพ), ปฏิเสธตัดเกิน/ปลายทางซ้ำ, ส่งซ้ำไม่บันทึกซ้ำ, เดือนนี้แปลง ' + m.count + ' ครั้ง';
+  });
+
   t('Extra: Lot tracking (Seed / Bio)', function () {
     var base = { token: token, company: target.company, code: target.code, qty: 1, operator: 'T' };
     var copy = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); x.requestId = rid(); return x; };

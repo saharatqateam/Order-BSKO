@@ -26,7 +26,12 @@ function readRows_(name) {
   var sh = sheet_(name);
   var last = sh.getLastRow();
   if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, CONFIG.HEADERS[name].length).getValues();
+  var want = CONFIG.HEADERS[name].length;
+  // ชีตเดิมอาจมีคอลัมน์น้อยกว่าโครงสร้างใหม่ (เพิ่มคอลัมน์ภายหลัง) → อ่านเท่าที่มีแล้วเติมค่าว่าง
+  var nc = sh.getMaxColumns ? Math.min(want, sh.getMaxColumns()) : want;
+  var vals = sh.getRange(2, 1, last - 1, nc).getValues();
+  if (nc < want) vals.forEach(function (r) { while (r.length < want) r.push(''); });
+  return vals;
 }
 
 function appError_(code, message, details) {

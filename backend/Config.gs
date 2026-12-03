@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.9.7',
+  APP_VERSION: '1.9.8',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -15,6 +15,9 @@ var CONFIG = {
   SOURCE_SHEET: 'Master1',
   // Germination test — Google Sheet ของ Germ App (อ่านอย่างเดียว ชีตแยกตามเดือน)
   GERM_SPREADSHEET_ID: '1dEH9y0MJruaF_Kkl_2V7d_VST3tt7Ghk865wLfIw_ag',
+  // ฐานข้อมูลลูกค้า / ผู้จำหน่าย (อ่านอย่างเดียว — ชีตแบบบล็อก: รหัส | ชื่อ | หัวข้อ | ค่า)
+  PARTNER_SPREADSHEET_ID: '1l5qMppMhd2rgIoq9_-NfnKSWboRxskHDYMRIBsaQH1g',
+  PARTNER_SHEETS: { CUSTOMER: 'รายละเอียดลูกค้า', SUPPLIER: 'รายละเอียดผู้จำหน่าย' },
   TIMEZONE: 'Asia/Bangkok',
 
   // PIN เริ่มต้น ใช้ครั้งแรกตอน setupDatabase() เท่านั้น แล้วเก็บเป็น hash ใน Script Properties
@@ -30,6 +33,23 @@ var CONFIG = {
   LOCK_WAIT_MS: 25000,
   MAX_QTY: 1000000000,
   MAX_ORDER_LINES: 60,        // จำนวนรายการสูงสุดต่อ 1 ออเดอร์ (รับเข้า/ตัดออกหลายรายการ)
+
+  // ประเภทเอกสาร (วัตถุประสงค์) → รหัสเอกสาร = ตัวย่อ + เลขที่ผู้ทำรายการระบุเอง เช่น IV6812001
+  // dirs = ใช้ได้กับ OUT (ตัดสต๊อก) / IN (รับเข้า) · partner = ประเภทคู่ค้าที่ใช้กับเอกสารนี้
+  // PD + PI ใช้คู่กันในหน้า "แปลงสินค้า (PD-PI)": ตัดสินค้าต้นทาง (PD) แล้วรับเข้าเป็นสินค้าใหม่ (PI)
+  DOC_TYPES: [
+    { code: 'HP', name: 'ซื้อเงินสด', dirs: ['IN', 'OUT'], partner: 'SUPPLIER' },
+    { code: 'RR', name: 'ซื้อเชื่อในไทย', dirs: ['IN', 'OUT'], partner: 'SUPPLIER' },
+    { code: 'RI', name: 'ซื้อเชื่อต่างประเทศ', dirs: ['IN', 'OUT'], partner: 'SUPPLIER' },
+    { code: 'HS', name: 'ขายเงินสด', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'IV', name: 'ขายเงินเชื่อ', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'IN', name: 'ขายเชื่อต่างประเทศ', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'PD', name: 'เบิกเพื่อผลิต', dirs: ['OUT'], partner: '' },
+    { code: 'PI', name: 'เบิกเพื่อขาย', dirs: ['OUT'], partner: '' },
+    { code: 'OU', name: 'เบิกใช้ภายใน / กรมศุล', dirs: ['OUT'], partner: '' },
+    { code: 'XS', name: 'เบิกตัวอย่างให้ลูกค้า', dirs: ['OUT'], partner: 'CUSTOMER' },
+    { code: 'ZZ', name: 'ตัดสินค้าออก reject', dirs: ['OUT'], partner: '' }
+  ],
 
   SHEETS: {
     COMPANIES: 'Companies',
@@ -56,7 +76,8 @@ var CONFIG = {
     Transactions: ['Transaction ID', 'Timestamp', 'Company Code', 'Product Code', 'Transaction Type',
       'Quantity', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark',
       'Product Name', 'Unit', 'Request ID', 'Related Txn ID', 'Role', 'Session',
-      'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Lot Balance After'],
+      'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Lot Balance After',
+      'Doc Type', 'Partner Code', 'Partner Name'],
     Settings: ['Key', 'Value', 'Description'],
     Users: ['User ID', 'Name', 'Role', 'Status'],
     Categories: ['Category Code', 'Category Name', 'Thai Name', 'Status'],
