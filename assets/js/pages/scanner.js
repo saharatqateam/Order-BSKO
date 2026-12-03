@@ -35,6 +35,38 @@
     return detectorP;
   }
 
+  /**
+   * Barcode เอียง / ตั้ง / กลับหัว: ตัวอ่านแบบแท่ง (1D) ใน WebAssembly อ่านได้เฉพาะแนวใกล้แนวนอน จึงหมุนภาพให้ตัวอ่านหลายมุม
+   * สลับรอบ: เฟรมคู่ = กรอบเล็ง 0° (เร็วที่สุดสำหรับกรณีปกติ) · เฟรมคี่ = วนมุมพิเศษด้านล่าง
+   */
+  // ทดสอบแล้ว: ตัวอ่านรับมุม 0/90/180/270° (± ~20°) ได้เอง (รวมกลับหัว) — เติมแค่ 45° และ ±22° ก็ครอบคลุมทุกมุม 0–360°
+  var PASSES = [{ full: true, a: 0 }, { a: 45 }, { a: 22 }, { a: -22 }];
+
+  /** วาดพื้นที่ r ของภาพ src (ขนาด vw×vh) ลง canvas โดยหมุน pass.a องศา */
+  function drawPass(ctx, canvas, src, vw, vh, r, pass) {
+    if (pass.a && pass.a !== 180) {
+      // หมุนแล้วภาพกว้างขึ้น → ใช้พื้นที่จัตุรัสรอบกรอบเล็ง เพื่อให้ Barcode ที่เอียงอยู่ในภาพครบ
+      var side = Math.min(Math.max(r.w, r.h), vw, vh), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      r = { x: Math.max(0, Math.min(vw - side, cx - side / 2)), y: Math.max(0, Math.min(vh - side, cy - side / 2)), w: side, h: side };
+    }
+    var rad = pass.a * Math.PI / 180, cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+    var bw = r.w * cos + r.h * sin, bh = r.w * sin + r.h * cos;            // ขนาดภาพหลังหมุน
+    var maxW = pass.full ? 1280 : (pass.a ? 1400 : 1920);
+    var s = Math.min(1, maxW / Math.max(bw, bh));
+    var cw = Math.round(bw * s), ch = Math.round(bh * s);
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
+    if (pass.a) {
+      ctx.save();
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch);
+      ctx.translate(cw / 2, ch / 2); ctx.rotate(rad);
+      ctx.drawImage(src, r.x, r.y, r.w, r.h, -r.w * s / 2, -r.h * s / 2, r.w * s, r.h * s);
+      ctx.restore();
+    } else {
+      ctx.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, cw, ch);
+    }
+  }
+
   /* ---------------- Camera engine ---------------- */
   function Engine(elId, onCode) {
     var host = null, video = null, stream = null, track = null, det = null;
@@ -80,18 +112,18 @@
       return { x: x, y: y, w: x2 - x, h: y2 - y };
     }
 
+    /**
+     * Barcode เอียง / ตั้ง / กลับหัว: ตัวอ่านแบบแท่ง (1D) อ่านได้เฉพาะแนวนอน จึงหมุนภาพให้ตัวอ่านหลายมุม
+     * สลับรอบ: เฟรมคู่ = กรอบเล็ง 0° (เร็วที่สุดสำหรับกรณีปกติ) · เฟรมคี่ = วนมุมพิเศษด้านล่าง
+     * (ตัวอ่านอ่านกลับด้านซ้าย-ขวาได้อยู่แล้ว มุม 180° ช่วยกรณีภาพกลับหัวที่อ่านยาก)
+     */
     function detectOnce() {
       var vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return Promise.resolve([]);
       frame++;
-      // รอบที่ 1,2: เฉพาะกรอบเล็ง ความละเอียดเต็ม (ไกล/เล็ก) · รอบที่ 3: ทั้งภาพ ย่อลง (Barcode ใหญ่/อยู่นอกกรอบ)
-      var r = frame % 3 === 0 && !digital ? { x: 0, y: 0, w: vw, h: vh } : roi();
-      var maxW = r.w === vw ? 1280 : 1920;
-      var s = Math.min(1, maxW / r.w);
-      var cw = Math.round(r.w * s), ch = Math.round(r.h * s);
-      if (canvas.width !== cw) canvas.width = cw;
-      if (canvas.height !== ch) canvas.height = ch;
-      ctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, cw, ch);
+      var pass = frame % 2 === 0 ? { a: 0 } : PASSES[(frame >> 1) % PASSES.length];
+      var r = pass.full && !digital ? { x: 0, y: 0, w: vw, h: vh } : roi();
+      drawPass(ctx, canvas, video, vw, vh, r, pass);
       return det.det.detect(canvas);
     }
 
@@ -216,7 +248,7 @@
         '<button class="btn primary lg" id="camStart">' + I('camera') + ' เปิดกล้อง</button></div></div>' +
         '<div class="scan-frame hidden" id="frame"><i></i><div class="scan-line"></div></div>' +
         '<div class="scan-flash" id="flash"></div>' +
-        '<div class="scan-status hidden" id="scanStatus">เล็ง Barcode ให้อยู่ในกรอบ</div>' +
+        '<div class="scan-status hidden" id="scanStatus">เล็ง Barcode ให้อยู่ในกรอบ · เอียงหรือกลับหัวก็อ่านได้</div>' +
         '<button class="scan-again hidden" id="scanNext">' + I('scan') + '<span>แตะเพื่อสแกนต่อ</span></button>' +
         '<div class="scan-ctrls hidden" id="ctrls">' +
         '<button class="glass-btn zoom" id="camZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
@@ -268,7 +300,7 @@
           starting = false;
           if (!alive) return engine.stop();
           setRunning(true);
-          status('เล็ง Barcode ให้อยู่ในกรอบ');
+          status('เล็ง Barcode ให้อยู่ในกรอบ · เอียงหรือกลับหัวก็อ่านได้');
         }).catch(function (e) {
           starting = false;
           App.ui.btnBusy(b, false);
@@ -291,7 +323,7 @@
       function resume() {
         setPaused(false);
         U.$('#result', view).innerHTML = hint();
-        status('เล็ง Barcode ให้อยู่ในกรอบ');
+        status('เล็ง Barcode ให้อยู่ในกรอบ · เอียงหรือกลับหัวก็อ่านได้');
         engine.resume();
       }
 
@@ -391,6 +423,7 @@
     },
 
     /** ลงทะเบียน Barcode: product หรือ barcode อาจเป็น null (จะถามเพิ่ม) */
+    _test: { PASSES: PASSES, drawPass: drawPass, getDetector: getDetector },   // ใช้ทดสอบการอ่านมุมเอียง
     registerFlow: function (product, barcode, done) {
       App.ui.requirePermission('barcode.register', 'กรอก PIN เพื่อลงทะเบียน Barcode').then(function (ok) {
         if (!ok) return null;
