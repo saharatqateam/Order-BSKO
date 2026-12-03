@@ -16,6 +16,11 @@
     return '<div class="card db-chart"><div class="card-head"><div><h3 class="card-title">' + title + '</h3><div class="card-sub">' + sub + '</div></div>' + (extra || '') + '</div>' +
       '<div class="chart-box db"><canvas id="' + id + '"></canvas></div></div>';
   }
+  /** หัวข้อหมวด: ไอคอน + ชื่อ + ลิงก์ด้านขวา (ถ้ามี) */
+  function sec(icon, title, href, linkText) {
+    return '<div class="db-sec">' + I(icon) + '<h2>' + title + '</h2>' +
+      (href ? '<a href="' + href + '">' + linkText + ' ' + I('chevronRight') + '</a>' : '') + '</div>';
+  }
   function sum(a) { return a.reduce(function (s, x) { return s + x; }, 0); }
 
   App.pages.dashboard = {
@@ -33,11 +38,14 @@
       var companies = S.companies().filter(function (c) { return c.status === 'ACTIVE'; });
       var txn30 = sum(series.inCount) + sum(series.outCount);
 
-      view.innerHTML =
-        '<div class="page-head db-head"><div><h1>ภาพรวมคลังสินค้า</h1><div class="sub">' + U.esc(coLabel) + ' · อัปเดต ' + U.time(snap.generatedAt) + ' น.</div></div>' +
-        '<div class="actions"><button class="btn sm" id="dbRefresh">' + I('refresh') + '<span class="hide-s"> รีเฟรช</span></button>' +
-        '<a class="btn sm primary" href="#/scanner">' + I('scan') + ' สแกน</a></div></div>' +
+      var alertN = low.length + out.length;
+      var TOP =
+        // หัวหน้า: แถวเดียวเสมอทุกบริษัท (ชื่อเต็มของบริษัทอยู่ที่ตัวเลือกด้านบนแล้ว)
+        '<div class="page-head db-head"><div><h1>ภาพรวม</h1><div class="sub">' + (co === 'ALL' ? 'ทุกบริษัท' : co) + ' · อัปเดต ' + U.time(snap.generatedAt) + ' น.</div></div>' +
+        '<div class="actions"><button class="btn sm" id="dbRefresh" aria-label="รีเฟรช">' + I('refresh') + '<span class="hide-s"> รีเฟรช</span></button>' +
+        '<a class="btn sm primary hide-s" href="#/scanner">' + I('scan') + ' สแกน</a></div></div>' +
 
+        sec('box', 'สต๊อกสินค้า', '#/inventory', 'สินค้าทั้งหมด') +
         '<div class="grid g-6 db-kpi">' +
         stat('สินค้าที่ใช้งาน', U.int(products.length), 'รายการ', 'box', '', '#/inventory') +
         stat('รับเข้าวันนี้', U.int(series.inCount[last]), 'รายการ · 30 วัน ' + U.int(sum(series.inCount)), 'in', 'green', '#/transactions?type=IN&range=today') +
@@ -47,13 +55,8 @@
         stat('Lot ใกล้หมดอายุ', U.int(ex.expired + ex.d30 + ex.d90), (ex.expired ? '<span style="color:var(--danger);font-weight:600">หมดอายุแล้ว ' + ex.expired + '</span> · ' : '') + 'ภายใน 90 วัน', 'calendar', ex.expired ? 'red' : 'amber', '#/reports') +
         '</div>' +
 
-        // สรุปจากระบบอื่น: งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
-        '<div class="grid g-2 db-mods">' +
-        '<section class="card db-mod" id="dbDp" aria-label="สรุปงานแพ็ก"></section>' +
-        '<section class="card db-mod" id="dbGt" aria-label="สรุปผลตรวจความงอก"></section>' +
-        '</div>' +
-
-        '<div class="db-cos">' + companies.map(function (c) {
+        // การ์ดบริษัท: แสดงเฉพาะตอนดูทุกบริษัท (เลือกบริษัทแล้วไม่จำเป็น)
+        (co !== 'ALL' ? '' : '<div class="db-cos">' + companies.map(function (c) {
           var ps = all.filter(function (p) { return p.company === c.code; });
           var se = d.series[c.code] || { inCount: [0], outCount: [0] };
           var lo = ps.filter(function (p) { return p.stockStatus === 'LOW'; }).length;
@@ -62,8 +65,18 @@
             U.coLogo(c.code, 30) + '<div class="db-co-b"><div class="db-co-n"><b style="color:' + U.coColor(c.code) + '">' + c.code + '</b> ' + U.int(ps.length) + ' รายการ</div>' +
             '<div class="db-co-m"><span style="color:var(--success)">+' + U.int(se.inCount[last]) + '</span> <span style="color:var(--danger)">−' + U.int(se.outCount[last]) + '</span> วันนี้' +
             (lo ? ' · <span class="pill low">' + lo + '</span>' : '') + (ou ? ' <span class="pill out">' + ou + '</span>' : '') + '</div></div></div>';
-        }).join('') + '</div>' +
+        }).join('') + '</div>') +
 
+        // งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
+        sec('clipboard', 'งานแพ็ก & ผลตรวจความงอก') +
+        '<div class="grid g-2 db-mods">' +
+        '<section class="card db-mod" id="dbDp" aria-label="สรุปงานแพ็ก"></section>' +
+        '<section class="card db-mod" id="dbGt" aria-label="สรุปผลตรวจความงอก"></section>' +
+        '</div>' +
+
+        sec('alert', 'ต้องติดตาม', alertN ? '#/inventory?status=ALERT' : '', alertN ? 'ทั้งหมด ' + U.int(alertN) : '');
+
+      var CHARTS =
         '<div class="grid g-2 db-charts">' +
         card('chIO', 'ธุรกรรมรับเข้า / ตัดออก — 14 วัน', 'จำนวนรายการต่อวัน · 30 วันรวม ' + U.int(txn30) + ' รายการ') +
         card('chStatus', 'สถานะสต๊อกแยกบริษัท', 'จำนวนรายการสินค้า ปกติ / ใกล้หมด / หมด') +
@@ -79,16 +92,16 @@
             }).join('') + '</div>';
           })() + '</div>' +
         card('chExp', 'อายุ Lot คงเหลือ', 'จำนวน Lot ที่ยังมียอด แยกตามวันหมดอายุ / ตรวจซ้ำ') +
-        '</div>' +
+        '</div>';
 
+      var LISTS =
         '<div class="grid g-main db-lists">' +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">สินค้าใกล้หมด / หมดสต๊อก</h3><div class="card-sub">' + (low.length + out.length) + ' รายการต้องติดตาม</div></div>' +
-        '<a class="btn sm" href="#/inventory?status=ALERT">ทั้งหมด ' + I('chevronRight') + '</a></div><div class="db-list">' +
+        '<div class="card db-alert"><div class="card-head"><div><h3 class="card-title">สินค้าใกล้หมด / หมดสต๊อก</h3><div class="card-sub">' + (alertN ? 'ใกล้หมด ' + U.int(low.length) + ' · หมด ' + U.int(out.length) + ' · ยอดน้อยสุดก่อน' : 'สต๊อกทุกรายการอยู่ในระดับปกติ') + '</div></div></div><div class="db-list">' +
         (low.length + out.length ? low.concat(out).sort(function (a, b) { return a.balance - b.balance; }).slice(0, 8).map(function (p) {
           return '<a class="list-row click" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coLogo(p.company, 22) +
             '<div class="grow"><div class="t1">' + U.esc(p.name) + '</div><div class="t2"><span class="mono">' + U.esc(p.code) + '</span> · ' + p.company + '</div></div>' +
             '<div class="db-qty"><div class="num nowrap">' + U.qtyUnit(p.balance, p.unit) + '</div>' + U.pill(p.stockStatus) + '</div></a>';
-        }).join('') : App.ui.empty('ไม่มีสินค้าที่ต้องแจ้งเตือน', 'สต๊อกทุกรายการอยู่ในระดับปกติ', 'check')) + '</div></div>' +
+        }).join('') : '<div class="db-empty muted small">' + I('check') + ' ไม่มีสินค้าที่ต้องแจ้งเตือน</div>') + '</div></div>' +
 
         '<div class="db-side">' +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">Lot ใกล้หมดอายุ</h3><div class="card-sub">ภายใน 90 วัน · เรียงตามวันหมดอายุ</div></div></div><div class="db-list">' +
@@ -110,6 +123,8 @@
               '<div class="num db-qty" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + U.qtyUnit(t.qty, t.unit, t.type === 'IN' ? '+' : '−') + '</div></a>';
           }).join('');
         })() + '</div></div></div></div>';
+
+      view.innerHTML = TOP + LISTS + sec('chart', 'แนวโน้ม', '#/reports', 'รายงาน') + CHARTS;
 
       U.$('#dbRefresh', view).onclick = function () {
         var b = this; App.ui.btnBusy(b, true);
@@ -145,8 +160,11 @@
     var mgr = D && D.isMgr && D.isMgr();
     var link = mgr ? '#/dispatch-board' : '#/dispatch-tasks';
     var mx = Math.max.apply(null, [1].concat(x.packed, x.created));
+    var active14 = sum(x.packed) + sum(x.created);
     var t = String(s.generatedAt || '').slice(11, 16);
-    box.innerHTML = modHead('clipboard', 'blue', 'งานแพ็กสินค้า', (co === 'ALL' ? 'ทุกบริษัท' : co) + ' · ระบบกระจายงาน' + (t ? ' · อัปเดต ' + t + ' น.' : ''), link, 'ดูงาน') +
+    var first = !box.getAttribute('data-drawn'); box.setAttribute('data-drawn', '1');
+    box.classList.toggle('anim', first);
+    box.innerHTML = modHead('clipboard', 'blue', 'งานแพ็กสินค้า', (co === 'ALL' ? 'ทุกบริษัท' : co) + (t ? ' · อัปเดต ' + t + ' น.' : ''), link, 'ดูงาน') +
       '<div class="db-minis">' +
       mini('รอรับงาน', x.waiting, 'blue', '#/dispatch-tasks') +
       mini('กำลังทำ', x.inprogress, 'amber', link) +
@@ -154,13 +172,16 @@
       mini('เกินกำหนด', x.overdue, 'red', link) +
       '</div>' +
       '<div class="db-line"><span>วันนี้ สั่งงาน <b class="num">' + U.int(x.createdToday) + '</b></span><span>แพ็กเสร็จ <b class="num" style="color:var(--success)">' + U.int(x.packedToday) + '</b></span>' +
-      '<span title="ค่ากลางจากรับงาน → แพ็กเสร็จ ใน 30 วัน (' + x.packSample + ' งาน)">เวลาแพ็ก ~<b>' + fmtMin(x.packMinutes) + '</b></span></div>' +
-      '<div class="db-spark" role="img" aria-label="จำนวนงานที่สั่งและแพ็กเสร็จ 14 วันล่าสุด">' + s.days.map(function (d, i) {
+      (x.packMinutes != null ? '<span title="ค่ากลางจากรับงาน → แพ็กเสร็จ ใน 30 วัน (' + x.packSample + ' งาน)">เวลาแพ็ก ~<b>' + fmtMin(x.packMinutes) + '</b></span>' : '') +
+      (active14 ? '' : '<span class="muted">· ไม่มีงานใหม่ใน 14 วัน</span>') + '</div>' +
+      // กราฟ 14 วัน แสดงเมื่อมีข้อมูลเท่านั้น (ไม่เปลืองพื้นที่ว่าง)
+      (active14 ? '<div class="db-spark" role="img" aria-label="จำนวนงานที่สั่งและแพ็กเสร็จ 14 วันล่าสุด">' + s.days.map(function (d, i) {
         return '<span title="' + U.esc(U.dayLabel ? U.dayLabel(d) : d) + ' · สั่ง ' + x.created[i] + ' · แพ็กเสร็จ ' + x.packed[i] + '">' +
           '<i class="c" style="height:' + (x.created[i] / mx * 100).toFixed(1) + '%"></i><i class="p" style="height:' + (x.packed[i] / mx * 100).toFixed(1) + '%"></i></span>';
       }).join('') + '</div>' +
-      '<div class="db-legend"><span class="c">สั่งงาน</span><span class="p">แพ็กเสร็จ</span><span class="muted">14 วันล่าสุด</span></div>' +
-      (s.workload.length || s.pool ? '<div class="db-load">' + (s.pool ? '<span class="pool">' + I('users') + ' รอคนรับ <b>' + s.pool + '</b></span>' : '') +
+      '<div class="db-legend"><span class="c">สั่งงาน</span><span class="p">แพ็กเสร็จ</span><span class="muted">14 วันล่าสุด</span></div>' : '') +
+      // งานค้างรายคน: ข้อมูลรวมทุกบริษัท จึงแสดงเฉพาะมุมมองทุกบริษัท
+      (co === 'ALL' && (s.workload.length || s.pool) ? '<div class="db-load">' + (s.pool ? '<span class="pool">' + I('users') + ' รอคนรับ <b>' + s.pool + '</b></span>' : '') +
         s.workload.map(function (w) { return '<span>' + U.esc(w.name) + ' <b>' + w.open + '</b></span>'; }).join('') + '</div>' : '');
   }
 
@@ -174,17 +195,20 @@
     var good = withG.filter(function (r) { return r.germ >= G.GOOD; }).length;
     var low = withG.filter(function (r) { return r.germ < G.FAIR; }).length;
     var pctGood = withG.length ? Math.round(good / withG.length * 100) : 0;
-    var worst = withG.slice().sort(function (a, b) { return a.germ - b.germ; }).slice(0, 3);
+    // แสดงเฉพาะรายการที่ไม่ผ่านเกณฑ์ (ถ้าผ่านทั้งหมดไม่ต้องแสดงรายการ)
+    var worst = withG.filter(function (r) { return r.germ < G.GOOD; }).sort(function (a, b) { return a.germ - b.germ; }).slice(0, 3);
     var last = rows[0].date ? U.date(rows[0].date + 'T12:00:00+07:00') : (rows[0].dateText || '–');
-    box.innerHTML = modHead('sprout', 'green', 'Germination test', 'ผลตรวจความงอก · ' + U.esc(month) + ' · ล่าสุด ' + U.esc(last), '#/germination', 'ดูทั้งหมด') +
+    var first = !box.getAttribute('data-drawn'); box.setAttribute('data-drawn', '1');
+    box.classList.toggle('anim', first);
+    box.innerHTML = modHead('sprout', 'green', 'ผลตรวจความงอก', U.esc(month) + ' · ล่าสุด ' + U.esc(last), '#/germination', 'ดูทั้งหมด') +
       '<div class="db-minis">' +
       mini('ตรวจเดือนนี้', inM.length, '', '#/germination') +
-      '<a class="db-mini green" href="#/germination"><b class="num">' + (avg == null ? '–' : (Math.round(avg * 10) / 10) + '%') + '</b><span>ความงอกเฉลี่ย</span></a>' +
+      '<a class="db-mini green" href="#/germination"><b class="num">' + (avg == null ? '–' : (Math.round(avg * 10) / 10) + '%') + '</b><span>งอกเฉลี่ย</span></a>' +
       '<a class="db-mini green" href="#/germination"><b class="num">' + pctGood + '%</b><span>ผ่าน ≥ ' + G.GOOD + '%</span></a>' +
       mini('ต่ำกว่า ' + G.FAIR + '%', low, 'red', '#/germination') +
       '</div>' +
       '<div class="db-gbar" title="สัดส่วนผลตรวจเดือนนี้"><i class="good" style="width:' + pctGood + '%"></i><i class="fair" style="width:' + (withG.length ? Math.round((withG.length - good - low) / withG.length * 100) : 0) + '%"></i><i class="low" style="width:' + (withG.length ? Math.round(low / withG.length * 100) : 0) + '%"></i></div>' +
-      (worst.length ? '<div class="db-sub-t">ความงอกต่ำสุดเดือนนี้</div><div class="db-list">' + worst.map(function (r) {
+      (worst.length ? '<div class="db-sub-t">ต่ำกว่าเกณฑ์ ' + G.GOOD + '% เดือนนี้</div><div class="db-list">' + worst.map(function (r) {
         var b = r.germ >= G.GOOD ? 'good' : r.germ >= G.FAIR ? 'fair' : 'low';
         return '<a class="list-row click" href="#/germination"><div class="grow"><div class="t1">' + U.esc(r.crop || r.sp) + '</div><div class="t2">Lot <span class="mono">' + U.esc(r.lot || '–') + '</span></div></div>' +
           '<span class="db-germ ' + b + ' num">' + (Math.round(r.germ * 10) / 10) + '%</span></a>';
@@ -234,7 +258,7 @@
       }, 150);
       return;
     }
-    if (!document.getElementById('chIO') || !document.getElementById('chStatus')) return;
+    if (!document.getElementById('chIO') || !document.getElementById('chStatus') || !document.getElementById('chIO').isConnected) return;
     var mobile = window.matchMedia('(max-width: 640px)').matches;
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.font.size = mobile ? 11 : 12;
@@ -249,7 +273,10 @@
 
     // 1) ธุรกรรมต่อวัน 14 วัน (นับรายการ — เทียบกันได้ทุกหน่วย)
     var n = 14, days = d.days.slice(-n);
-    charts.push(new Chart(document.getElementById('chIO'), {
+    var ioBox = document.getElementById('chIO');
+    if (!sum(s.inCount.slice(-n)) && !sum(s.outCount.slice(-n))) {
+      ioBox.parentNode.outerHTML = '<div class="db-empty muted small">ยังไม่มีธุรกรรมรับเข้า / ตัดออกใน 14 วันล่าสุด</div>';
+    } else charts.push(new Chart(document.getElementById('chIO'), {
       type: 'bar',
       data: { labels: days.map(U.dayLabel), datasets: [
         { label: 'รับเข้า', data: s.inCount.slice(-n), backgroundColor: '#16A34A', borderRadius: 4, maxBarThickness: 14 },

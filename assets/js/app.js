@@ -55,8 +55,20 @@
     }
     try { current.cleanup = page.render(view, r.params) || null; }
     catch (e) { console.error(e); view.innerHTML = App.ui.errorBox(e); }
-    window.scrollTo(0, 0);
+    // Motion: เปลี่ยนหน้า = เลื่อนขึ้นเบาๆ ทีละส่วน, เปลี่ยนบริษัท = จางเข้าเร็วๆ, รีเฟรชข้อมูลเฉยๆ = ไม่ขยับ
+    var key = r.id + '|' + JSON.stringify(r.params);
+    var kind = key !== lastKey ? 'pg-in' : S.company !== lastCo ? 'pg-sw' : '';
+    if (key !== lastKey) window.scrollTo(0, 0);
+    lastKey = key; lastCo = S.company;
+    if (kind) {
+      view.classList.remove('pg-in', 'pg-sw');
+      void view.offsetWidth;          // เริ่มแอนิเมชันใหม่
+      view.classList.add(kind);
+      clearTimeout(motionT);
+      motionT = setTimeout(function () { view.classList.remove('pg-in', 'pg-sw'); }, 700);
+    }
   }
+  var lastKey = null, lastCo = null, motionT = null;
   App.refreshView = function () {
     if (current.cleanup) { try { current.cleanup(); } catch (e) {} current.cleanup = null; }
     route();
