@@ -457,7 +457,7 @@
     if (!t || !t.docType) return '';
     var d = UI.docType(t.docType);
     var name = t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการแปลงสินค้า' : (d ? d.name : '');
-    return '<span class="doc-badge" title="' + U.esc(name) + '">' + U.esc(t.docType) + '</span>';
+    return '<span class="doc-badge' + (t.type === 'IN' ? ' in' : '') + '" title="' + U.esc(name) + '">' + U.esc(t.docNo || t.docType) + '</span>';
   };
 
   /* ---------- ลูกค้า / ผู้จำหน่าย (โหลดครั้งเดียวต่อการเปิดแอป · ต้องยืนยัน PIN) ---------- */

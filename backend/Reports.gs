@@ -148,13 +148,13 @@ function apiGetReport_(p) {
       return [r.company, cname(r.company), r.type === 'IN' ? 'Stock In' : 'Stock Out', r.doc, r.label, r.unit, Object.keys(r.docs).length, r.lines, round4_(r.qty)];
     });
   } else if (type === 'CONVERSION') {
-    columns = ['Date & Time', 'Doc No.', 'Company', 'Direction', 'Product Code', 'Product Name', 'Lot No.', 'Crop / Type', 'Variety', 'Quantity', 'Unit', 'Operator', 'Remark', 'Transaction ID'];
+    columns = ['Date & Time', 'Doc No.', 'Doc Type', 'Company', 'Direction', 'Product Code', 'Product Name', 'Lot No.', 'Crop / Type', 'Variety', 'Quantity', 'Unit', 'Operator', 'Remark', 'Transaction ID'];
     var convIds = {};
     txns.forEach(function (t) { if (t.docType === 'PI' && t.type === 'IN') convIds[orderIdOf_(t)] = 1; });
     rows = txns.filter(function (t) { return inRange(t) && (t.docType === 'PD' || t.docType === 'PI') && convIds[orderIdOf_(t)]; })
       .sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : (a.id < b.id ? -1 : 1); })
       .map(function (t) {
-        return [fmtDate_(new Date(t.ts)), t.ref, t.company, t.type === 'OUT' ? 'PD ตัดต้นทาง' : 'PI รับเข้าปลายทาง', t.code, t.name,
+        return [fmtDate_(new Date(t.ts)), t.ref, t.docNo || t.docType, t.company, t.type === 'OUT' ? 'PD ตัดต้นทาง' : 'PI รับเข้าปลายทาง', t.code, t.name,
           t.lot, t.crop, t.variety, t.qty, t.unit, t.operator, t.remark, t.id];
       });
   } else {
@@ -166,7 +166,7 @@ function apiGetReport_(p) {
       .sort(function (a, b) { return a.company < b.company ? -1 : a.company > b.company ? 1 : (a.ts < b.ts ? -1 : 1); })
       .map(function (t) {
         return [fmtDate_(new Date(t.ts)), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit,
-          t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docType, t.docType ? docTypeLabel_(t) : '', t.ref,
+          t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docNo || t.docType, t.docType ? docTypeLabel_(t) : '', t.ref,
           t.partnerCode, t.partnerName, t.operator, t.remark];
       });
   }

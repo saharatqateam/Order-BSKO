@@ -690,14 +690,8 @@
           return line;
         }
 
-        /** รวมเข้ารายการเดิมถ้าเป็นสินค้า + Lot เดียวกัน */
+        /** เพิ่มเป็นบรรทัดใหม่เสมอ — สินค้า / Lot เดียวกันก็แยกรายการ (ยอดรวมต่อ Lot ยังตรวจไม่ให้เกินคงเหลือ) */
         function pushLine(line) {
-          var same = st.lines.filter(function (x) { return x.company === line.company && x.code === line.code && lotKey(x.lot) === lotKey(line.lot); })[0];
-          if (same) {
-            same.qty = r4(same.qty + line.qty);
-            if (line.lotInfo) same.lotInfo = Object.assign({}, line.lotInfo, same.lotInfo || {});
-            return false;
-          }
           if (st.lines.length >= MAX_LINES) { App.ui.toast('1 ออเดอร์ทำได้ไม่เกิน ' + MAX_LINES + ' รายการ', 'warn'); return null; }
           st.lines.push(line);
           return true;
@@ -710,7 +704,7 @@
           st.badLine = null;
           resetProduct(); saveDraft(); render();
           U.vibrate(15);
-          App.ui.toast((r ? 'เพิ่ม' : 'รวมจำนวนเข้ากับ') + ' ' + line.name + ' ' + T.sign + U.num(line.qty) + ' ' + line.unit + ' · ในออเดอร์ ' + st.lines.length + ' รายการ', 'ok', 2200);
+          App.ui.toast('เพิ่ม ' + line.name + ' ' + T.sign + U.num(line.qty) + ' ' + line.unit + ' · ในออเดอร์ ' + st.lines.length + ' รายการ', 'ok', 2200);
           var s = U.$('#mvSearch', view); if (s && window.matchMedia('(pointer:fine)').matches) s.focus();
           return true;
         }

@@ -374,7 +374,8 @@ function commitOrder_(spec) {
         crop: safeText_(it.crop, 80), variety: safeText_(it.variety, 80),
         lotInfo: t === 'IN' ? validateLotInfo_(it.lotInfo) : {},
         docType: str_(it.docType).toUpperCase() || docType,
-        ref: it.ref != null ? safeText_(it.ref, 100) : ref
+        ref: it.ref != null ? safeText_(it.ref, 100) : ref,
+        docNo: safeText_(it.docNo, 40).toUpperCase()
       };
     } catch (e) { e.message = tag + e.message; throw e; }
   });
@@ -459,7 +460,7 @@ function commitOrder_(spec) {
         x.it.ref, operator, remark, x.product.name, x.product.unit, lineRequestId_(base, i), '',
         spec.session.role, spec.session.token.substr(0, 8),
         safeText_(x.lot, 40), x.crop, x.variety, x.rdate, x.lotAfter,
-        x.it.docType, partnerCode, partnerName];
+        docCell_(x.it), partnerCode, partnerName];
       rows.push(x.row);
     });
     var sh = sheet_(CONFIG.SHEETS.TRANSACTIONS);
@@ -625,6 +626,28 @@ function docTypeInfo_(code) {
   return null;
 }
 
+/**
+ * ค่าในคอลัมน์ Doc Type = วัตถุประสงค์ + เลขที่กรอก (เช่น IV6900152, RI6900111, PD6812001)
+ * แถวเก่าที่เก็บแค่ตัวย่อ (IV) ยังอ่านได้ — ดู docCodeOf_()
+ */
+function docCell_(it) {
+  if (!it.docType) return '';
+  if (it.docNo) return it.docNo;
+  var r = str_(it.ref).toUpperCase();
+  return r.indexOf(it.docType) === 0 && r.length > it.docType.length ? r : it.docType;
+}
+
+/** ตัวย่อวัตถุประสงค์จากค่าในคอลัมน์ Doc Type ('IV6900152' → 'IV', 'IV' → 'IV') */
+function docCodeOf_(v) {
+  var s = str_(v).toUpperCase();
+  if (!s || docTypeInfo_(s)) return s;
+  for (var i = 0; i < CONFIG.DOC_TYPES.length; i++) {
+    var c = CONFIG.DOC_TYPES[i].code;
+    if (s.indexOf(c) === 0) return c;
+  }
+  return s;
+}
+
 /** เลขที่เอกสารที่ผู้ทำรายการพิมพ์ต่อท้ายตัวย่อ (ถ้าพิมพ์ตัวย่อมาด้วยจะตัดออกให้) */
 function validateDocNo_(docType, v) {
   var s = str_(v).toUpperCase().replace(/\s+/g, '');
@@ -679,7 +702,10 @@ function apiStockOrder_(p) {
 function apiStockConvert_(p) {
   requirePermission_(p, 'stock.in');
   var s = requirePermission_(p, 'stock.out');
-  var no = validateDocNo_('PD', p.docNo);
+  // เลขที่เอกสาร = ตัวย่อบริษัท + เลขที่กรอก (เช่น BSI6812001) · Doc Type = PD6812001 / PI6812001
+  var co = str_(p.company).toUpperCase(), raw = str_(p.docNo).toUpperCase().replace(/\s+/g, '');
+  [co, 'PD', 'PI'].forEach(function (x) { if (x && raw.indexOf(x) === 0 && /^[0-9\-]/.test(raw.substr(x.length))) raw = raw.substr(x.length); });
+  var no = validateDocNo_('PD', raw);
   var from = p.from || [], to = p.to || [];
   if (!from.length) throw appError_('BAD_REQUEST', 'กรุณาเพิ่มสินค้าต้นทางที่จะตัด (PD) อย่างน้อย 1 รายการ');
   if (!to.length) throw appError_('BAD_REQUEST', 'กรุณาเพิ่มสินค้าปลายทางที่จะรับเข้า (PI) อย่างน้อย 1 รายการ');
@@ -688,13 +714,14 @@ function apiStockConvert_(p) {
   to.forEach(function (x) {
     if (srcCodes[normCode_(x && x.code)]) throw appError_('BAD_REQUEST', 'สินค้าปลายทาง ' + normCode_(x.code) + ' ต้องไม่ใช่สินค้าเดียวกับต้นทาง');
   });
-  var items = from.map(function (x) { return { type: 'OUT', docType: 'PD', ref: 'PD' + no, code: x.code, qty: x.qty, lot: x.lot }; })
+  var ref = co + no;
+  var items = from.map(function (x) { return { type: 'OUT', docType: 'PD', docNo: 'PD' + no, ref: ref, code: x.code, qty: x.qty, lot: x.lot }; })
     .concat(to.map(function (x) {
-      return { type: 'IN', docType: 'PI', ref: 'PI' + no, code: x.code, qty: x.qty, lot: x.lot, crop: x.crop, variety: x.variety };
+      return { type: 'IN', docType: 'PI', docNo: 'PI' + no, ref: ref, code: x.code, qty: x.qty, lot: x.lot, crop: x.crop, variety: x.variety };
     }));
   return commitOrder_({
-    type: 'CONVERT', company: p.company, items: items, ref: 'PD' + no, operator: p.operator,
-    remark: 'แปลงสินค้า PD-PI ' + no + (str_(p.remark) ? ' — ' + str_(p.remark) : ''),
+    type: 'CONVERT', company: p.company, items: items, ref: ref, operator: p.operator,
+    remark: 'แปลงสินค้า PD-PI ' + ref + (str_(p.remark) ? ' — ' + str_(p.remark) : ''),
     receivedDate: p.date, requestId: p.requestId, session: s, attachments: p.attachments
   });
 }

@@ -115,7 +115,7 @@
           '<div class="step' + (st.dst.length ? ' done' : '') + '"><div class="step-n">' + (st.dst.length ? I('check') : '3') + '</div><div class="step-body"><div class="step-title">ปลายทาง — รับเข้า <span class="doc-badge in">PI</span> <span class="req">*</span></div>' +
           (st.dst.length ? '<div class="ol-list cv-list">' + st.dst.map(function (x, i) { return lineRow(x, i, 'dst'); }).join('') + '</div>' : '') + pickBox('dst') + '</div></div>' +
           '<div class="step"><div class="step-n">4</div><div class="step-body"><div class="step-title">ข้อมูลเอกสาร</div><div class="form-grid c3">' +
-          '<div class="field"><label for="cvNo">เลขที่เอกสาร <span class="req">*</span></label><div class="in-prefix on"><span class="pfx">PD/PI</span><input class="input mono" id="cvNo" maxlength="40" placeholder="เช่น 6812001" autocomplete="off" autocapitalize="characters" spellcheck="false"' + dis + '></div><div class="hint" id="cvNoHint"></div></div>' +
+          '<div class="field"><label for="cvNo">เลขที่เอกสาร <span class="req">*</span></label><div class="in-prefix on"><span class="pfx">' + U.esc(st.company || 'บริษัท') + '</span><input class="input mono" id="cvNo" maxlength="40" placeholder="เช่น 6812001" autocomplete="off" autocapitalize="characters" spellcheck="false"' + dis + '></div><div class="hint" id="cvNoHint"></div></div>' +
           '<div class="field"><label for="cvDate">วันที่แปลง <span class="req">*</span></label><input class="input" id="cvDate" type="date" max="' + U.ymd() + '" value="' + U.ymd() + '"' + dis + '></div>' +
           '<div class="field"><label for="cvOp">ผู้ดำเนินการ <span class="req">*</span></label><input class="input" id="cvOp" maxlength="100" value="' + U.esc(S.operator()) + '"' + dis + '></div>' +
           '<div class="field full"><label for="cvRemark">หมายเหตุ</label><input class="input" id="cvRemark" maxlength="400" placeholder="เช่น เคลือบเมล็ด / แพ็กซอง 100g."' + dis + '></div>' +
@@ -127,10 +127,20 @@
         summary();
       }
 
+      /** เลขที่พิมพ์ (ตัดตัวย่อบริษัท / PD / PI ที่พิมพ์ซ้ำมาออก) — เลขที่เอกสาร = ตัวย่อบริษัท + เลข, Doc Type = PD/PI + เลข */
+      function docNoOf(v) {
+        var s = String(v || '').toUpperCase().replace(/\s+/g, '');
+        [st.company, 'PD', 'PI'].forEach(function (p) { if (p && s.indexOf(p) === 0 && /^[0-9\-]/.test(s.slice(p.length))) s = s.slice(p.length); });
+        return s;
+      }
+      function docHtml(co, n) {
+        return '<b class="mono">' + U.esc((co || '') + n) + '</b> <span class="muted">(</span><span class="doc-badge">PD' + U.esc(n) + '</span> → <span class="doc-badge in">PI' + U.esc(n) + '</span><span class="muted">)</span>';
+      }
+
       function noHint() {
         var h = U.$('#cvNoHint', view); if (!h) return;
-        var n = App.ui.docNo('PD', val('cvNo'));
-        h.innerHTML = n ? (App.ui.docNoValid(n) ? 'ตัดออก <b class="mono">PD' + U.esc(n) + '</b> · รับเข้า <b class="mono">PI' + U.esc(n) + '</b>' : '<span style="color:var(--danger)">ใช้ได้เฉพาะ A–Z 0–9 - / .</span>') : 'ใช้เลขเดียวกันทั้งใบ PD และ PI';
+        var n = docNoOf(val('cvNo'));
+        h.innerHTML = n ? (App.ui.docNoValid(n) ? 'เลขที่เอกสาร <b class="mono">' + U.esc((st.company || '') + n) + '</b> · Doc Type <b class="mono">PD' + U.esc(n) + '</b> / <b class="mono">PI' + U.esc(n) + '</b>' : '<span style="color:var(--danger)">ใช้ได้เฉพาะ A–Z 0–9 - / .</span>') : 'เลขที่เอกสาร = ตัวย่อบริษัท + เลขที่กรอก';
       }
 
       function totals(list) {
@@ -141,10 +151,11 @@
 
       function summary() {
         var box = U.$('#cvSummary', view); if (!box) return;
-        var n = App.ui.docNo('PD', val('cvNo'));
+        var n = docNoOf(val('cvNo'));
         var ready = st.src.length && st.dst.length;
         box.innerHTML = '<h3 class="card-title" style="margin-bottom:8px">สรุปการแปลง</h3>' +
           (st.company ? '<div class="row"><span class="muted">บริษัท</span><span>' + U.coLogo(st.company, 16) + ' <b>' + st.company + '</b></span></div>' : '') +
+          (st.company && n ? '<div class="row"><span class="muted">เลขที่เอกสาร</span><b class="mono">' + U.esc(st.company + n) + '</b></div>' : '') +
           '<div class="row"><span class="muted">ตัดออก <span class="doc-badge">PD' + U.esc(n) + '</span></span><span class="num" style="color:var(--danger)">' + (st.src.length ? '−' + totals(st.src) : '–') + '</span></div>' +
           '<div class="row"><span class="muted">รับเข้า <span class="doc-badge in">PI' + U.esc(n) + '</span></span><span class="num" style="color:var(--success)">' + (st.dst.length ? '+' + totals(st.dst) : '–') + '</span></div>' +
           '<button class="btn primary lg block" id="cvSubmit" style="margin-top:12px"' + (ready ? '' : ' disabled') + '>' + I('swap') + ' ยืนยันการแปลง</button>' +
@@ -190,9 +201,7 @@
         if (q > lotAvail(L) + 1e-9) return need('cvSrcQty', 'เกินยอดใน Lot (' + U.num(lotAvail(L)) + ' ' + sp.product.unit + ')');
         if (st.dst.some(function (x) { return x.code === sp.product.code; })) return App.ui.toast('สินค้านี้อยู่ในปลายทางแล้ว', 'warn');
         var p = sp.product;
-        var same = st.src.filter(function (x) { return x.code === p.code && lotKey(x.lot) === lk; })[0];
-        if (same) same.qty = r4(same.qty + q);
-        else st.src.push({ code: p.code, name: p.name, unit: p.unit, lot: L.lot, crop: L.crop || '', variety: L.variety || '', qty: q });
+        st.src.push({ code: p.code, name: p.name, unit: p.unit, lot: L.lot, crop: L.crop || '', variety: L.variety || '', qty: q });
         st.sp = null; clearEl(['cvSrcQty']);
         saveDraft(); render();
       }
@@ -204,9 +213,7 @@
         if (Math.abs(r4(q) - q) > 1e-9) return need('cvDstQty', 'ทศนิยมได้ไม่เกิน 4 ตำแหน่ง');
         if (lot && !/^[A-Za-z0-9฀-๿][A-Za-z0-9฀-๿\-\/\._# ]*$/.test(lot)) return need('cvDstLot', 'Lot No. ใช้ได้เฉพาะตัวอักษร ตัวเลข และ - / . _ #');
         var p = dp.product, crop = val('cvDstCrop'), variety = val('cvDstVariety');
-        var same = st.dst.filter(function (x) { return x.code === p.code && lotKey(x.lot) === lotKey(lot); })[0];
-        if (same) same.qty = r4(same.qty + q);
-        else st.dst.push({ code: p.code, name: p.name, unit: p.unit, lot: lot, crop: crop, variety: variety, qty: q });
+        st.dst.push({ code: p.code, name: p.name, unit: p.unit, lot: lot, crop: crop, variety: variety, qty: q });
         st.dp = null; clearEl(['cvDstQty', 'cvDstLot', 'cvDstCrop', 'cvDstVariety']);
         saveDraft(); render();
       }
@@ -254,7 +261,7 @@
         var no = U.$('#cvNo', view);
         if (no) {
           no.addEventListener('input', function () { no.classList.remove('invalid'); noHint(); summary(); });
-          no.addEventListener('blur', function () { no.value = App.ui.docNo('PD', no.value); noHint(); saveDraft(); });
+          no.addEventListener('blur', function () { no.value = docNoOf(no.value); noHint(); saveDraft(); });
         }
         ['cvOp', 'cvRemark', 'cvDate'].forEach(function (id) { var el = U.$('#' + id, view); if (el) el.addEventListener('change', saveDraft); });
       }
@@ -263,8 +270,8 @@
         if (st.busy) return;
         if (!st.src.length) return App.ui.toast('กรุณาเพิ่มสินค้าต้นทาง (PD)', 'warn');
         if (!st.dst.length) return App.ui.toast('กรุณาเพิ่มสินค้าปลายทาง (PI)', 'warn');
-        var no = App.ui.docNo('PD', val('cvNo')), date = val('cvDate'), op = val('cvOp'), remark = val('cvRemark');
-        if (!no) return need('cvNo', 'กรุณาระบุเลขที่เอกสาร PD/PI');
+        var no = docNoOf(val('cvNo')), date = val('cvDate'), op = val('cvOp'), remark = val('cvRemark');
+        if (!no) return need('cvNo', 'กรุณาระบุเลขที่เอกสาร (ต่อท้ายตัวย่อบริษัท)');
         if (!App.ui.docNoValid(no)) return need('cvNo', 'เลขที่เอกสารใช้ได้เฉพาะ A–Z 0–9 - / .');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > U.ymd()) return need('cvDate', 'วันที่แปลงไม่ถูกต้อง');
         if (!op) return need('cvOp', 'กรุณาระบุชื่อผู้ดำเนินการ');
@@ -279,7 +286,7 @@
         App.ui.confirm({
           title: 'ยืนยันการแปลงสินค้า PD-PI', wide: true, okText: 'ยืนยันการแปลง', okClass: 'primary',
           body: '<div class="kv"><div class="k">บริษัท</div><div class="v">' + U.coLogo(st.company, 16) + ' ' + U.esc(st.company) + '</div>' +
-            '<div class="k">เอกสาร</div><div class="v"><b class="mono">PD' + U.esc(no) + '</b> → <b class="mono">PI' + U.esc(no) + '</b></div>' +
+            '<div class="k">เลขที่เอกสาร</div><div class="v">' + docHtml(st.company, no) + '</div>' +
             '<div class="k">วันที่</div><div class="v">' + U.date(date) + '</div><div class="k">ผู้ดำเนินการ</div><div class="v">' + U.esc(op) + '</div></div>' +
             '<div class="cv-confirm-h">ตัดออก (PD)</div><div class="ol-list ol-confirm">' + rows(src, 'src') + '</div>' +
             '<div class="cv-confirm-h">รับเข้า (PI)</div><div class="ol-list ol-confirm">' + rows(dst, 'dst') + '</div>' +
@@ -319,11 +326,11 @@
         var r = st.done.res, txns = r.txns || [], t0 = txns[0] || {};
         view.innerHTML = head() + '<div class="card success-panel"><div class="ok-ic" style="background:var(--primary)">' + I('check') + '</div>' +
           '<h2 style="margin:0 0 2px;letter-spacing:-.02em;font-size:20px">แปลงสินค้าสำเร็จ</h2>' +
-          '<div class="muted small" style="margin-bottom:16px"><b class="mono">PD' + U.esc(st.done.no) + '</b> → <b class="mono">PI' + U.esc(st.done.no) + '</b> · ' + U.coLogo(t0.company, 14) + ' ' + U.esc(t0.company || '') + ' · ' + U.dateTime(t0.ts) + '</div>' +
+          '<div class="muted small" style="margin-bottom:16px">' + docHtml(t0.company, st.done.no) + ' · ' + U.coLogo(t0.company, 14) + ' ' + U.esc(t0.company || '') + ' · ' + U.dateTime(t0.ts) + '</div>' +
           '<div class="card ol-done" style="max-width:620px;margin:0 auto;text-align:left;box-shadow:none;background:var(--bg)"><div class="ol-list">' +
           txns.map(function (t, i) {
             return '<div class="ol-row"><span class="ol-n">' + (i + 1) + '</span><span class="grow"><span class="ol-nm">' + U.esc(t.name) + '</span>' +
-              '<span class="ol-sub"><span class="doc-badge' + (t.type === 'IN' ? ' in' : '') + '">' + U.esc(t.docType) + '</span> <span class="mono">' + U.esc(t.id) + '</span> · ' + U.lotLabel(t, true) + '</span></span>' +
+              '<span class="ol-sub"><span class="doc-badge' + (t.type === 'IN' ? ' in' : '') + '">' + U.esc(t.docNo || t.docType) + '</span> <span class="mono">' + U.esc(t.id) + '</span> · ' + U.lotLabel(t, true) + '</span></span>' +
               '<span class="ol-q num ' + t.type + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<span class="muted small"> ' + U.esc(t.unit) + '</span>' +
               '<span class="ol-after muted small">' + U.num(t.before) + ' → ' + U.num(t.after) + '</span></span></div>';
           }).join('') + '</div></div>' +

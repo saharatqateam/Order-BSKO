@@ -256,7 +256,7 @@ function runAcceptanceSuite_(masterData, staffPin) {
       docType: 'RI', docNo: '6812-001', partner: { code: 'ACSEN', name: 'ACSEN Agriscience' }, items: [lotIn({ code: target.code, qty: 10 }, DL)] });
     assert(r0.ok, r0.error && r0.error.message);
     var t0 = r0.data.txns[0];
-    assert(t0.ref === 'RI6812-001' && t0.docType === 'RI' && t0.partnerCode === 'ACSEN', 'รหัสเอกสาร/ผู้จำหน่ายรับเข้าไม่ถูกบันทึก: ' + t0.ref);
+    assert(t0.ref === 'RI6812-001' && t0.docType === 'RI' && t0.docNo === 'RI6812-001' && t0.partnerCode === 'ACSEN', 'รหัสเอกสาร/ผู้จำหน่ายรับเข้าไม่ถูกบันทึก: ' + t0.ref);
     var out = function (o) {
       var x = { token: token, type: 'OUT', company: target.company, operator: 'Tester', requestId: rid(), items: [{ code: target.code, qty: 2, lot: DL }] };
       Object.keys(o).forEach(function (k) { x[k] = o[k]; });
@@ -271,7 +271,7 @@ function runAcceptanceSuite_(masterData, staffPin) {
     var r1 = out({ docType: 'IV', docNo: 'iv 6812005', partner: { code: 'ALAM', name: 'ALAM AL Engaz FZ-LLC' } });
     assert(r1.ok, r1.error && r1.error.message);
     var t1 = r1.data.txns[0];
-    assert(t1.ref === 'IV6812005' && t1.docType === 'IV' && t1.partnerName === 'ALAM AL Engaz FZ-LLC', 'รหัสการตัดไม่ถูกต้อง: ' + t1.ref);
+    assert(t1.ref === 'IV6812005' && t1.docType === 'IV' && t1.docNo === 'IV6812005' && t1.partnerName === 'ALAM AL Engaz FZ-LLC', 'รหัสการตัดไม่ถูกต้อง: ' + t1.ref);
     var r2 = out({ docType: 'ZZ', docNo: '0001' });
     assert(r2.ok && r2.data.txns[0].ref === 'ZZ0001', 'ตัด reject ไม่สำเร็จ');
     var list = call('getTransactions', { docType: 'IV', q: 'ALAM' }).data.rows;
@@ -312,19 +312,19 @@ function runAcceptanceSuite_(masterData, staffPin) {
     var r = conv({ requestId: id });
     assert(r.ok, r.error && r.error.message);
     var tx = r.data.txns;
-    assert(tx.length === 2 && tx[0].type === 'OUT' && tx[0].ref === 'PD6812-01' && tx[1].type === 'IN' && tx[1].ref === 'PI6812-01', 'รหัส PD/PI ไม่ถูกต้อง');
+    assert(tx.length === 2 && tx[0].type === 'OUT' && tx[0].ref === target.company + '6812-01' && tx[0].docType === 'PD' && tx[0].docNo === 'PD6812-01' && tx[1].type === 'IN' && tx[1].ref === target.company + '6812-01' && tx[1].docNo === 'PI6812-01', 'เลขที่เอกสาร (ตัวย่อบริษัท + เลข) / Doc Type PD-PI ไม่ถูกต้อง: ' + tx[0].ref + ' ' + tx[0].docNo);
     assert(tx[1].lot === CL && tx[1].crop === 'แตงร้าน' && tx[1].variety === 'กรีนภัทรา', 'Lot ปลายทางต้องรับช่วงจากต้นทาง');
     assert(bal(target.company, target.code) === round4_(b1 - 2) && bal(p2.company, p2.code) === round4_(b2 + 20), 'ยอดหลังแปลงไม่ถูกต้อง');
     var again = conv({ requestId: id });
     assert(again.ok && again.data.duplicate, 'ส่งคำสั่งแปลงซ้ำต้องไม่บันทึกซ้ำ');
-    var r2 = conv({ docNo: '6812-02', from: [{ code: target.code, lot: CL, qty: 1 }], to: [{ code: p2.code, lot: CL + '-P', qty: 10 }] });
+    var r2 = conv({ docNo: target.company + '6812-02', from: [{ code: target.code, lot: CL, qty: 1 }], to: [{ code: p2.code, lot: CL + '-P', qty: 10 }] });
     assert(r2.ok, r2.error && r2.error.message);
-    assert(r2.data.txns[1].lot === CL + '-P' && r2.data.txns[1].crop === 'แตงร้าน', 'Lot ปลายทางที่พิมพ์เองต้องใช้ได้ (ไม่จำเป็นต้องเหมือนต้นทาง)');
+    assert(r2.data.txns[0].ref === target.company + '6812-02' && r2.data.txns[1].docNo === 'PI6812-02' && r2.data.txns[1].lot === CL + '-P' && r2.data.txns[1].crop === 'แตงร้าน', 'Lot ปลายทางที่พิมพ์เองต้องใช้ได้ (ไม่จำเป็นต้องเหมือนต้นทาง)');
     var lots = call('getProduct', { company: p2.company, code: p2.code }).data.lots;
     var L = lots.filter(function (x) { return x.lot === CL; })[0];
     assert(L && L.balance === 20 && L.germination === 92 && L.expiry === '2027-06-30', 'ข้อมูลคุณภาพ Lot ต้องคัดลอกไปปลายทาง');
     var rep = call('getReport', { type: 'CONVERSION', company: target.company, from: today, to: today }).data;
-    assert(rep.rows.filter(function (x) { return x[1] === 'PD6812-01' || x[1] === 'PI6812-01'; }).length === 2, 'รายงาน PD-PI ไม่ครบ');
+    assert(rep.rows.filter(function (x) { return x[2] === 'PD6812-01' || x[2] === 'PI6812-01'; }).length === 2, 'รายงาน PD-PI ไม่ครบ');
     var dash = call('bootstrap', { force: true }).data.dashboard;
     var m = (dash.conversions[target.company] || [])[0];
     assert(m && m.month === today.substr(0, 7) && m.count >= 1, 'สรุปการแปลงรายเดือนไม่ถูกต้อง');

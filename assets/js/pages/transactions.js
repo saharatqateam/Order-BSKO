@@ -45,7 +45,7 @@
         var q = f.q.toLowerCase();
         return rows.filter(function (t) {
           if (f.doc !== 'ALL' && t.docType !== f.doc) return false;
-          return !q || [t.id, t.code, t.name, t.operator, t.ref, t.lot, t.crop, t.variety, t.docType, t.partnerCode, t.partnerName].join(' ').toLowerCase().indexOf(q) >= 0;
+          return !q || [t.id, t.code, t.name, t.operator, t.ref, t.lot, t.crop, t.variety, t.docType, t.docNo, t.partnerCode, t.partnerName].join(' ').toLowerCase().indexOf(q) >= 0;
         });
       }
 
@@ -66,7 +66,7 @@
               '<td data-m="meta">' + U.lotLabel(t) + '</td>' +
               '<td data-m="hide"><span class="type ' + t.type + '">' + t.type + '</span></td>' +
               '<td data-m="right" class="r num" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + U.qtyUnit(t.qty, t.unit, t.type === 'IN' ? '+' : '−') + '</td>' +
-              '<td data-m="meta">' + (t.ref ? App.ui.docBadge(t) + ' <span class="mono">' + U.esc(t.ref) + '</span>' : '') + (t.partnerName ? ' · ' + U.esc(t.partnerName) : '') + '</td>' +
+              '<td data-m="meta">' + (t.ref || t.docType ? App.ui.docBadge(t) + (t.ref && t.ref !== t.docNo ? ' <span class="mono">' + U.esc(t.ref) + '</span>' : '') : '') + (t.partnerName ? ' · ' + U.esc(t.partnerName) : '') + '</td>' +
               '<td data-m="meta">' + U.esc(t.company) + ' · ' + U.esc(t.operator) + '</td></tr>';
           }).join('') + '</tbody></table></div>' +
           (list.length > 1000 ? '<div class="t-foot">แสดง 1,000 รายการแรก — ใช้ Export เพื่อดูทั้งหมด</div>' : '');
@@ -85,7 +85,7 @@
           if (!rows) return;
           App.exporter.table(b.getAttribute('data-exp'), 'Transaction History Report (' + (f.from || '…') + ' ถึง ' + (f.to || '…') + ')',
             ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Doc Type', 'Reference No.', 'Customer / Supplier Code', 'Customer / Supplier', 'Operator', 'Remark', 'Related Txn ID'],
-            visible().map(function (t) { return [U.dateTime(t.ts), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit, t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docType, t.ref, t.partnerCode, t.partnerName, t.operator, t.remark, t.relatedId]; }),
+            visible().map(function (t) { return [U.dateTime(t.ts), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit, t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docNo || t.docType, t.ref, t.partnerCode, t.partnerName, t.operator, t.remark, t.relatedId]; }),
             'transactions', 2);
         };
       });
@@ -107,7 +107,7 @@
           (t.receivedDate ? '<div class="k">วันที่รับเข้า</div><div class="v">' + U.date(t.receivedDate) + '</div>' : '') +
           '<div class="k">จำนวน</div><div class="v num">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + ' ' + U.esc(t.unit) + '</div>' +
           '<div class="k">ยอดก่อน → หลัง</div><div class="v num">' + U.num(t.before) + ' → ' + U.num(t.after) + '</div>' +
-          '<div class="k">' + (t.docType ? 'รหัสเอกสาร' : 'เอกสารอ้างอิง') + '</div><div class="v">' + (t.docType ? App.ui.docBadge(t) + ' ' : '') + '<span class="mono">' + U.esc(t.ref || '–') + '</span>' +
+          '<div class="k">' + (t.docType ? 'รหัสเอกสาร' : 'เอกสารอ้างอิง') + '</div><div class="v">' + (t.docType ? App.ui.docBadge(t) + ' ' : '') + (t.docType && t.ref === t.docNo ? '' : '<span class="mono">' + U.esc(t.ref || '–') + '</span>') +
             (t.docType ? '<div class="muted small">' + U.esc(t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการแปลงสินค้า (PD-PI)' : ((App.ui.docType(t.docType) || {}).name || '')) + '</div>' : '') + '</div>' +
           (t.partnerName ? '<div class="k">' + App.ui.partnerKindLabel(App.ui.partnerKindOf(t)) + '</div><div class="v">' + U.esc(t.partnerName) + (t.partnerCode ? '<div class="muted small mono">' + U.esc(t.partnerCode) + '</div>' : '') + '</div>' : '') +
           '<div class="k">ผู้ดำเนินการ</div><div class="v">' + U.esc(t.operator) + ' <span class="muted small">(' + U.esc(t.role || '-') + ')</span></div>' +
