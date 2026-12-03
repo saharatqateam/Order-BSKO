@@ -11,6 +11,9 @@
     { id: 'scanner', label: 'Barcode Scanner', th: 'สแกน', icon: 'scan' },
     { id: 'transactions', label: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'] },
     { id: 'reports', label: 'Reports', th: 'รายงาน', icon: 'report' },
+    { id: 'dispatch-tasks', label: 'งานแพ็ก', th: 'งานแพ็ก', icon: 'clipboard', page: 'dispatchTasks', section: 'กระจายงาน', badge: true },
+    { id: 'dispatch', label: 'ส่งงาน', th: 'ส่งงาน', icon: 'send', page: 'dispatchSend', mgr: true },
+    { id: 'dispatch-board', label: 'ภาพรวมงาน', th: 'ภาพรวมงาน', icon: 'chart', page: 'dispatchBoard', mgr: true, badge: true },
     { id: 'germination', label: 'Germination test', th: 'ความงอก', icon: 'sprout', section: 'Germination test' },
     { id: 'settings', label: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'], section: 'ระบบ' }
   ];
@@ -90,7 +93,9 @@
       if (i === 2) html += '<div class="nav-label">ทำรายการ</div>';
       if (i === 5) html += '<div class="nav-label">ข้อมูล</div>';
       if (n.section) html += '<div class="nav-label">' + U.esc(n.section) + '</div>';
-      html += '<a href="#/' + n.id + '" data-nav="' + n.id + '">' + I(n.icon) + '<span>' + n.label + '</span>' + (n.lock ? '<span class="lock" data-lock>' + I('lock') + '</span>' : '') + '</a>';
+      html += '<a href="#/' + n.id + '" data-nav="' + n.id + '"' + (n.mgr ? ' data-mgr' : '') + '>' + I(n.icon) + '<span>' + n.label + '</span>' +
+        (n.lock ? '<span class="lock" data-lock>' + I('lock') + '</span>' : '') +
+        (n.badge ? '<span class="nav-badge hidden" data-badge="' + n.id + '"></span>' : '') + '</a>';
     });
     U.$('#nav').innerHTML = html;
     var tabs = [['dashboard', 'ภาพรวม', 'dashboard'], ['inventory', 'สินค้า', 'box'], ['scanner', 'สแกน', 'scan'], ['stock-in', 'รับเข้า', 'in'], ['stock-out', 'ตัดสต๊อก', 'out']];
@@ -229,4 +234,5 @@
   bindShell();
   updateRole();
   boot();
+  if (App.dispatch) App.dispatch.start();   // ระบบกระจายงาน: ตัวเลขบนเมนู + แจ้งเตือนงานใหม่
 })(window.App);

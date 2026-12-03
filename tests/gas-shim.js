@@ -183,8 +183,8 @@
     var parts = {};
     new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
       .formatToParts(d).forEach(function (p) { parts[p.type] = p.value; });
-    return pattern.replace(/yyyy|MM|dd|HH|mm|ss/g, function (t) {
-      return { yyyy: parts.year, MM: parts.month, dd: parts.day, HH: parts.hour, mm: parts.minute, ss: parts.second }[t];
+    return pattern.replace(/yyyy|yy|MM|dd|HH|mm|ss/g, function (t) {
+      return { yyyy: parts.year, yy: String(parts.year).slice(-2), MM: parts.month, dd: parts.day, HH: parts.hour, mm: parts.minute, ss: parts.second }[t];
     });
   }
 

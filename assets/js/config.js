@@ -7,6 +7,8 @@
  */
 window.APP_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbw02C96oA7Mzt7Czi1_5ZfrPdWItzzGEEq9DM6Qu6IjVXKa9xT-JRGyVQ3JbpKwlAgp5g/exec',
+  // ระบบกระจายงานแพ็กสินค้า (Apps Script แยก — ชีตงาน/พนักงาน/รูปหลักฐานของตัวเอง)
+  DISPATCH_API_URL: 'https://script.google.com/macros/s/AKfycbxrDC4zEuhnSfuuXTq3t4gWaR-Grzug4KAEeu6CNmuu9PLmCxaMESdBPxnRKTciuGrz/exec',
   APP_NAME: 'BSKO Warehouse',
   TIMEZONE: 'Asia/Bangkok',
   REQUEST_TIMEOUT_MS: 45000,

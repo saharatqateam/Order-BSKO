@@ -1,0 +1,1296 @@
+/**
+ * ระบบกระจายงานแพ็กสินค้า — Google Apps Script (Standalone · ไฟล์เดียวจบ)
+ * ฐานข้อมูล: Google Sheets | ที่เก็บรูป: Google Drive
+ * หลักการ: คัดลอกข้อความ LINE → วาง → เลือกคน → ส่งงาน → ติดตามผล
+ *
+ * วิธีติดตั้ง (Standalone — ไม่ต้องเปิดจากชีต):
+ *  1) ไปที่ https://script.google.com → New project → ตั้งชื่อโปรเจกต์
+ *  2) ลบโค้ดเดิมใน Code.gs แล้ววางไฟล์นี้ทั้งไฟล์ → กดบันทึก
+ *  3) (แนะนำ) Project Settings → ติ๊ก "Show appsscript.json" → วางเนื้อหา appsscript.json ที่ให้มา
+ *     หรือตั้ง Time zone = (GMT+07:00) Bangkok เอง
+ *  4) เลือกฟังก์ชัน setup → Run → อนุญาตสิทธิ์ (ต้องใช้บัญชีที่แก้ไขชีตและโฟลเดอร์รูปได้)
+ *  5) Deploy → New deployment → Web app → Execute as: Me → Who has access: Anyone → Deploy
+ *  6) ส่งลิงก์ที่ลงท้ายด้วย /exec ให้ทีม
+ *  อัปเดตโค้ดภายหลัง: Deploy → Manage deployments → แก้ไข → Version: New version (ลิงก์เดิมใช้ต่อได้)
+ *
+ * ผู้ใช้เข้าสู่ระบบด้วยชื่อ + PIN จากชีต Employees — ไม่มีรหัสลับ Google อยู่ในหน้าเว็บ
+ *
+ * เชื่อมกับ BSKO Warehouse (GitHub Pages): หน้าเว็บ BSKO เรียก doPost เป็น JSON {action, token, payload}
+ * ผ่านลิงก์ /exec เดียวกัน — Browser ไม่เข้าถึง Google Sheets โดยตรง ตรวจ PIN / สิทธิ์ที่ฝั่งนี้ทั้งหมด
+ * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
+ */
+
+const APP_VERSION = '2026.12.03-bsko';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
+// โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
+const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
+const TZ = 'Asia/Bangkok';
+const SESSION_SECONDS = 21600;   // 6 ชม. ต่ออายุอัตโนมัติทุกครั้งที่ใช้งาน
+const MAX_TEXT = 45000;          // ขีดจำกัด 1 เซลล์ของ Google Sheets คือ 50,000 ตัวอักษร
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACH_BYTES = 10 * 1024 * 1024;   // ไฟล์แนบจากผู้สั่งงาน ต่อไฟล์
+
+const ST = {
+  WAITING: 'รอรับงาน',
+  ACCEPTED: 'รับงานแล้ว',
+  PREPARING: 'กำลังเตรียมสินค้า',
+  CHECKING: 'กำลังตรวจสอบสินค้า',
+  PHOTO: 'กำลังถ่ายรูปหลักฐาน',
+  PACKING: 'กำลังแพ็กลงกล่อง',
+  PACKED: 'แพ็กเสร็จแล้ว',
+  PROBLEM: 'พบปัญหา',
+  PAUSED: 'พักงานชั่วคราว',
+  CANCELLED: 'ยกเลิกแล้ว'
+};
+const WORKFLOW = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKING, ST.PACKED];
+const WORK_STATUSES = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKING, ST.PACKED, ST.PROBLEM, ST.PAUSED];
+const IN_PROGRESS = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKING, ST.PAUSED];
+const PRIORITIES = ['ปกติ', 'ด่วน', 'ด่วนมาก'];
+const SHIP = { NO: 'ยังไม่จัดส่ง', YES: 'จัดส่งแล้ว' };
+const PHOTO_CATS = ['ด้านหน้าซอง', 'ด้านหลังซอง', 'วันหมดอายุ', 'สินค้าก่อนปิดกล่อง', 'กล่องหลังแพ็กเสร็จ'];
+const ROLE = { ADMIN: 'admin', SUP: 'supervisor', PACKER: 'packer' };
+const POOL_ID = '__pool__';      // ส่งงานให้ทุกคน — ใครกดรับก่อนได้งาน
+const POOL_LABEL = 'ทุกคน';
+/** บริษัทในเครือ — ทุกงานต้องระบุว่าเป็นออเดอร์ของบริษัทใด */
+const COMPANIES = ['BSI', 'SPK', 'KSI', 'OBI'];
+const ROLE_LABEL = { admin: 'ผู้ดูแล', supervisor: 'หัวหน้างาน', packer: 'พนักงานแพ็ก' };
+
+const SCHEMA = {
+  Tasks: ['TaskId', 'CreatedAt', 'CreatedById', 'CreatedByName', 'AssigneeId', 'AssigneeName', 'RawText',
+    'Priority', 'DueDate', 'Note', 'Status', 'StatusUpdatedAt', 'StatusUpdatedBy', 'AcceptedAt', 'PackedAt',
+    'ProblemNote', 'ShippingStatus', 'ShippedAt', 'ShippedBy', 'ExceptionReason', 'ExceptionBy', 'ExceptionAt',
+    'CancelReason', 'PhotoFolderId', 'UpdatedAt', 'Version', 'Company'],
+  Employees: ['EmployeeId', 'Name', 'Role', 'PIN', 'Active', 'Email', 'LineUserId', 'LastLoginAt'],
+  Task_Photos: ['PhotoId', 'TaskId', 'Category', 'FileId', 'ThumbFileId', 'FileUrl', 'UploadedById',
+    'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt'],
+  Task_Status_Log: ['LogId', 'TaskId', 'Timestamp', 'ActorId', 'ActorName', 'Action', 'FromStatus', 'ToStatus',
+    'AssigneeId', 'AssigneeName', 'Detail'],
+  Settings: ['Key', 'Value', 'Description'],
+  // ไฟล์/รูปที่ผู้สั่งงานแนบมากับออเดอร์ ให้พนักงานแพ็กเปิดดู
+  Task_Files: ['FileRowId', 'TaskId', 'FileId', 'ThumbFileId', 'Name', 'MimeType', 'Size', 'FileUrl',
+    'UploadedById', 'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt'],
+  // ข้อผิดพลาดจากหน้าเว็บ (ช่วยหาสาเหตุเมื่อเปิดระบบไม่ได้)
+  Client_Log: ['Timestamp', 'Version', 'Stage', 'Message', 'Detail', 'UserAgent']
+};
+
+const DEFAULT_SETTINGS = [
+  ['APP_NAME', 'ระบบกระจายงานแพ็กสินค้า', 'ชื่อที่แสดงบนหน้าเว็บ'],
+  ['PHOTO_FOLDER_ID', PHOTO_FOLDER_ID, 'ID โฟลเดอร์ Google Drive ที่เก็บรูปหลักฐาน (แต่ละงานจะมีโฟลเดอร์ย่อยของตัวเอง)'],
+  ['REQUIRED_PHOTO_CATEGORIES', PHOTO_CATS.slice(0, 3).join(','), 'หมวดรูปที่บังคับก่อนกด "แพ็กเสร็จแล้ว" (คั่นด้วยจุลภาค) — หมวดอื่นแนบได้แต่ไม่บังคับ'],
+  ['NOTIFY_EMAIL', 'FALSE', 'TRUE = ส่งอีเมลแจ้งเตือนถึงผู้ที่มีอีเมลในชีต Employees'],
+  ['DONE_VISIBLE_DAYS', '7', 'จำนวนวันที่พนักงานยังเห็นงานที่แพ็กเสร็จแล้วในรายการของตน'],
+  ['POLL_SECONDS', '30', 'ความถี่ (วินาที) ที่หน้าเว็บตรวจหางานใหม่และการแจ้งเตือน'],
+  ['LIST_LIMIT', '300', 'จำนวนงานสูงสุดที่แสดงในหน้าติดตามงานต่อการค้นหาหนึ่งครั้ง']
+];
+
+/* ============================== Web entry ============================== */
+
+/** ชื่อแอปสำหรับหน้าแรก — อ่านจาก cache เท่านั้น ไม่เปิดชีต เพื่อให้หน้าเว็บขึ้นเร็วที่สุด */
+function fastAppName_() {
+  try {
+    const c = CacheService.getScriptCache().get('settings');
+    if (c) return JSON.parse(c).APP_NAME || DEFAULT_SETTINGS[0][1];
+  } catch (e) { /* ใช้ชื่อตั้งต้น */ }
+  return DEFAULT_SETTINGS[0][1];
+}
+
+function doGet(e) {
+  if (e && e.parameter && e.parameter.diag) return diag_();
+  const name = fastAppName_();
+  const esc = function (s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  const html = PAGE_HTML.split('{{APP_NAME}}').join(esc(name))
+    .split('{{APP_URL}}').join(esc(ScriptApp.getService().getUrl() || ''))
+    .split('{{APP_VERSION}}').join(APP_VERSION);
+  return HtmlService.createHtmlOutput(html)
+    .setTitle(name)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
+
+/** จุดเรียกใช้เดียวจากหน้าเว็บ — คืนค่าเป็น JSON string เสมอ */
+function api(token, action, payload) {
+  MEMO_ = {};
+  try {
+    payload = payload || {};
+    if (action === 'clientLog') return ok_(clientLog_(payload));
+    if (action === 'loginList') return ok_(loginList_());
+    if (action === 'login') return ok_(login_(payload));
+    if (action === 'logout') {
+      if (token) CacheService.getScriptCache().remove('sess_' + token);
+      return ok_(true);
+    }
+    const fn = ACTIONS[action];
+    if (!fn) throw err_('ไม่รู้จักคำสั่ง: ' + action);
+    const user = auth_(token);
+    return ok_(fn(user, payload));
+  } catch (e) {
+    console.warn(action, e && e.stack || e);
+    return JSON.stringify({ ok: false, error: String(e && e.message || e), code: (e && e.code) || '' });
+  }
+}
+
+/**
+ * JSON API สำหรับ BSKO Warehouse — POST แบบ text/plain (ไม่มี CORS preflight)
+ * body: { action, token, payload } → { ok, data } | { ok:false, error, code }
+ */
+function doPost(e) {
+  let body = null;
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { body = null; }
+  const out = body && typeof body === 'object'
+    ? api(body.token ? String(body.token) : null, String(body.action || ''), body.payload && typeof body.payload === 'object' ? body.payload : {})
+    : JSON.stringify({ ok: false, error: 'รูปแบบข้อมูลไม่ถูกต้อง', code: 'BAD_REQUEST' });
+  return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
+}
+
+const ACTIONS = {
+  bootstrap: bootstrap_,
+  listTasks: listTasks_,
+  getTask: getTask_,
+  createTask: createTask_,
+  acceptTask: acceptTask_,
+  updateStatus: updateStatus_,
+  editTask: editTask_,
+  reassignTask: reassignTask_,
+  cancelTask: cancelTask_,
+  approveException: approveException_,
+  setShipping: setShipping_,
+  uploadPhoto: uploadPhoto_,
+  deletePhoto: deletePhoto_,
+  getThumbs: getThumbs_,
+  getPhoto: getPhoto_,
+  uploadAttachment: uploadAttachment_,
+  deleteAttachment: deleteAttachment_,
+  getAttachment: getAttachment_,
+  pollEvents: pollEvents_
+};
+
+/* ============================== Diagnostics ============================== */
+
+/** บันทึกข้อผิดพลาดจากหน้าเว็บลงชีต Client_Log (จำกัด 30 ครั้ง/นาที) */
+function clientLog_(p) {
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get('clog') || 0);
+  if (n > 30) return false;
+  cache.put('clog', String(n + 1), 60);
+  ensureSheet_('Client_Log');
+  append_('Client_Log', {
+    Timestamp: now_(), Version: String(p.version || '').slice(0, 30), Stage: String(p.stage || '').slice(0, 80),
+    Message: String(p.message || '').slice(0, 1000), Detail: String(p.detail || '').slice(0, 3000), UserAgent: String(p.ua || '').slice(0, 300)
+  });
+  return true;
+}
+
+/** เปิด .../exec?diag=1 เพื่อทดสอบระบบหลังบ้าน (ไม่แสดงข้อมูลออเดอร์ แสดงแค่จำนวนและเวลา) */
+function diag_() {
+  const out = { version: APP_VERSION, time: now_(), steps: [] };
+  const step = function (name, fn) {
+    const t0 = Date.now();
+    try { const r = fn(); out.steps.push({ step: name, ok: true, ms: Date.now() - t0, result: r }); }
+    catch (e) { out.steps.push({ step: name, ok: false, ms: Date.now() - t0, error: String(e && e.message || e) }); }
+  };
+  MEMO_ = {};
+  step('openSpreadsheet', function () { return ss_().getName(); });
+  step('sheets', function () { return ss_().getSheets().map(function (s) { return s.getName() + ':' + s.getLastRow(); }); });
+  step('settings', function () { return Object.keys(settings_()).length + ' keys'; });
+  step('employees', function () { return activeEmployees_().length + ' active'; });
+  step('photoFolder', function () { return rootFolder_().getName(); });
+  step('loginList', function () { return loginList_().length; });
+  step('bootstrapAsManager', function () {
+    const m = activeEmployees_().filter(function (x) { return x.role !== ROLE.PACKER; })[0];
+    if (!m) return 'no manager';
+    const b = bootstrap_(m, { filters: { status: 'open' } });
+    return { mine: b.mine.length, board: b.board ? b.board.tasks.length : 0, jsonKB: Math.round(JSON.stringify(b).length / 1024) };
+  });
+  step('bootstrapAsPacker', function () {
+    const p = activeEmployees_().filter(function (x) { return x.role === ROLE.PACKER; })[0];
+    if (!p) return 'no packer';
+    const b = bootstrap_(p, {});
+    return { mine: b.mine.length, jsonKB: Math.round(JSON.stringify(b).length / 1024) };
+  });
+  out.ok = out.steps.every(function (s) { return s.ok; });
+  return ContentService.createTextOutput(JSON.stringify(out, null, 2)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ============================== Setup ============================== */
+
+/**
+ * รันครั้งแรกจากตัวแก้ไข Apps Script (เลือกฟังก์ชัน setup แล้วกด Run)
+ * สร้างชีต/หัวตาราง/ค่าตั้งต้น/โฟลเดอร์รูป — รันซ้ำได้ ไม่ลบข้อมูลเดิม
+ */
+function setup() {
+  const me = Session.getEffectiveUser().getEmail();
+  if (!me || Session.getActiveUser().getEmail() !== me) throw new Error('setup ต้องรันจากตัวแก้ไข Apps Script โดยเจ้าของสคริปต์เท่านั้น');
+
+  const ss = ss_();
+  Object.keys(SCHEMA).forEach(function (name) {
+    const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    if (sh.getMaxRows() < 1000) sh.insertRowsAfter(sh.getMaxRows(), 1000 - sh.getMaxRows());
+    const lastCol = sh.getLastColumn();
+    const headers = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+    while (headers.length && !headers[headers.length - 1]) headers.pop();
+    SCHEMA[name].forEach(function (h) { if (headers.indexOf(h) < 0) headers.push(h); });
+    if (sh.getMaxColumns() < headers.length) sh.insertColumnsAfter(sh.getMaxColumns(), headers.length - sh.getMaxColumns());
+    sh.getRange(1, 1, 1, headers.length).setValues([headers])
+      .setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    // เก็บทุกค่าเป็นข้อความ เพื่อไม่ให้ Sheets แปลงวันที่/ตัวเลข/สูตรเอง
+    headers.forEach(function (h, i) {
+      if (name === 'Employees' && h === 'Active') return;
+      sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+    });
+  });
+
+  // Employees — ตัวอย่างผู้ใช้ (แก้ชื่อ/PIN ในชีตได้ทันที PIN จะถูกเข้ารหัสอัตโนมัติเมื่อเข้าสู่ระบบครั้งแรก)
+  const emp = table_('Employees');
+  const activeCol = emp.headers.indexOf('Active') + 1;
+  const roleCol = emp.headers.indexOf('Role') + 1;
+  emp.sh.getRange(2, activeCol, 300, 1).insertCheckboxes();
+  emp.sh.getRange(2, roleCol, 300, 1).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInList(['ผู้ดูแล', 'หัวหน้างาน', 'พนักงานแพ็ก'], true).setAllowInvalid(true).build());
+  if (!emp.rows.some(function (r) { return r.Name; })) {
+    const seed = [
+      ['E001', 'ผู้ดูแลระบบ', 'ผู้ดูแล', '111111'],
+      ['E002', 'หัวหน้างาน', 'หัวหน้างาน', '222222'],
+      ['E003', 'พนักงานแพ็ก 1', 'พนักงานแพ็ก', '333333'],
+      ['E004', 'พนักงานแพ็ก 2', 'พนักงานแพ็ก', '444444']
+    ];
+    seed.forEach(function (s, i) {
+      const row = emp.headers.map(function (h) {
+        return { EmployeeId: s[0], Name: s[1], Role: s[2], PIN: s[3], Active: true }[h];
+      }).map(function (v) { return v === undefined ? '' : v; });
+      emp.sh.getRange(2 + i, 1, 1, row.length).setValues([row]);
+    });
+  }
+
+  // Settings — เพิ่มเฉพาะคีย์ที่ยังไม่มี
+  const st = table_('Settings');
+  const have = {};
+  st.rows.forEach(function (r) { if (r.Key) have[String(r.Key).trim()] = r; });
+  DEFAULT_SETTINGS.forEach(function (d) {
+    if (!have[d[0]]) append_('Settings', { Key: d[0], Value: d[1], Description: d[2] });
+  });
+  CacheService.getScriptCache().remove('settings');
+
+  // โฟลเดอร์รูปใน Google Drive (ผู้ใช้ดูรูปผ่านระบบที่ตรวจสิทธิ์เท่านั้น)
+  const t = table_('Settings');
+  const row = t.rows.filter(function (r) { return r.Key === 'PHOTO_FOLDER_ID'; })[0];
+  const id = s_(row && row.Value).trim() || PHOTO_FOLDER_ID;
+  let folder;
+  try { folder = DriveApp.getFolderById(id); folder.getName(); } catch (e) {
+    throw new Error('เปิดโฟลเดอร์รูป ' + id + ' ไม่ได้ — บัญชีที่รันสคริปต์ต้องมีสิทธิ์ "ผู้แก้ไข" ในโฟลเดอร์นี้');
+  }
+  if (s_(row.Value).trim() !== id) setCell_(t, row, 'Value', id);
+  Logger.log('โฟลเดอร์เก็บรูป: ' + folder.getName() + ' — ' + folder.getUrl());
+  CacheService.getScriptCache().remove('settings');
+  CacheService.getScriptCache().remove('emps');
+  Logger.log('setup เสร็จแล้ว — ตรวจชีต Employees เปลี่ยนชื่อและ PIN ก่อนใช้งานจริง จากนั้น Deploy เป็น Web app');
+}
+
+/* ============================== Sheet helpers ============================== */
+
+/* ความเร็ว: อ่านแต่ละชีตครั้งเดียวต่อคำขอ (ล้างเมื่อเขียน/เข้า lock) */
+let MEMO_ = {};
+let SS_ = null;
+function ss_() { return SS_ || (SS_ = SpreadsheetApp.openById(SPREADSHEET_ID)); }
+
+function sheet_(name) {
+  const key = 'sh:' + name;
+  if (MEMO_[key]) return MEMO_[key];
+  const sh = ss_().getSheetByName(name);
+  if (!sh) throw err_('ไม่พบชีต "' + name + '" กรุณารันฟังก์ชัน setup ก่อน');
+  return (MEMO_[key] = sh);
+}
+
+function table_(name) {
+  const key = 'tb:' + name;
+  if (MEMO_[key]) return MEMO_[key];
+  return (MEMO_[key] = readTable_(name));
+}
+
+function readTable_(name) {
+  const sh = sheet_(name);
+  const values = sh.getDataRange().getValues();
+  const headers = (values.shift() || []).map(String);
+  const rows = values.map(function (r, i) {
+    const o = { _row: i + 2, _raw: r };
+    headers.forEach(function (h, j) { if (h) o[h] = r[j]; });
+    return o;
+  });
+  return { sh: sh, headers: headers, rows: rows };
+}
+
+/** แปลงค่าก่อนเขียนลงเซลล์ข้อความ: ใส่ ' นำหน้าค่าที่ขึ้นต้นด้วย = + - @ เพื่อกันการตีความเป็นสูตร (อ่านกลับได้ค่าเดิม) */
+function toCell_(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd HH:mm:ss');
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  const s = String(v);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+function append_(name, obj) {
+  const sh = sheet_(name);
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const row = headers.map(function (h) { return toCell_(obj[h]); });
+  const r = sh.getLastRow() + 1;
+  sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+  delete MEMO_['tb:' + name];
+}
+
+/** สร้างชีตพร้อมหัวตารางให้อัตโนมัติถ้ายังไม่มี (ไม่ต้องรัน setup ใหม่) */
+function ensureSheet_(name) {
+  if (MEMO_['ok:' + name]) return;
+  const ss = ss_();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    const h = SCHEMA[name];
+    sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 1, sh.getMaxRows() - 1, h.length).setNumberFormat('@');
+    delete MEMO_['sh:' + name];
+  }
+  MEMO_['ok:' + name] = true;
+}
+function hasSheet_(name) {
+  if (MEMO_['ok:' + name]) return true;
+  const ok = !!ss_().getSheetByName(name);
+  if (ok) MEMO_['ok:' + name] = true;
+  return ok;
+}
+
+/** เพิ่มหัวคอลัมน์ที่ยังไม่มีให้อัตโนมัติ (ระบบเดิมที่ยังไม่ได้รัน setup ใหม่ก็ใช้ได้ทันที) */
+function ensureHeader_(name, header) {
+  const sh = sheet_(name);
+  const lastCol = sh.getLastColumn();
+  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
+  if (headers.indexOf(header) >= 0) return;
+  if (sh.getMaxColumns() <= lastCol) sh.insertColumnsAfter(lastCol, 1);
+  sh.getRange(1, lastCol + 1).setValue(header).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
+  sh.getRange(2, lastCol + 1, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@');
+  delete MEMO_['tb:' + name];
+}
+
+function save_(t, obj) {
+  const row = t.headers.map(function (h, j) { return h ? toCell_(obj[h]) : obj._raw[j]; });
+  t.sh.getRange(obj._row, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+}
+
+function setCell_(t, obj, col, val) {
+  const c = t.headers.indexOf(col);
+  if (c < 0 || !obj) return;
+  t.sh.getRange(obj._row, c + 1).setValue(toCell_(val));
+  obj[col] = val;
+}
+
+function s_(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd HH:mm:ss');
+  return String(v);
+}
+function truthy_(v) { return v === true || /^(true|ใช่|yes|y|1)$/i.test(String(v).trim()); }
+function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
+function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+function daysAgo_(n) { return Utilities.formatDate(new Date(Date.now() - n * 864e5), TZ, 'yyyy-MM-dd'); }
+function newId_(prefix) {
+  return prefix + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+function ok_(data) { return JSON.stringify({ ok: true, data: data }); }
+function err_(msg, code) { const e = new Error(msg); e.code = code || ''; return e; }
+
+/**
+ * กันการบันทึกซ้ำ (กดซ้ำ / ส่งคำขอเดิมซ้ำ): คำขอที่มี requestId เดิมของผู้ใช้เดียวกันภายใน 10 นาที
+ * จะได้ผลลัพธ์เดิมกลับไปโดยไม่บันทึกซ้ำ — ระหว่างกำลังบันทึก คำขอซ้ำจะถูกปฏิเสธ
+ */
+function once_(user, p, fn) {
+  const rid = String((p && p.requestId) || '').replace(/[^\w-]/g, '').slice(0, 64);
+  if (!rid) return fn();
+  const key = 'req_' + user.id + '_' + rid;
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get(key);
+  if (hit === '__pending__') throw err_('รายการนี้กำลังบันทึกอยู่ กรุณารอสักครู่', 'PENDING');
+  if (hit) return JSON.parse(hit);
+  cache.put(key, '__pending__', 120);
+  let out;
+  try { out = fn(); } catch (e) { cache.remove(key); throw e; }
+  try { cache.put(key, JSON.stringify(out === undefined ? null : out), 600); } catch (e) { cache.remove(key); }
+  return out;
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw err_('ระบบกำลังบันทึกข้อมูลของผู้อื่น กรุณาลองใหม่อีกครั้ง');
+  // ข้อมูลที่อ่านก่อนเข้า lock อาจเก่า — อ่านใหม่ภายใน lock เสมอ
+  Object.keys(MEMO_).forEach(function (k) { if (k.indexOf('tb:') === 0) delete MEMO_[k]; });
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function settings_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('settings');
+  if (hit) return JSON.parse(hit);
+  const o = {};
+  table_('Settings').rows.forEach(function (r) {
+    if (r.Key) o[String(r.Key).trim()] = s_(r.Value).trim();
+  });
+  cache.put('settings', JSON.stringify(o), 60);
+  return o;
+}
+
+function requiredCats_() {
+  const v = settings_().REQUIRED_PHOTO_CATEGORIES;
+  if (v === undefined) return PHOTO_CATS.slice();
+  return String(v).split(',').map(function (x) { return x.trim(); })
+    .filter(function (x) { return PHOTO_CATS.indexOf(x) >= 0; });
+}
+
+/* ============================== Auth ============================== */
+
+function normRole_(v) {
+  const s = String(v || '').toLowerCase();
+  if (/admin|ผู้ดูแล/.test(s)) return ROLE.ADMIN;
+  if (/super|หัวหน้า/.test(s)) return ROLE.SUP;
+  return ROLE.PACKER;
+}
+
+function empOut_(r) {
+  return {
+    id: s_(r.EmployeeId), name: s_(r.Name), role: normRole_(r.Role),
+    email: s_(r.Email).trim(), lineUserId: s_(r.LineUserId).trim()
+  };
+}
+
+/** รายชื่อพนักงานที่ใช้งานอยู่ — cache 2 นาที (แก้ชีต Employees แล้วมีผลภายใน 2 นาที หรือทันทีเมื่อมีคนเปิดหน้าเข้าสู่ระบบ) */
+function activeEmployees_() {
+  if (MEMO_.emps) return MEMO_.emps;
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('emps');
+  if (hit) return (MEMO_.emps = JSON.parse(hit));
+  const list = table_('Employees').rows
+    .filter(function (r) { return r.EmployeeId && r.Name && truthy_(r.Active); })
+    .map(empOut_);
+  try { cache.put('emps', JSON.stringify(list), 120); } catch (e) { /* ใหญ่เกิน cache */ }
+  return (MEMO_.emps = list);
+}
+function clearEmpCache_() { CacheService.getScriptCache().remove('emps'); delete MEMO_.emps; }
+
+function hashPin_(pin, salt) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + pin, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function loginList_() {
+  clearEmpCache_(); // หน้าเข้าสู่ระบบอ่านชีตสดเสมอ
+  // สร้างรหัสพนักงานอัตโนมัติให้แถวที่ผู้ดูแลเพิ่มเฉพาะชื่อ
+  let t = table_('Employees');
+  if (t.rows.some(function (r) { return r.Name && !r.EmployeeId; })) {
+    withLock_(function () {
+      t = table_('Employees');
+      t.rows.forEach(function (r) { if (r.Name && !r.EmployeeId) setCell_(t, r, 'EmployeeId', newId_('E')); });
+    });
+  }
+  return t.rows
+    .filter(function (r) { return r.EmployeeId && r.Name && truthy_(r.Active); })
+    .map(function (r) { const e = empOut_(r); return { id: e.id, name: e.name, roleLabel: ROLE_LABEL[e.role] }; });
+}
+
+function login_(p) {
+  const id = String(p.employeeId || '');
+  const pin = String(p.pin || '').trim();
+  if (!id || !pin) throw err_('กรุณาเลือกชื่อและกรอก PIN');
+  const cache = CacheService.getScriptCache();
+  const fk = 'fail_' + id;
+  const fails = Number(cache.get(fk) || 0);
+  if (fails >= 5) throw err_('กรอก PIN ผิดหลายครั้ง กรุณารอ 15 นาทีแล้วลองใหม่', 'PIN_LOCKED');
+  // จำกัดรวมทั้งระบบ — กันการสุ่ม PIN ไล่ทีละชื่อ
+  const gk = 'fail_all';
+  const gfails = Number(cache.get(gk) || 0);
+  if (gfails >= 30) throw err_('มีการกรอก PIN ผิดจำนวนมาก ระบบพักการเข้าสู่ระบบชั่วคราว 15 นาที', 'PIN_LOCKED');
+
+  const t = table_('Employees');
+  const r = t.rows.filter(function (x) { return s_(x.EmployeeId) === id && truthy_(x.Active); })[0];
+  if (!r) throw err_('ไม่พบผู้ใช้งาน หรือบัญชีถูกปิดใช้งาน');
+  const stored = s_(r.PIN).trim();
+  if (!stored) throw err_('ยังไม่ได้ตั้ง PIN ให้ผู้ใช้นี้ กรุณาติดต่อผู้ดูแล');
+
+  let good = false;
+  if (stored.indexOf('h$') === 0) {
+    const parts = stored.split('$');
+    good = hashPin_(pin, parts[1]) === parts[2];
+  } else {
+    good = stored === pin;
+    if (good) {
+      const salt = Utilities.getUuid().slice(0, 8);
+      setCell_(t, r, 'PIN', 'h$' + salt + '$' + hashPin_(pin, salt));
+    }
+  }
+  if (!good) {
+    cache.put(fk, String(fails + 1), 900);
+    cache.put(gk, String(gfails + 1), 900);
+    const left = 5 - (fails + 1);
+    throw err_(left > 0 ? 'PIN ไม่ถูกต้อง (เหลือ ' + left + ' ครั้ง)' : 'กรอก PIN ผิดครบ 5 ครั้ง กรุณารอ 15 นาทีแล้วลองใหม่', left > 0 ? 'PIN_INVALID' : 'PIN_LOCKED');
+  }
+  cache.remove(fk);
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  cache.put('sess_' + token, id, SESSION_SECONDS);
+  setCell_(t, r, 'LastLoginAt', now_());
+  return { token: token };
+}
+
+function auth_(token) {
+  if (!token) throw err_('กรุณาเข้าสู่ระบบ', 'AUTH');
+  const cache = CacheService.getScriptCache();
+  const id = cache.get('sess_' + token);
+  if (!id) throw err_('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่', 'AUTH');
+  const e = activeEmployees_().filter(function (x) { return x.id === id; })[0];
+  if (!e) {
+    cache.remove('sess_' + token);
+    throw err_('บัญชีนี้ถูกปิดใช้งาน', 'AUTH');
+  }
+  cache.put('sess_' + token, id, SESSION_SECONDS);
+  return e;
+}
+
+function isMgr_(user) { return user.role === ROLE.ADMIN || user.role === ROLE.SUP; }
+function requireMgr_(user) { if (!isMgr_(user)) throw err_('เฉพาะผู้ดูแลหรือหัวหน้างานเท่านั้น'); }
+/** ทุกคนมองเห็นออเดอร์ทั้งหมดได้ (อ่านอย่างเดียว) — การแก้ไข/อัปเดตสถานะยังจำกัดเฉพาะผู้รับงาน */
+function canSee_(user, r) { return true; }
+function canUpload_(user, r) {
+  const st = s_(r.Status);
+  if (st === ST.CANCELLED) return false;
+  if (isMgr_(user)) return true;
+  return s_(r.AssigneeId) === user.id && st !== ST.WAITING && st !== ST.PACKED;
+}
+
+/* ============================== Data shaping ============================== */
+
+function photoIndex_() {
+  const counts = {};
+  table_('Task_Photos').rows.forEach(function (p) {
+    if (!p.TaskId || truthy_(p.Deleted)) return;
+    const c = counts[p.TaskId] || (counts[p.TaskId] = {});
+    c[p.Category] = (c[p.Category] || 0) + 1;
+  });
+  return counts;
+}
+
+/** จำนวนไฟล์แนบจากผู้สั่งงานต่องาน */
+function fileIndex_() {
+  const counts = {};
+  if (!hasSheet_('Task_Files')) return counts;
+  table_('Task_Files').rows.forEach(function (f) {
+    if (f.TaskId && !truthy_(f.Deleted)) counts[f.TaskId] = (counts[f.TaskId] || 0) + 1;
+  });
+  return counts;
+}
+
+function isOverdue_(r, today) {
+  const due = s_(r.DueDate).slice(0, 10);
+  const st = s_(r.Status);
+  return !!due && st !== ST.PACKED && st !== ST.CANCELLED && today > due;
+}
+
+function taskOut_(r, ctx, full) {
+  const counts = ctx.counts[r.TaskId] || {};
+  const missing = ctx.required.filter(function (c) { return !counts[c]; });
+  const raw = s_(r.RawText);
+  return {
+    id: s_(r.TaskId), company: s_(r.Company), createdAt: s_(r.CreatedAt), createdById: s_(r.CreatedById), createdByName: s_(r.CreatedByName),
+    assigneeId: s_(r.AssigneeId), assigneeName: s_(r.AssigneeName),
+    rawText: full ? raw : raw.slice(0, 600), truncated: !full && raw.length > 600,
+    priority: s_(r.Priority) || 'ปกติ', dueDate: s_(r.DueDate).slice(0, 10), note: s_(r.Note),
+    status: s_(r.Status), statusAt: s_(r.StatusUpdatedAt), statusBy: s_(r.StatusUpdatedBy),
+    acceptedAt: s_(r.AcceptedAt), packedAt: s_(r.PackedAt), problemNote: s_(r.ProblemNote),
+    shipping: s_(r.ShippingStatus) || SHIP.NO, shippedAt: s_(r.ShippedAt), shippedBy: s_(r.ShippedBy),
+    exceptionReason: s_(r.ExceptionReason), exceptionBy: s_(r.ExceptionBy), exceptionAt: s_(r.ExceptionAt),
+    cancelReason: s_(r.CancelReason), updatedAt: s_(r.UpdatedAt), version: Number(r.Version) || 1,
+    photoCounts: counts, missing: missing, overdue: isOverdue_(r, ctx.today),
+    attachCount: (ctx.files && ctx.files[r.TaskId]) || 0
+  };
+}
+
+function ctx_() { return { counts: photoIndex_(), files: fileIndex_(), required: requiredCats_(), today: today_() }; }
+
+function findTask_(t, id) {
+  const r = t.rows.filter(function (x) { return s_(x.TaskId) === String(id || ''); })[0];
+  if (!r) throw err_('ไม่พบงานนี้ (อาจถูกลบออกจากชีต)');
+  return r;
+}
+
+function log_(taskId, user, action, from, to, assignee, detail) {
+  append_('Task_Status_Log', {
+    LogId: newId_('L'), TaskId: taskId, Timestamp: now_(), ActorId: user.id, ActorName: user.name,
+    Action: action, FromStatus: from || '', ToStatus: to || '',
+    // 1 เซลล์เก็บได้ไม่เกิน 50,000 ตัวอักษร (เช่น ข้อความเดิมตอนแก้ไขงานยาว ๆ)
+    AssigneeId: assignee ? assignee.id : '', AssigneeName: assignee ? assignee.name : '', Detail: String(detail || '').slice(0, MAX_TEXT)
+  });
+}
+
+/** อ่าน-แก้-เขียนงานภายใต้ lock พร้อมตรวจ version กันข้อมูลชนกัน */
+function mutateTask_(user, p, fn) {
+  return withLock_(function () {
+    const t = table_('Tasks');
+    const r = findTask_(t, p.taskId);
+    if (!canSee_(user, r)) throw err_('คุณไม่มีสิทธิ์ในงานนี้');
+    if (p.version !== undefined && p.version !== null && p.version !== '' &&
+        Number(p.version) !== (Number(r.Version) || 1)) {
+      throw err_('งานนี้เพิ่งถูกแก้ไขโดยผู้อื่น ระบบโหลดข้อมูลล่าสุดให้แล้ว กรุณาตรวจสอบอีกครั้ง', 'CONFLICT');
+    }
+    const result = fn(r, t) || {};
+    r.Version = (Number(r.Version) || 1) + 1;
+    r.UpdatedAt = now_();
+    save_(t, r);
+    return result;
+  });
+}
+
+/* ============================== Actions ============================== */
+
+/** โหลดครั้งเดียวได้ครบ: ค่าตั้งต้น + งานของฉัน + ภาพรวม (ลดการเรียกเซิร์ฟเวอร์ตอนเปิดแอป) */
+function bootstrap_(user, p) {
+  const st = settings_();
+  const out = {
+    user: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABEL[user.role] },
+    appName: st.APP_NAME || DEFAULT_SETTINGS[0][1], version: APP_VERSION,
+    statuses: ST, workflow: WORKFLOW, workStatuses: WORK_STATUSES, inProgress: IN_PROGRESS,
+    priorities: PRIORITIES, ship: SHIP, photoCats: PHOTO_CATS, required: requiredCats_(), companies: COMPANIES,
+    pollSeconds: Math.max(15, Number(st.POLL_SECONDS) || 30),
+    doneDays: Number(st.DONE_VISIBLE_DAYS) || 7,
+    employees: []
+  };
+  if (isMgr_(user)) {
+    const open = {};
+    table_('Tasks').rows.forEach(function (r) {
+      const s = s_(r.Status);
+      if (r.TaskId && s !== ST.PACKED && s !== ST.CANCELLED) open[r.AssigneeId] = (open[r.AssigneeId] || 0) + 1;
+    });
+    out.employees = activeEmployees_().map(function (e) {
+      return { id: e.id, name: e.name, role: e.role, roleLabel: ROLE_LABEL[e.role], openCount: open[e.id] || 0 };
+    });
+    out.board = listTasks_(user, (p && p.filters) || { status: 'open' });
+  }
+  out.mine = listTasks_(user, { mine: true }).tasks;
+  return out;
+}
+
+function matchStatus_(o, key) {
+  switch (key) {
+    case '': return o.status !== ST.CANCELLED;
+    case 'open': return o.status !== ST.PACKED && o.status !== ST.CANCELLED;
+    case 'waiting': return o.status === ST.WAITING;
+    case 'inprogress': return IN_PROGRESS.indexOf(o.status) >= 0;
+    case 'packed': return o.status === ST.PACKED;
+    case 'problem': return o.status === ST.PROBLEM;
+    case 'overdue': return o.overdue;
+    case 'cancelled': return o.status === ST.CANCELLED;
+    default: return o.status === key;
+  }
+}
+
+function listTasks_(user, f) {
+  const ctx = ctx_();
+  const all = table_('Tasks').rows.filter(function (r) { return r.TaskId; });
+
+  // หน้างานแพ็ก: ทุกคนเห็นออเดอร์ทั้งหมดที่ยังไม่ยกเลิก (งานที่แพ็กเสร็จแล้วแสดงย้อนหลัง DONE_VISIBLE_DAYS วัน)
+  if (!isMgr_(user) || f.mine) {
+    const cutoff = daysAgo_(Number(settings_().DONE_VISIBLE_DAYS) || 7);
+    const tasks = all.filter(function (r) {
+      const st = s_(r.Status);
+      if (st === ST.CANCELLED) return false;
+      return st !== ST.PACKED || s_(r.PackedAt).slice(0, 10) >= cutoff;
+    }).map(function (r) { return taskOut_(r, ctx, false); });
+    return { tasks: tasks };
+  }
+
+  const q = String(f.q || '').trim().toLowerCase();
+  const from = String(f.dateFrom || ''), to = String(f.dateTo || '');
+  const company = COMPANIES.indexOf(f.company) >= 0 ? f.company : '';
+  const base0 = all.filter(function (r) {
+    const d = s_(r.CreatedAt).slice(0, 10);
+    if (from && d < from) return false;
+    if (to && d > to) return false;
+    if (f.assigneeId === POOL_ID) { if (s_(r.AssigneeId)) return false; }
+    else if (f.assigneeId && s_(r.AssigneeId) !== f.assigneeId) return false;
+    if (f.shipping && (s_(r.ShippingStatus) || SHIP.NO) !== f.shipping) return false;
+    if (q) {
+      const hay = [r.RawText, r.Note, r.AssigneeName, r.CreatedByName, r.ProblemNote, r.Status, r.Company].map(s_).join('\n').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }).map(function (r) { return taskOut_(r, ctx, false); });
+
+  // สรุปแยกบริษัท (ไม่ขึ้นกับบริษัทที่เลือก เพื่อให้เห็นภาพรวมทุกบริษัทเสมอ)
+  const byCompany = COMPANIES.map(function (c) { return { code: c, total: 0, open: 0, problem: 0, packed: 0 }; });
+  base0.forEach(function (o) {
+    const c = byCompany[COMPANIES.indexOf(o.company)];
+    if (!c || o.status === ST.CANCELLED) return;
+    c.total++;
+    if (o.status === ST.PACKED) c.packed++; else c.open++;
+    if (o.status === ST.PROBLEM) c.problem++;
+  });
+  const base = company ? base0.filter(function (o) { return o.company === company; }) : base0;
+
+  const sum = { total: 0, waiting: 0, inprogress: 0, packed: 0, problem: 0, overdue: 0, cancelled: 0 };
+  const byEmp = {};
+  base.forEach(function (o) {
+    if (o.status === ST.CANCELLED) { sum.cancelled++; return; }
+    const key = o.assigneeId || POOL_ID;
+    const e = byEmp[key] || (byEmp[key] = {
+      id: key, name: o.assigneeId ? o.assigneeName : 'รอคนรับ (ทุกคน)', total: 0, waiting: 0, inprogress: 0, packed: 0, problem: 0, overdue: 0
+    });
+    sum.total++; e.total++;
+    ['waiting', 'inprogress', 'packed', 'problem', 'overdue'].forEach(function (k) {
+      if (matchStatus_(o, k)) { sum[k]++; e[k]++; }
+    });
+  });
+
+  const limit = Number(settings_().LIST_LIMIT) || 300;
+  const list = base.filter(function (o) { return matchStatus_(o, f.status || ''); })
+    .sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0; });
+  return {
+    summary: sum, byCompany: byCompany,
+    byEmployee: Object.keys(byEmp).map(function (k) { return byEmp[k]; })
+      .sort(function (a, b) { return b.total - a.total; }),
+    matched: list.length,
+    tasks: list.slice(0, limit)
+  };
+}
+
+function getTask_(user, p) {
+  const r = findTask_(table_('Tasks'), p.taskId);
+  if (!canSee_(user, r)) throw err_('คุณไม่มีสิทธิ์ดูงานนี้');
+  const st = s_(r.Status);
+  const photos = table_('Task_Photos').rows
+    .filter(function (x) { return s_(x.TaskId) === s_(r.TaskId) && !truthy_(x.Deleted); })
+    .map(function (x) {
+      const mine = s_(x.UploadedById) === user.id;
+      return {
+        id: s_(x.PhotoId), category: s_(x.Category), uploadedById: s_(x.UploadedById),
+        uploadedByName: s_(x.UploadedByName), uploadedAt: s_(x.UploadedAt),
+        canDelete: st !== ST.CANCELLED && (isMgr_(user) ||
+          (mine && s_(r.AssigneeId) === user.id && st !== ST.PACKED))
+      };
+    });
+  const counts = {};
+  photos.forEach(function (x) { counts[x.category] = (counts[x.category] || 0) + 1; });
+  const c = { counts: {}, required: requiredCats_(), today: today_() };
+  c.counts[r.TaskId] = counts;
+  const log = table_('Task_Status_Log').rows
+    .filter(function (x) { return s_(x.TaskId) === s_(r.TaskId); })
+    .map(function (x) {
+      return {
+        at: s_(x.Timestamp), actor: s_(x.ActorName), action: s_(x.Action), from: s_(x.FromStatus),
+        to: s_(x.ToStatus), assignee: s_(x.AssigneeName), detail: s_(x.Detail)
+      };
+    });
+  const files = attachmentsOf_(s_(r.TaskId)).map(function (f) { return fileOut_(f, user, r); });
+  c.files = {}; c.files[r.TaskId] = files.length;
+  // แนบรูปย่อที่อยู่ใน cache มาด้วยเลย (ไม่อ่าน Drive) — ที่เหลือหน้าเว็บค่อยขอผ่าน getThumbs
+  let thumbs = {};
+  const ids = photos.map(function (x) { return x.id; })
+    .concat(files.filter(function (f) { return f.isImage; }).map(function (f) { return f.id; }));
+  if (ids.length) {
+    const hits = CacheService.getScriptCache().getAll(ids.map(function (id) { return 'th_' + id; }));
+    ids.forEach(function (id) { if (hits['th_' + id]) thumbs[id] = hits['th_' + id]; });
+  }
+  return {
+    task: taskOut_(r, c, true), photos: photos, files: files, log: log,
+    canUpload: canUpload_(user, r), canAttach: isMgr_(user) && s_(r.Status) !== ST.CANCELLED, thumbs: thumbs
+  };
+}
+
+/* ============================== Attachments (ไฟล์แนบจากผู้สั่งงาน) ============================== */
+
+function attachmentsOf_(taskId) {
+  if (!hasSheet_('Task_Files')) return [];
+  return table_('Task_Files').rows.filter(function (f) { return s_(f.TaskId) === taskId && !truthy_(f.Deleted); });
+}
+function fileOut_(f, user, r) {
+  const mime = s_(f.MimeType);
+  return {
+    id: s_(f.FileRowId), name: s_(f.Name), mime: mime, size: Number(f.Size) || 0,
+    isImage: /^image\//.test(mime) && !!s_(f.ThumbFileId),
+    uploadedByName: s_(f.UploadedByName), uploadedAt: s_(f.UploadedAt),
+    canDelete: isMgr_(user) && s_(r.Status) !== ST.CANCELLED
+  };
+}
+function parseAnyDataUrl_(s, name, max) {
+  const m = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(String(s || ''));
+  if (!m || !m[2]) throw err_('ไฟล์ไม่ถูกต้อง');
+  const bytes = Utilities.base64Decode(m[3]);
+  if (bytes.length > max) throw err_('ไฟล์ "' + name + '" ใหญ่เกิน ' + Math.round(max / 1048576) + ' MB');
+  return Utilities.newBlob(bytes, m[1] || 'application/octet-stream', name);
+}
+/** โฟลเดอร์ Drive ของงาน (สร้างครั้งแรกที่มีการแนบ) */
+function taskFolder_(taskId) {
+  return withLock_(function () {
+    const t = table_('Tasks');
+    const r = findTask_(t, taskId);
+    let folder = null;
+    if (s_(r.PhotoFolderId)) { try { folder = DriveApp.getFolderById(s_(r.PhotoFolderId)); } catch (e) { folder = null; } }
+    if (!folder) {
+      folder = rootFolder_().createFolder(s_(r.CreatedAt).slice(0, 10) + '_' + (s_(r.Company) || 'งาน') + '_' + s_(r.TaskId));
+      setCell_(t, r, 'PhotoFolderId', folder.getId());
+    }
+    return { folder: folder, row: r };
+  });
+}
+
+function uploadAttachment_(user, p) {
+  requireMgr_(user);
+  return once_(user, p, function () { return uploadAttachmentOnce_(user, p); });
+}
+function uploadAttachmentOnce_(user, p) {
+  const name = String(p.name || 'ไฟล์แนบ').replace(/[\\/:*?"<>|]/g, '_').slice(0, 150);
+  const blob = parseAnyDataUrl_(p.data, name, MAX_ATTACH_BYTES);
+  const thumb = p.thumb ? parseDataUrl_(p.thumb, 'thumb_' + name + '.jpg') : null;
+  const tf = taskFolder_(p.taskId);
+  if (s_(tf.row.Status) === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
+  const f1 = tf.folder.createFile(blob.setName('ไฟล์แนบ_' + name));
+  f1.setDescription('ไฟล์แนบจากผู้สั่งงาน: ' + user.name + ' | งาน: ' + s_(tf.row.TaskId));
+  const f2 = thumb ? tf.folder.createFile(thumb) : null;
+  const row = {
+    FileRowId: newId_('A'), TaskId: s_(tf.row.TaskId), FileId: f1.getId(), ThumbFileId: f2 ? f2.getId() : '',
+    Name: name, MimeType: blob.getContentType(), Size: blob.getBytes().length, FileUrl: f1.getUrl(),
+    UploadedById: user.id, UploadedByName: user.name, UploadedAt: now_(), Deleted: 'FALSE'
+  };
+  withLock_(function () {
+    ensureSheet_('Task_Files');
+    append_('Task_Files', row);
+    log_(row.TaskId, user, 'แนบไฟล์คำสั่งงาน', '', '', null, name);
+  });
+  if (p.thumb) { try { CacheService.getScriptCache().put('th_' + row.FileRowId, p.thumb, 21600); } catch (e) { } }
+  return fileOut_(row, user, tf.row);
+}
+
+function deleteAttachment_(user, p) {
+  requireMgr_(user);
+  const ids = withLock_(function () {
+    ensureSheet_('Task_Files');
+    const t = table_('Task_Files');
+    const f = t.rows.filter(function (x) { return s_(x.FileRowId) === String(p.fileId || ''); })[0];
+    if (!f || truthy_(f.Deleted)) throw err_('ไม่พบไฟล์นี้ หรือถูกลบไปแล้ว');
+    f.Deleted = 'TRUE'; f.DeletedBy = user.name; f.DeletedAt = now_();
+    save_(t, f);
+    log_(s_(f.TaskId), user, 'ลบไฟล์แนบ', '', '', null, s_(f.Name));
+    return [s_(f.FileId), s_(f.ThumbFileId)];
+  });
+  ids.forEach(function (id) { try { if (id) DriveApp.getFileById(id).setTrashed(true); } catch (e) { } });
+  return true;
+}
+
+/** ดาวน์โหลด/เปิดไฟล์แนบ — ทุกคนที่เข้าสู่ระบบดูได้ (ไฟล์ใน Drive ยังเป็นส่วนตัว) */
+function getAttachment_(user, p) {
+  if (!hasSheet_('Task_Files')) throw err_('ไม่พบไฟล์');
+  const f = table_('Task_Files').rows.filter(function (x) { return s_(x.FileRowId) === String(p.fileId || ''); })[0];
+  if (!f || truthy_(f.Deleted)) throw err_('ไม่พบไฟล์นี้ หรือถูกลบไปแล้ว');
+  const blob = DriveApp.getFileById(s_(f.FileId)).getBlob();
+  return { name: s_(f.Name), mime: s_(f.MimeType), data: blobToDataUrl_(blob) };
+}
+
+function cleanDue_(v) {
+  v = String(v || '').trim();
+  if (!v) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw err_('รูปแบบวันครบกำหนดไม่ถูกต้อง');
+  return v;
+}
+function cleanPriority_(v) { return PRIORITIES.indexOf(v) >= 0 ? v : 'ปกติ'; }
+function checkText_(v) {
+  v = String(v == null ? '' : v);
+  if (!v.trim()) throw err_('กรุณาวางข้อความออเดอร์จาก LINE');
+  if (v.length > MAX_TEXT) throw err_('ข้อความยาวเกิน ' + MAX_TEXT + ' ตัวอักษร กรุณาแบ่งเป็นหลายงาน');
+  return v; // เก็บข้อความต้นฉบับตามที่วางทุกตัวอักษร
+}
+function findEmp_(id) {
+  const e = activeEmployees_().filter(function (x) { return x.id === String(id || ''); })[0];
+  if (!e) throw err_('ไม่พบพนักงานที่เลือก หรือบัญชีถูกปิดใช้งาน');
+  return e;
+}
+/** ผู้รับงาน: ว่าง / POOL_ID = ส่งให้ทุกคน (ใครกดรับก่อนได้งาน) */
+function pickAssignee_(id) {
+  id = String(id || '');
+  return (!id || id === POOL_ID) ? { id: '', name: POOL_LABEL, pool: true } : findEmp_(id);
+}
+/** ผู้ที่ต้องแจ้งเตือนเมื่อมีงาน: ส่งรายคน → คนนั้น, ส่งให้ทุกคน → พนักงานแพ็กทุกคน */
+function notifyTargets_(assignee) {
+  return assignee.pool ? activeEmployees_().filter(function (e) { return e.role === ROLE.PACKER; }) : [assignee];
+}
+
+function cleanCompany_(v) {
+  v = String(v || '').trim().toUpperCase();
+  if (COMPANIES.indexOf(v) < 0) throw err_('กรุณาเลือกบริษัท (' + COMPANIES.join(' / ') + ')');
+  return v;
+}
+
+function createTask_(user, p) {
+  requireMgr_(user);
+  const text = checkText_(p.rawText);
+  const company = cleanCompany_(p.company);
+  const assignee = pickAssignee_(p.assigneeId);
+  const priority = cleanPriority_(p.priority), due = cleanDue_(p.dueDate);
+  let created = false;
+  // ตรวจคำขอซ้ำภายใน lock — กดส่งซ้ำ / เน็ตหลุดแล้วส่งใหม่ จะไม่เกิดงานซ้ำ
+  const res = withLock_(function () {
+    return once_(user, p, function () {
+      const id = newId_('T');
+      const now = now_();
+      ensureHeader_('Tasks', 'Company');
+      append_('Tasks', {
+        TaskId: id, Company: company, CreatedAt: now, CreatedById: user.id, CreatedByName: user.name,
+        AssigneeId: assignee.id, AssigneeName: assignee.pool ? '' : assignee.name, RawText: text,
+        Priority: priority, DueDate: due, Note: String(p.note || '').trim(),
+        Status: ST.WAITING, StatusUpdatedAt: now, StatusUpdatedBy: user.name,
+        ShippingStatus: SHIP.NO, UpdatedAt: now, Version: 1
+      });
+      log_(id, user, 'สร้างงาน', '', ST.WAITING, assignee, '');
+      created = true;
+      return { taskId: id, assigneeName: assignee.name };
+    });
+  });
+  if (created) {
+    notify_(notifyTargets_(assignee), '[' + company + '] ' + (assignee.pool ? 'งานแพ็กใหม่ (ใครรับก่อนได้งาน) จาก ' : 'งานแพ็กใหม่จาก ') + user.name,
+      (priority !== 'ปกติ' ? '[' + priority + '] ' : '') + text.slice(0, 400));
+  }
+  return res;
+}
+
+/**
+ * รับงาน — คนกดรับมีได้เพียงคนเดียว (ตรวจภายใน lock)
+ * งานที่ส่งให้ทุกคน: ใครกดก่อนได้งาน | งานที่ระบุชื่อ: เฉพาะคนนั้น
+ */
+function acceptTask_(user, p) {
+  let from = '';
+  mutateTask_(user, { taskId: p.taskId }, function (r) {
+    from = s_(r.Status);
+    const owner = s_(r.AssigneeId);
+    if (from !== ST.WAITING) {
+      throw err_(owner === user.id ? 'คุณรับงานนี้ไปแล้ว'
+        : 'งานนี้ถูก ' + (s_(r.AssigneeName) || 'ผู้อื่น') + ' รับไปแล้ว', 'TAKEN');
+    }
+    if (owner && owner !== user.id) throw err_('งานนี้มอบหมายให้ ' + s_(r.AssigneeName) + ' เท่านั้น', 'TAKEN');
+    const now = now_();
+    r.AssigneeId = user.id; r.AssigneeName = user.name;
+    r.Status = ST.ACCEPTED; r.AcceptedAt = now; r.StatusUpdatedAt = now; r.StatusUpdatedBy = user.name;
+    log_(r.TaskId, user, 'รับงาน', from, ST.ACCEPTED, user, owner ? '' : 'รับจากงานส่วนกลาง');
+  });
+  return getTask_(user, p);
+}
+
+function updateStatus_(user, p) {
+  const to = String(p.status || '');
+  const note = String(p.note || '').trim();
+  if (WORK_STATUSES.indexOf(to) < 0) throw err_('สถานะไม่ถูกต้อง');
+  if (to === ST.PROBLEM && !note) throw err_('กรุณาระบุรายละเอียดปัญหา');
+  let notifyMgr = null;
+  mutateTask_(user, p, function (r) {
+    const from = s_(r.Status);
+    if (from === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
+    if (!isMgr_(user)) {
+      if (s_(r.AssigneeId) !== user.id) throw err_('งานนี้ไม่ได้มอบหมายให้คุณ');
+      if (from === ST.WAITING) throw err_('กรุณากด "รับงาน" ก่อน');
+      if (from === ST.PACKED) throw err_('งานแพ็กเสร็จแล้ว หากต้องแก้ไขกรุณาแจ้งหัวหน้างาน');
+    }
+    if (from === to) throw err_('สถานะเป็น "' + to + '" อยู่แล้ว');
+    // หัวหน้าย้อนสถานะงานที่แพ็กเสร็จแล้ว: ต้องยกเลิกสถานะจัดส่งก่อน และล้างเวลาแพ็กเสร็จ
+    if (from === ST.PACKED) {
+      if ((s_(r.ShippingStatus) || SHIP.NO) === SHIP.YES) throw err_('งานนี้บันทึกว่าจัดส่งแล้ว — กด "ยกเลิกสถานะจัดส่ง" ก่อนเปลี่ยนสถานะ');
+      r.PackedAt = '';
+    }
+    if (to === ST.PACKED && !s_(r.ExceptionAt)) {
+      const counts = {};
+      table_('Task_Photos').rows.forEach(function (x) {
+        if (s_(x.TaskId) === s_(r.TaskId) && !truthy_(x.Deleted)) counts[x.Category] = 1;
+      });
+      const missing = requiredCats_().filter(function (c) { return !counts[c]; });
+      if (missing.length) throw err_('ยังขาดรูปหลักฐาน: ' + missing.join(', ') + ' — แนบรูปให้ครบ หรือขอให้หัวหน้าอนุมัติข้อยกเว้น', 'PHOTO_MISSING');
+    }
+    const now = now_();
+    r.Status = to; r.StatusUpdatedAt = now; r.StatusUpdatedBy = user.name;
+    if (to === ST.PACKED) r.PackedAt = now;
+    if (to === ST.PROBLEM) r.ProblemNote = note;
+    if (from === ST.WAITING && !s_(r.AcceptedAt)) r.AcceptedAt = now;
+    // หมายเหตุ: ไม่แตะ ShippingStatus — การจัดส่งเป็นขั้นตอนแยกของหัวหน้างาน
+    log_(r.TaskId, user, 'เปลี่ยนสถานะ', from, to, null, note);
+    if (to === ST.PROBLEM || to === ST.PACKED) {
+      notifyMgr = {
+        subject: (to === ST.PROBLEM ? '⚠️ งานพบปัญหา' : '✅ แพ็กเสร็จแล้ว') + ' — ' + s_(r.AssigneeName),
+        body: (note ? 'รายละเอียด: ' + note + '\n\n' : '') + s_(r.RawText).slice(0, 300)
+      };
+    }
+  });
+  if (notifyMgr) notify_(managers_().filter(function (e) { return e.id !== user.id; }), notifyMgr.subject, notifyMgr.body);
+  return getTask_(user, p);
+}
+
+function editTask_(user, p) {
+  requireMgr_(user);
+  if (p.company !== undefined) withLock_(function () { ensureHeader_('Tasks', 'Company'); });
+  mutateTask_(user, p, function (r) {
+    const changes = [];
+    if (p.company !== undefined) {
+      const v = cleanCompany_(p.company);
+      if (v !== s_(r.Company)) { changes.push('บริษัท: ' + (s_(r.Company) || '-') + ' → ' + v); r.Company = v; }
+    }
+    if (p.rawText !== undefined) {
+      const text = checkText_(p.rawText);
+      if (text !== s_(r.RawText)) { changes.push('แก้ข้อความ (ข้อความเดิม):\n' + s_(r.RawText)); r.RawText = text; }
+    }
+    if (p.priority !== undefined) {
+      const v = cleanPriority_(p.priority);
+      if (v !== (s_(r.Priority) || 'ปกติ')) { changes.push('ความสำคัญ: ' + (s_(r.Priority) || 'ปกติ') + ' → ' + v); r.Priority = v; }
+    }
+    if (p.dueDate !== undefined) {
+      const v = cleanDue_(p.dueDate);
+      if (v !== s_(r.DueDate).slice(0, 10)) { changes.push('วันครบกำหนด: ' + (s_(r.DueDate) || '-') + ' → ' + (v || '-')); r.DueDate = v; }
+    }
+    if (p.note !== undefined) {
+      const v = String(p.note || '').trim();
+      if (v !== s_(r.Note)) { changes.push('หมายเหตุ: ' + (s_(r.Note) || '-') + ' → ' + (v || '-')); r.Note = v; }
+    }
+    if (!changes.length) throw err_('ไม่มีข้อมูลที่เปลี่ยนแปลง');
+    log_(r.TaskId, user, 'แก้ไขงาน', '', '', null, changes.join('\n'));
+  });
+  return getTask_(user, p);
+}
+
+function reassignTask_(user, p) {
+  requireMgr_(user);
+  const to = pickAssignee_(p.assigneeId);
+  const reason = String(p.reason || '').trim();
+  let text = '';
+  mutateTask_(user, p, function (r) {
+    const from = s_(r.Status);
+    if (from === ST.PACKED) throw err_('งานแพ็กเสร็จแล้ว ไม่สามารถโอนงานได้');
+    if (s_(r.AssigneeId) === to.id && from !== ST.CANCELLED && (!to.pool || from === ST.WAITING)) {
+      throw err_(to.pool ? 'งานนี้รอให้ทุกคนกดรับอยู่แล้ว' : 'งานนี้เป็นของ ' + to.name + ' อยู่แล้ว');
+    }
+    const prev = s_(r.AssigneeName) || POOL_LABEL;
+    const now = now_();
+    r.AssigneeId = to.id; r.AssigneeName = to.pool ? '' : to.name;
+    r.Status = ST.WAITING; r.StatusUpdatedAt = now; r.StatusUpdatedBy = user.name;
+    r.AcceptedAt = ''; r.CancelReason = '';
+    text = s_(r.RawText);
+    log_(r.TaskId, user, 'มอบหมายใหม่', from, ST.WAITING, to, 'จาก ' + prev + (reason ? '\nเหตุผล: ' + reason : ''));
+  });
+  notify_(notifyTargets_(to), (to.pool ? 'มีงานแพ็กให้กดรับ (ใครรับก่อนได้งาน) จาก ' : 'ได้รับมอบหมายงานแพ็กจาก ') + user.name, text.slice(0, 400));
+  return getTask_(user, p);
+}
+
+function cancelTask_(user, p) {
+  requireMgr_(user);
+  const reason = String(p.reason || '').trim();
+  if (!reason) throw err_('กรุณาระบุเหตุผลการยกเลิก');
+  mutateTask_(user, p, function (r) {
+    const from = s_(r.Status);
+    if (from === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
+    const now = now_();
+    r.Status = ST.CANCELLED; r.CancelReason = reason; r.StatusUpdatedAt = now; r.StatusUpdatedBy = user.name;
+    log_(r.TaskId, user, 'ยกเลิกงาน', from, ST.CANCELLED, null, reason);
+  });
+  return getTask_(user, p);
+}
+
+function approveException_(user, p) {
+  requireMgr_(user);
+  const reason = String(p.reason || '').trim();
+  if (!reason) throw err_('กรุณาระบุเหตุผลการอนุมัติข้อยกเว้น');
+  mutateTask_(user, p, function (r) {
+    r.ExceptionReason = reason; r.ExceptionBy = user.name; r.ExceptionAt = now_();
+    log_(r.TaskId, user, 'อนุมัติข้อยกเว้นรูปหลักฐาน', '', '', { id: s_(r.AssigneeId), name: s_(r.AssigneeName) }, reason);
+  });
+  return getTask_(user, p);
+}
+
+function setShipping_(user, p) {
+  requireMgr_(user);
+  const shipped = !!p.shipped;
+  mutateTask_(user, p, function (r) {
+    if (shipped && s_(r.Status) !== ST.PACKED) throw err_('บันทึกการจัดส่งได้เฉพาะงานที่แพ็กเสร็จแล้ว');
+    const to = shipped ? SHIP.YES : SHIP.NO;
+    const from = s_(r.ShippingStatus) || SHIP.NO;
+    if (from === to) throw err_('สถานะการจัดส่งเป็น "' + to + '" อยู่แล้ว');
+    r.ShippingStatus = to;
+    r.ShippedAt = shipped ? now_() : '';
+    r.ShippedBy = shipped ? user.name : '';
+    log_(r.TaskId, user, 'สถานะการจัดส่ง', from, to, null, String(p.note || '').trim());
+  });
+  return getTask_(user, p);
+}
+
+/* ============================== Photos ============================== */
+
+function parseDataUrl_(s, name) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(s || ''));
+  if (!m) throw err_('ไฟล์รูปไม่ถูกต้อง');
+  const bytes = Utilities.base64Decode(m[2]);
+  if (bytes.length > MAX_IMAGE_BYTES) throw err_('ไฟล์รูปใหญ่เกินไป');
+  return Utilities.newBlob(bytes, m[1], name);
+}
+
+function rootFolder_() {
+  const id = settings_().PHOTO_FOLDER_ID || PHOTO_FOLDER_ID;
+  try { return DriveApp.getFolderById(id); } catch (e) {
+    throw err_('เปิดโฟลเดอร์เก็บรูปไม่ได้ — ตรวจ PHOTO_FOLDER_ID ในชีต Settings และสิทธิ์ผู้แก้ไขของเจ้าของสคริปต์');
+  }
+}
+
+function uploadPhoto_(user, p) {
+  return once_(user, p, function () { return uploadPhotoOnce_(user, p); });
+}
+function uploadPhotoOnce_(user, p) {
+  const cat = String(p.category || '');
+  if (PHOTO_CATS.indexOf(cat) < 0) throw err_('หมวดรูปไม่ถูกต้อง');
+  const stamp = Utilities.formatDate(new Date(), TZ, 'yyyyMMdd_HHmmss');
+  const base = cat + '_' + stamp + '_' + user.name.replace(/[\\/:*?"<>|]/g, '');
+  const full = parseDataUrl_(p.data, base + '.jpg');
+  const thumb = parseDataUrl_(p.thumb, 'thumb_' + base + '.jpg');
+
+  // ตรวจสิทธิ์ก่อนสร้างโฟลเดอร์ แล้วใช้โฟลเดอร์งานเดียวกับไฟล์แนบ (ชื่อโฟลเดอร์รูปแบบเดียวกัน)
+  if (!canUpload_(user, findTask_(table_('Tasks'), p.taskId))) throw err_('ไม่สามารถแนบรูปได้ (ต้องรับงานก่อน และงานต้องยังไม่แพ็กเสร็จ)');
+  const tf = taskFolder_(p.taskId);
+  if (!canUpload_(user, tf.row)) throw err_('ไม่สามารถแนบรูปได้ (ต้องรับงานก่อน และงานต้องยังไม่แพ็กเสร็จ)');
+  const info = { taskId: s_(tf.row.TaskId) };
+  const folder = tf.folder;
+  const f1 = folder.createFile(full);
+  const f2 = folder.createFile(thumb);
+  f1.setDescription('หมวด: ' + cat + ' | ผู้ถ่าย: ' + user.name + ' | งาน: ' + info.taskId);
+  const photo = {
+    PhotoId: newId_('P'), TaskId: info.taskId, Category: cat, FileId: f1.getId(), ThumbFileId: f2.getId(),
+    FileUrl: f1.getUrl(), UploadedById: user.id, UploadedByName: user.name, UploadedAt: now_(), Deleted: 'FALSE'
+  };
+  withLock_(function () {
+    append_('Task_Photos', photo);
+    log_(info.taskId, user, 'แนบรูป', '', '', null, cat);
+  });
+  try { CacheService.getScriptCache().put('th_' + photo.PhotoId, p.thumb, 21600); } catch (e) { /* ใหญ่เกิน cache */ }
+  return {
+    id: photo.PhotoId, category: cat, uploadedById: user.id, uploadedByName: user.name,
+    uploadedAt: photo.UploadedAt, canDelete: true
+  };
+}
+
+function deletePhoto_(user, p) {
+  const files = withLock_(function () {
+    const pt = table_('Task_Photos');
+    const ph = pt.rows.filter(function (x) { return s_(x.PhotoId) === String(p.photoId || ''); })[0];
+    if (!ph || truthy_(ph.Deleted)) throw err_('ไม่พบรูปนี้ หรือถูกลบไปแล้ว');
+    const r = findTask_(table_('Tasks'), ph.TaskId);
+    const st = s_(r.Status);
+    const allowed = st !== ST.CANCELLED && (isMgr_(user) ||
+      (s_(ph.UploadedById) === user.id && s_(r.AssigneeId) === user.id && st !== ST.PACKED));
+    if (!allowed) throw err_('คุณไม่มีสิทธิ์ลบรูปนี้');
+    ph.Deleted = 'TRUE'; ph.DeletedBy = user.name; ph.DeletedAt = now_();
+    save_(pt, ph);
+    log_(s_(ph.TaskId), user, 'ลบรูป', '', '', null, s_(ph.Category));
+    return [s_(ph.FileId), s_(ph.ThumbFileId)];
+  });
+  // ย้ายไปถังขยะของ Drive (กู้คืนได้ภายใน 30 วัน) — ประวัติยังอยู่ในชีต
+  files.forEach(function (id) { try { if (id) DriveApp.getFileById(id).setTrashed(true); } catch (e) { console.warn(e); } });
+  CacheService.getScriptCache().remove('th_' + p.photoId);
+  return true;
+}
+
+function blobToDataUrl_(blob) {
+  return 'data:' + (blob.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes());
+}
+
+function getThumbs_(user, p) {
+  const r = findTask_(table_('Tasks'), p.taskId);
+  if (!canSee_(user, r)) throw err_('คุณไม่มีสิทธิ์ดูรูปของงานนี้');
+  // รูปหลักฐาน + รูปย่อของไฟล์แนบที่เป็นภาพ
+  const items = table_('Task_Photos').rows
+    .filter(function (x) { return s_(x.TaskId) === s_(r.TaskId) && !truthy_(x.Deleted); })
+    .map(function (x) { return { id: s_(x.PhotoId), fileId: s_(x.ThumbFileId) || s_(x.FileId) }; })
+    .concat(attachmentsOf_(s_(r.TaskId)).filter(function (f) { return s_(f.ThumbFileId); })
+      .map(function (f) { return { id: s_(f.FileRowId), fileId: s_(f.ThumbFileId) }; }));
+  const cache = CacheService.getScriptCache();
+  const hits = cache.getAll(items.map(function (x) { return 'th_' + x.id; }));
+  const out = {};
+  items.forEach(function (x) {
+    const key = 'th_' + x.id;
+    if (hits[key]) { out[x.id] = hits[key]; return; }
+    try {
+      const url = blobToDataUrl_(DriveApp.getFileById(x.fileId).getBlob());
+      out[x.id] = url;
+      if (url.length < 95000) cache.put(key, url, 21600);
+    } catch (e) { out[x.id] = ''; }
+  });
+  return out;
+}
+
+function getPhoto_(user, p) {
+  const ph = table_('Task_Photos').rows.filter(function (x) { return s_(x.PhotoId) === String(p.photoId || ''); })[0];
+  if (!ph || truthy_(ph.Deleted)) throw err_('ไม่พบรูปนี้');
+  const r = findTask_(table_('Tasks'), ph.TaskId);
+  if (!canSee_(user, r)) throw err_('คุณไม่มีสิทธิ์ดูรูปนี้');
+  return blobToDataUrl_(DriveApp.getFileById(s_(ph.FileId)).getBlob());
+}
+
+/* ============================== Notifications ============================== */
+
+function managers_() {
+  return activeEmployees_().filter(function (e) { return e.role === ROLE.ADMIN || e.role === ROLE.SUP; });
+}
+
+/**
+ * แจ้งเตือนในหน้าเว็บทำงานผ่าน pollEvents อยู่แล้ว
+ * ช่องทางเสริม: อีเมล (Settings NOTIFY_EMAIL=TRUE) และ LINE Messaging API
+ * (ตั้ง Script Property ชื่อ LINE_CHANNEL_ACCESS_TOKEN และใส่ LineUserId ในชีต Employees)
+ */
+function notify_(emps, subject, body) {
+  if (!emps || !emps.length) return;
+  let st = {}, url = '', lineToken = '';
+  try {
+    st = settings_();
+    url = ScriptApp.getService().getUrl() || '';
+    lineToken = PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN') || '';
+  } catch (e) { console.warn(e); }
+  const app = st.APP_NAME || DEFAULT_SETTINGS[0][1];
+  emps.forEach(function (e) {
+    if (truthy_(st.NOTIFY_EMAIL) && e.email) {
+      try {
+        MailApp.sendEmail({ to: e.email, subject: '[' + app + '] ' + subject, body: body + (url ? '\n\nเปิดระบบ: ' + url : '') });
+      } catch (x) { console.warn('mail', x); }
+    }
+    if (lineToken && e.lineUserId) {
+      try {
+        UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+          method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+          headers: { Authorization: 'Bearer ' + lineToken },
+          payload: JSON.stringify({ to: e.lineUserId, messages: [{ type: 'text', text: (subject + '\n' + body + (url ? '\n' + url : '')).slice(0, 4900) }] })
+        });
+      } catch (x) { console.warn('line', x); }
+    }
+  });
+}
+
+/** หน้าเว็บเรียกทุก POLL_SECONDS วินาที — คืนเหตุการณ์ใหม่ที่เกี่ยวกับผู้ใช้ */
+function pollEvents_(user, p) {
+  const sh = sheet_('Task_Status_Log');
+  const last = sh.getLastRow();
+  const since = Number(p.sinceRow) || 0;
+  const out = { lastRow: last, events: [], changed: false };
+  if (!since || last <= since) return out;
+  out.changed = true; // มีความเคลื่อนไหวใหม่ — หน้าเว็บรีเฟรชรายการเงียบ ๆ (เช่น มีคนรับงานส่วนกลางไปแล้ว)
+  const start = Math.max(since + 1, last - 299, 2);
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const rows = sh.getRange(start, 1, last - start + 1, headers.length).getValues();
+  const mgr = isMgr_(user);
+  rows.forEach(function (row) {
+    const x = {};
+    headers.forEach(function (h, i) { x[h] = s_(row[i]); });
+    if (x.ActorId === user.id) return;
+    let hit = false;
+    if ((x.Action === 'สร้างงาน' || x.Action === 'มอบหมายใหม่' || x.Action === 'อนุมัติข้อยกเว้นรูปหลักฐาน') &&
+        x.AssigneeId === user.id) hit = true;
+    // งานส่งให้ทุกคน: แจ้งพนักงานแพ็กทุกคน
+    if ((x.Action === 'สร้างงาน' || x.Action === 'มอบหมายใหม่') && !x.AssigneeId && !mgr) hit = true;
+    if (mgr && (x.ToStatus === ST.PROBLEM || x.ToStatus === ST.PACKED) && x.Action === 'เปลี่ยนสถานะ') hit = true;
+    if (hit) out.events.push({ taskId: x.TaskId, action: x.Action, actor: x.ActorName, to: x.ToStatus, assigneeId: x.AssigneeId, detail: x.Detail.slice(0, 200) });
+  });
+  return out;
+}
+
