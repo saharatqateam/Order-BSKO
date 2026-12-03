@@ -1070,5 +1070,5 @@ input[type="date"].input::-webkit-datetime-edit { padding: 0; display: flex; ali
 .gt-media .gt-photos a.noimg::after { display: none; }
 
 /* ---- Brand logo (v1.8.5) ---- */
-.brand.brand-img { display: block; padding: 0 4px 14px; text-decoration: none; }
-.brand.brand-img img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 6px 18px rgba(3, 25, 62, .18); }
+.brand.brand-img { display: block; padding: 4px 10px 14px; text-decoration: none; }
+.brand.brand-img img { display: block; width: 150px; max-width: 70%; height: auto; }
