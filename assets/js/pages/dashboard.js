@@ -119,14 +119,18 @@
     }
   };
 
+  var waitT = null;
   function drawCharts(o) {
     destroyCharts();
+    clearInterval(waitT);   // วาดได้แค่ชุดล่าสุด (หน้าอาจ render ซ้ำ: ข้อมูลในเครื่อง → ข้อมูลใหม่)
     if (!window.Chart) {
-      var tries = 0, t = setInterval(function () {
-        if (window.Chart || ++tries > 40) { clearInterval(t); if (window.Chart && document.getElementById('chIO')) drawCharts(o); }
+      var tries = 0;
+      waitT = setInterval(function () {
+        if (window.Chart || ++tries > 40) { clearInterval(waitT); if (window.Chart && document.getElementById('chIO')) drawCharts(o); }
       }, 150);
       return;
     }
+    if (!document.getElementById('chIO') || !document.getElementById('chStatus')) return;
     var mobile = window.matchMedia('(max-width: 640px)').matches;
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.font.size = mobile ? 11 : 12;
@@ -168,6 +172,7 @@
     var ex = o.ex, labels = ['หมดอายุแล้ว', '≤ 30 วัน', '31–90 วัน', '> 90 วัน', 'ไม่ระบุ'];
     var vals = [ex.expired, ex.d30, ex.d90, ex.later, ex.none];
     var boxExp = document.getElementById('chExp');
+    if (!boxExp) return;
     if (!sum(vals)) boxExp.parentNode.innerHTML = '<div class="db-empty muted small">ยังไม่มี Lot ที่มียอดคงเหลือ — รับสินค้าเข้าพร้อมระบุ Lot และวันหมดอายุเพื่อติดตามที่นี่</div>';
     else charts.push(new Chart(boxExp, {
       type: 'bar',
