@@ -409,7 +409,10 @@ function apiGetTransactions_(p) {
     if (q && [t.id, t.code, t.name, t.ref, t.operator, t.lot, t.crop, t.variety].join(' ').toLowerCase().indexOf(q) < 0) return false;
     return true;
   }).reverse();
-  return { total: rows.length, offset: offset, rows: rows.slice(offset, offset + limit) };
+  var page = rows.slice(offset, offset + limit);
+  var att = loadAttachmentIndex_();
+  page.forEach(function (t) { if (att[t.id]) t.att = att[t.id].length; });
+  return { total: rows.length, offset: offset, rows: page };
 }
 
 function apiGetTransaction_(p) {
@@ -421,5 +424,5 @@ function apiGetTransaction_(p) {
     if (x.relatedId === id) reversals.push(x);
   });
   if (!t) throw appError_('NOT_FOUND', 'ไม่พบธุรกรรม ' + id);
-  return { txn: t, reversals: reversals };
+  return { txn: t, reversals: reversals, attachments: loadAttachmentIndex_()[id] || [] };
 }

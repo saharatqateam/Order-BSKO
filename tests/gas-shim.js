@@ -198,7 +198,44 @@
     },
     getUuid: function () { return crypto.randomUUID(); },
     formatDate: formatDate,
-    sleep: function () {}
+    sleep: function () {},
+    base64Decode: function (s) { var bin = atob(s), out = new Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; },
+    base64Encode: function (b) { var s = ''; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i] & 255); return btoa(s); },
+    newBlob: function (bytes, mime, name) {
+      var bl = { b: bytes, m: mime, n: name };
+      bl.getBytes = function () { return bl.b; };
+      bl.getContentType = function () { return bl.m; };
+      bl.getName = function () { return bl.n; };
+      bl.setName = function (n) { bl.n = n; return bl; };
+      return bl;
+    }
+  };
+
+  /* ---------- Google Drive จำลอง (ไฟล์แนบ) ---------- */
+  var dFiles = {}, dFolders = {}, dSeq = 0;
+  function dId(p) { return p + (++dSeq) + Math.random().toString(36).slice(2, 12); }
+  function DFolder(name) { this.id = dId('fd'); this.name = name; dFolders[this.id] = this; }
+  DFolder.prototype.getId = function () { return this.id; };
+  DFolder.prototype.getName = function () { return this.name; };
+  DFolder.prototype.getUrl = function () { return 'local://drive/' + this.id; };
+  DFolder.prototype.createFile = function (blob) {
+    var parent = this, f = { id: dId('fl'), blob: blob, trashed: false, desc: '' };
+    f.getId = function () { return f.id; };
+    f.getName = function () { return f.blob.getName(); };
+    f.getMimeType = function () { return f.blob.getContentType(); };
+    f.getSize = function () { return f.blob.getBytes().length; };
+    f.getUrl = function () { return 'local://drive/' + f.id; };
+    f.setDescription = function (d) { f.desc = d; return f; };
+    f.getBlob = function () { return f.blob; };
+    f.setTrashed = function (v) { f.trashed = !!v; return f; };
+    f.getParents = function () { var done = false; return { hasNext: function () { return !done; }, next: function () { done = true; return parent; } }; };
+    dFiles[f.id] = f;
+    return f;
+  };
+  global.DriveApp = {
+    createFolder: function (n) { return new DFolder(n); },
+    getFolderById: function (id) { if (!dFolders[id]) throw new Error('No folder ' + id); return dFolders[id]; },
+    getFileById: function (id) { if (!dFiles[id]) throw new Error('No file ' + id); return dFiles[id]; }
   };
 
   global.ContentService = {

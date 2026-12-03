@@ -223,6 +223,33 @@ function runAcceptanceSuite_(masterData, staffPin) {
     return 'รับเข้า 3 บรรทัด/2 สินค้า, ส่งซ้ำไม่บันทึกซ้ำ, ออเดอร์ตัดเกินถูกปฏิเสธทั้งออเดอร์, ตัดทั้งออเดอร์สำเร็จ';
   });
 
+  t('Extra: ไฟล์แนบของออเดอร์ (รูป / เอกสาร)', function () {
+    var png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    var thumb = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+    expectErr(call('uploadAttachment', { type: 'IN', name: 'x.png', data: png }), 'AUTH_REQUIRED');
+    expectErr(call('uploadAttachment', { token: token, type: 'IN', name: 'x.exe', data: 'data:application/x-msdownload;base64,TVqQ' }), 'BAD_FILE');
+    var u1 = call('uploadAttachment', { token: token, type: 'IN', name: 'ใบส่งของ.png', data: png, operator: 'Tester' });
+    var u2 = call('uploadAttachment', { token: token, type: 'IN', name: '=HYPERLINK.pdf', data: 'data:application/pdf;base64,JVBERi0xLjQK', operator: 'Tester' });
+    assert(u1.ok && u2.ok, (u1.error || u2.error || {}).message);
+    assert(u2.data.name.charAt(0) !== '=', 'ชื่อไฟล์ต้องกันสูตร');
+    expectErr(call('stockOrder', { token: token, type: 'IN', company: target.company, operator: 'T', receivedDate: today, requestId: rid(),
+      items: [lotIn({ code: target.code, qty: 1 })], attachments: [{ id: 'forged-file-id-123' }] }), 'BAD_FILE');
+    var r = call('stockOrder', { token: token, type: 'IN', company: target.company, operator: 'Tester', receivedDate: today, ref: 'PO-ATT', requestId: rid(),
+      items: [lotIn({ code: target.code, qty: 1 })], attachments: [{ id: u1.data.id, thumb: thumb }, { id: u2.data.id, thumb: thumb }] });
+    assert(r.ok, r.error && r.error.message);
+    assert(r.data.attachments.length === 2 && r.data.attachments[0].thumb === thumb && r.data.attachments[1].thumb === '', 'ข้อมูลไฟล์แนบไม่ถูกต้อง');
+    var tid = r.data.txns[0].id;
+    var d = call('getTransaction', { id: tid }).data;
+    assert(d.attachments.length === 2, 'รายละเอียดธุรกรรมต้องแสดงไฟล์แนบ');
+    var list = call('getTransactions', { q: 'PO-ATT' }).data.rows;
+    assert(list[0].att === 2, 'รายการประวัติต้องบอกจำนวนไฟล์แนบ');
+    expectErr(call('getAttachment', { id: u1.data.id }), 'AUTH_REQUIRED');
+    var g = call('getAttachment', { token: token, id: u1.data.id });
+    assert(g.ok && g.data.data === png, 'เปิดไฟล์แนบไม่ได้/ข้อมูลไม่ตรง');
+    expectErr(call('getAttachment', { token: token, id: 'not-linked-file-id' }), 'NOT_FOUND');
+    return 'อัปโหลดต้องใช้ PIN, กันไฟล์อันตราย/ชื่อสูตร, ปลอมรหัสไฟล์ถูกปฏิเสธ, ผูกไฟล์กับออเดอร์ และเปิดไฟล์ได้เมื่อยืนยัน PIN';
+  });
+
   t('Extra: Lot tracking (Seed / Bio)', function () {
     var base = { token: token, company: target.company, code: target.code, qty: 1, operator: 'T' };
     var copy = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); x.requestId = rid(); return x; };

@@ -1636,3 +1636,36 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
   .ol-line { padding: 10px; margin-left: -4px; margin-right: -4px; }
   .ol-add-f { grid-column: 1 / -1; }
 }
+
+/* ===== v1.9.7 — ไฟล์แนบ / รูปถ่าย ของออเดอร์ ===== */
+.att-box { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.att-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.att-title { font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
+.att-title svg { width: 15px; height: 15px; }
+.att-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.att-list:not(:empty) { margin-bottom: 10px; }
+.att-chip { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 6px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); min-width: 0; animation: pgRise .2s var(--ease-out, ease-out); }
+.att-chip.err { border-color: rgba(220, 38, 38, .4); background: rgba(220, 38, 38, .05); }
+.att-chip.up { opacity: .85; }
+.att-chip img, .att-chip .att-ic { flex: none; width: 40px; height: 40px; border-radius: 7px; object-fit: cover; background: var(--card); }
+.att-ic { display: grid; place-items: center; color: var(--secondary); box-shadow: inset 0 0 0 1px var(--border); }
+.att-ic svg { width: 20px; height: 20px; }
+.att-chip .grow { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.att-nm { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-sz { font-size: 11px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-chip .icon-btn { flex: none; width: 28px; height: 28px; }
+.att-chip .icon-btn svg { width: 14px; height: 14px; }
+.att-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.att-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 6px; }
+.att-it { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 3px; padding: 5px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); min-width: 0; transition: transform .15s var(--ease-out, ease-out), box-shadow .15s; }
+.att-it:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.att-it:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.att-it img, .att-it .att-ic { width: 100%; aspect-ratio: 4 / 3; height: auto; border-radius: 7px; object-fit: cover; background: var(--bg); }
+.att-it .att-nm { font-size: 11.5px; } .att-it .att-sz { font-size: 10.5px; }
+.att-confirm, .att-done, .att-detail { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.att-confirm svg, .att-done svg, .att-detail > .muted svg { width: 13px; height: 13px; vertical-align: -2px; }
+.att-view { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 10px; }
+.att-file-view { display: flex; align-items: center; gap: 12px; padding: 18px; border-radius: 12px; background: var(--bg); }
+.att-file-view > svg { width: 34px; height: 34px; color: var(--secondary); }
+.tx-att svg { width: 13px; height: 13px; vertical-align: -2px; color: var(--secondary); }
+.summary-card .row svg { width: 13px; height: 13px; vertical-align: -2px; }

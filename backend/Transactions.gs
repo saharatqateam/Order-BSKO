@@ -371,6 +371,7 @@ function commitOrder_(spec) {
       };
     } catch (e) { e.message = tag + e.message; throw e; }
   });
+  var atts = resolveAttachments_(spec.attachments, type);
 
   return withLock_(function () {
     var prev = findOrderTxns_(base);
@@ -448,6 +449,16 @@ function commitOrder_(spec) {
     var at = sh.getLastRow() + 1;
     sh.getRange(at, 18, rows.length, 4).setNumberFormat('@');
     sh.getRange(at, 1, rows.length, rows[0].length).setValues(rows);
+    if (atts.length) {
+      var ash = hasSheet_(CONFIG.SHEETS.ATTACHMENTS) ? sheet_(CONFIG.SHEETS.ATTACHMENTS) : ensureSheet_(CONFIG.SHEETS.ATTACHMENTS);
+      var txnIds = ids.join(',');
+      var arows = atts.map(function (a) {
+        return [a.id, base, txnIds, company, ref, type, a.name, a.mime, a.size, a.thumb || '', now, operator, spec.session.role];
+      });
+      var aat = ash.getLastRow() + 1;
+      ash.getRange(aat, 1, arows.length, 1).setNumberFormat('@');
+      ash.getRange(aat, 1, arows.length, arows[0].length).setValues(arows);
+    }
     if (type === 'IN') {
       lines.forEach(function (x) {
         if (!x.lot) return;
@@ -467,9 +478,115 @@ function commitOrder_(spec) {
     return {
       duplicate: false, count: lines.length,
       txns: rows.map(txnFromRow_),
+      attachments: atts.map(function (a) { return { id: a.id, name: a.name, mime: a.mime, size: a.size, thumb: a.thumb || '' }; }),
       balances: Object.keys(balances).map(function (k) { return balances[k]; })
     };
   });
+}
+
+/* ================== ไฟล์แนบของออเดอร์ (รูป / เอกสาร) ==================
+ * - อัปโหลดก่อนยืนยันออเดอร์ (ต้องมีสิทธิ์ stock.in / stock.out) → ไฟล์อยู่ในโฟลเดอร์ Drive ของระบบ (ส่วนตัว ไม่แชร์ลิงก์)
+ * - ตอนยืนยันออเดอร์: ตรวจว่าไฟล์อยู่ในโฟลเดอร์ของระบบจริง แล้วบันทึกแถวในชีต Attachments ผูกกับทุกธุรกรรมของออเดอร์
+ * - เปิดไฟล์ผ่าน API เท่านั้น (ต้องยืนยัน PIN) — Browser ไม่เข้าถึง Drive/Sheets โดยตรง
+ */
+var ATTACH_MIME_ = /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf|text\/(plain|csv)|application\/(msword|vnd\.ms-excel|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)))$/;
+
+/** โฟลเดอร์เก็บไฟล์แนบ (สร้างครั้งแรกอัตโนมัติ เก็บ ID ใน Script Properties) */
+function attachFolder_() {
+  var p = props_(), id = p.getProperty('ATTACH_FOLDER_ID');
+  if (id) { try { var f = DriveApp.getFolderById(id); f.getName(); return f; } catch (e) { /* ถูกลบ/ไม่มีสิทธิ์ → สร้างใหม่ */ } }
+  var folder = DriveApp.createFolder(CONFIG.ATTACH_FOLDER_NAME);
+  p.setProperty('ATTACH_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+/** รันครั้งเดียวใน Apps Script Editor เพื่ออนุญาตสิทธิ์ Google Drive และสร้างโฟลเดอร์/ชีตไฟล์แนบ */
+function setupAttachments() {
+  var f = attachFolder_();
+  ensureSheet_(CONFIG.SHEETS.ATTACHMENTS);
+  Logger.log('โฟลเดอร์ไฟล์แนบ: ' + f.getName() + ' — ' + f.getUrl());
+  return f.getUrl();
+}
+
+function safeFileName_(v) {
+  var s = str_(v).replace(/[\\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^[=+\-@]+/, '').trim();
+  return (s || 'ไฟล์แนบ').slice(0, 150);
+}
+
+function validThumb_(v) {
+  var s = str_(v);
+  return /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s) && s.length <= 45000 ? s : '';
+}
+
+function apiUploadAttachment_(p) {
+  var type = str_(p.type).toUpperCase();
+  var s = requirePermission_(p, type === 'IN' ? 'stock.in' : 'stock.out');
+  var name = safeFileName_(p.name);
+  var m = /^data:([A-Za-z0-9.+\/\-]*);base64,([A-Za-z0-9+\/=\s]+)$/.exec(String(p.data || ''));
+  if (!m) throw appError_('BAD_REQUEST', 'ไฟล์ "' + name + '" ไม่ถูกต้อง');
+  var mime = m[1].toLowerCase();
+  if (!ATTACH_MIME_.test(mime)) throw appError_('BAD_FILE', 'ไม่รองรับไฟล์ประเภทนี้ (' + (mime || 'ไม่ทราบ') + ') — ใช้รูป, PDF, Word, Excel หรือ CSV');
+  var bytes = Utilities.base64Decode(m[2].replace(/\s/g, ''));
+  if (!bytes.length) throw appError_('BAD_FILE', 'ไฟล์ว่างเปล่า');
+  if (bytes.length > CONFIG.MAX_ATTACH_BYTES) throw appError_('BAD_FILE', 'ไฟล์ "' + name + '" ใหญ่เกิน ' + Math.round(CONFIG.MAX_ATTACH_BYTES / 1048576) + ' MB');
+  var stamp = fmtDate_(new Date(), 'yyyyMMdd_HHmmss');
+  var file = attachFolder_().createFile(Utilities.newBlob(bytes, mime, stamp + '_' + name));
+  file.setDescription((type === 'IN' ? 'รับเข้า' : 'ตัดออก') + ' · แนบโดย ' + safeText_(p.operator, 100) + ' (' + s.role + ') · รอผูกกับออเดอร์');
+  var meta = { id: file.getId(), name: name, mime: mime, size: bytes.length, type: type };
+  cachePutJson_('att_' + meta.id, meta, 21600);
+  return meta;
+}
+
+/** ตรวจไฟล์ที่จะผูกกับออเดอร์ (นอก lock) — ต้องเป็นไฟล์ที่อัปโหลดเข้าโฟลเดอร์ของระบบ */
+function resolveAttachments_(list, type) {
+  if (!list || !list.length) return [];
+  if (list.length > CONFIG.MAX_ORDER_FILES) throw appError_('BAD_REQUEST', 'แนบไฟล์ได้ไม่เกิน ' + CONFIG.MAX_ORDER_FILES + ' ไฟล์ต่อออเดอร์');
+  var folderId = null, seen = {};
+  return list.map(function (a) {
+    var id = str_(a && a.id);
+    if (!/^[A-Za-z0-9_\-]{10,120}$/.test(id)) throw appError_('BAD_REQUEST', 'รหัสไฟล์แนบไม่ถูกต้อง');
+    if (seen[id]) return null;
+    seen[id] = true;
+    var meta = cacheGetJson_('att_' + id);
+    if (!meta) {
+      // cache หมดอายุ: ตรวจกับ Drive โดยตรง
+      var f;
+      try { f = DriveApp.getFileById(id); } catch (e) { throw appError_('BAD_FILE', 'ไม่พบไฟล์แนบ กรุณาแนบใหม่'); }
+      folderId = folderId || attachFolder_().getId();
+      var parents = f.getParents(), ok = false;
+      while (parents.hasNext()) if (parents.next().getId() === folderId) ok = true;
+      if (!ok) throw appError_('BAD_FILE', 'ไฟล์แนบไม่ได้อยู่ในโฟลเดอร์ของระบบ');
+      meta = { id: id, name: safeFileName_(f.getName().replace(/^\d{8}_\d{6}_/, '')), mime: f.getMimeType(), size: f.getSize(), type: type };
+    }
+    meta.thumb = /^image\//.test(meta.mime) ? validThumb_(a.thumb) : '';
+    return meta;
+  }).filter(Boolean);
+}
+
+function hasSheet_(name) { return !!ss_().getSheetByName(name); }
+
+/** txnId → [ไฟล์แนบ] (โหลดเฉพาะเมื่อมีชีต) */
+function loadAttachmentIndex_() {
+  var idx = {};
+  if (!hasSheet_(CONFIG.SHEETS.ATTACHMENTS)) return idx;
+  readRows_(CONFIG.SHEETS.ATTACHMENTS).forEach(function (r) {
+    var a = { id: str_(r[0]), name: str_(r[6]), mime: str_(r[7]), size: num_(r[8]) || 0, thumb: str_(r[9]) };
+    if (!a.id) return;
+    str_(r[2]).split(',').forEach(function (t) { t = t.trim(); if (t) (idx[t] = idx[t] || []).push(a); });
+  });
+  return idx;
+}
+
+/** เปิดไฟล์แนบ — ต้องยืนยัน PIN (ไฟล์ใน Drive ยังเป็นส่วนตัว) */
+function apiGetAttachment_(p) {
+  var s = getSession_(p.token);
+  if (!s) throw appError_('AUTH_REQUIRED', 'กรุณายืนยัน PIN เพื่อเปิดไฟล์แนบ');
+  var id = str_(p.id);
+  if (!hasSheet_(CONFIG.SHEETS.ATTACHMENTS)) throw appError_('NOT_FOUND', 'ไม่พบไฟล์แนบ');
+  var row = readRows_(CONFIG.SHEETS.ATTACHMENTS).filter(function (r) { return str_(r[0]) === id; })[0];
+  if (!row) throw appError_('NOT_FOUND', 'ไม่พบไฟล์แนบ');
+  var blob = DriveApp.getFileById(id).getBlob();
+  return { id: id, name: str_(row[6]), mime: str_(row[7]) || blob.getContentType(), data: 'data:' + (str_(row[7]) || blob.getContentType()) + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
 }
 
 /* ======================= API ======================= */
@@ -487,7 +604,7 @@ function apiStockOrder_(p) {
   }
   return commitOrder_({
     type: type, company: p.company, items: p.items, ref: p.ref, operator: p.operator, remark: remark,
-    receivedDate: p.receivedDate, requestId: p.requestId, session: s
+    receivedDate: p.receivedDate, requestId: p.requestId, session: s, attachments: p.attachments
   });
 }
 

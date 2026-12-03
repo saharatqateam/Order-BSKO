@@ -43,7 +43,7 @@
         var st = {
           company: params.company || (S.company !== 'ALL' ? S.company : ''),
           product: null, balance: null, lots: null, lastMeta: null, lot: null, loadingBal: false,
-          lines: [], badLine: null,
+          lines: [], badLine: null, atts: [],
           requestId: U.uuid(), busy: false, done: null, keep: {}
         };
         var alive = true;
@@ -53,18 +53,21 @@
         function loadDraft() {
           try {
             var d = JSON.parse(localStorage.getItem(DRAFT) || 'null');
-            if (!d || !d.lines || !d.lines.length) return;
+            if (!d || ((!d.lines || !d.lines.length) && !(d.atts || []).length)) return;
+            d.lines = d.lines || [];
             if (params.company && d.company !== params.company) return;
             st.company = d.company; st.lines = d.lines; st.requestId = d.requestId || st.requestId;
+            st.atts = (d.atts || []).filter(function (a) { return a.id; });
             HEAD_FIELDS.forEach(function (k) { if (d.head && d.head[k] != null) st.keep[k] = d.head[k]; });
           } catch (e) {}
         }
         function saveDraft() {
           try {
-            if (!st.lines.length) { localStorage.removeItem(DRAFT); return; }
+            if (!st.lines.length && !st.atts.some(function (a) { return a.id; })) { localStorage.removeItem(DRAFT); return; }
             var head = {};
             HEAD_FIELDS.forEach(function (k) { var el = U.$('#' + k, view); head[k] = el ? el.value : (st.keep[k] || ''); });
-            localStorage.setItem(DRAFT, JSON.stringify({ company: st.company, lines: st.lines, head: head, requestId: st.requestId, at: Date.now() }));
+            localStorage.setItem(DRAFT, JSON.stringify({ company: st.company, lines: st.lines, head: head, requestId: st.requestId, at: Date.now(),
+              atts: st.atts.filter(function (a) { return a.id; }).map(function (a) { return { id: a.id, name: a.name, mime: a.mime, size: a.size, thumb: a.thumb }; }) }));
           } catch (e) {}
         }
 
@@ -134,6 +137,71 @@
             '</div></div>';
         }
 
+        /* ---------- ไฟล์แนบ / รูปถ่ายของออเดอร์ ---------- */
+        var MAX_FILES = 10, attSeq = 0;
+        function attBox() {
+          return '<div class="att-box"><div class="att-head"><span class="att-title">' + I('clip') + ' ไฟล์แนบ / รูปถ่าย</span>' +
+            '<span class="muted small">ไม่บังคับ · เช่น ใบส่งของ ใบเบิก รูปสินค้า · รูป PDF Word Excel ไม่เกิน 10 MB · สูงสุด ' + MAX_FILES + ' ไฟล์</span></div>' +
+            '<div class="att-list" id="mvAtts"></div>' +
+            '<div class="att-actions"><button type="button" class="btn sm" id="mvCam"' + (st.company ? '' : ' disabled') + '>' + I('camera') + ' ถ่ายรูป</button>' +
+            '<button type="button" class="btn sm" id="mvFile"' + (st.company ? '' : ' disabled') + '>' + I('upload') + ' เลือกไฟล์ / รูป</button></div></div>';
+        }
+        function attChip(a) {
+          var st8 = a.status || 'ok';
+          return '<div class="att-chip ' + st8 + '" data-k="' + a.k + '">' +
+            (a.thumb ? '<img src="' + U.esc(a.thumb) + '" alt="">' : '<span class="att-ic">' + I(/pdf$/.test(a.mime) ? 'pdf' : /sheet|excel|csv/.test(a.mime) ? 'sheet' : 'file') + '</span>') +
+            '<span class="grow"><span class="att-nm">' + U.esc(a.name) + '</span><span class="att-sz">' +
+            (st8 === 'up' ? '<span class="spinner" style="display:inline-block;width:10px;height:10px;vertical-align:-1px"></span> กำลังอัปโหลด…' :
+              st8 === 'err' ? '<span style="color:var(--danger)">' + U.esc(a.err || 'อัปโหลดไม่สำเร็จ') + '</span>' : App.ui.fileSize(a.size || 0)) + '</span></span>' +
+            (st8 === 'err' && a.prep ? '<button type="button" class="icon-btn sm" data-retry="' + a.k + '" title="ลองใหม่" aria-label="อัปโหลดใหม่">' + I('refresh') + '</button>' : '') +
+            '<button type="button" class="icon-btn sm" data-rm="' + a.k + '" title="นำออก" aria-label="นำไฟล์ออก">' + I('x') + '</button></div>';
+        }
+        function drawAtts() {
+          var box = U.$('#mvAtts', view);
+          if (box) {
+            st.atts.forEach(function (a) { if (!a.k) a.k = 'a' + (++attSeq); });
+            box.innerHTML = st.atts.map(attChip).join('');
+            U.$$('[data-rm]', box).forEach(function (b) {
+              b.onclick = function () { st.atts = st.atts.filter(function (a) { return a.k !== b.getAttribute('data-rm'); }); saveDraft(); drawAtts(); };
+            });
+            U.$$('[data-retry]', box).forEach(function (b) {
+              b.onclick = function () { var a = st.atts.filter(function (x) { return x.k === b.getAttribute('data-retry'); })[0]; if (a) upload(a); };
+            });
+          }
+          var full = st.atts.length >= MAX_FILES;
+          ['#mvCam', '#mvFile'].forEach(function (s) { var b = U.$(s, view); if (b) b.disabled = full || !st.company; });
+          if (U.$('#mvSummary', view)) summary();
+        }
+        function upload(a) {
+          a.status = 'up'; a.err = ''; drawAtts();
+          App.api.call('uploadAttachment', { token: S.token(), type: mode, name: a.prep.name, data: a.prep.data, operator: val('mvOp') || S.operator() })
+            .then(function (r) {
+              a.id = r.id; a.name = r.name; a.size = r.size; a.mime = r.mime; a.status = 'ok'; a.prep = null;
+              if (alive) { saveDraft(); drawAtts(); }
+            }).catch(function (e) {
+              a.status = 'err'; a.err = e.message;
+              if (e.code === 'AUTH_REQUIRED') askPin();
+              if (alive) drawAtts();
+            });
+        }
+        function addFiles(files) {
+          var room = MAX_FILES - st.atts.length;
+          if (files.length > room) App.ui.toast('แนบได้อีก ' + Math.max(0, room) + ' ไฟล์ (สูงสุด ' + MAX_FILES + ' ไฟล์ต่อออเดอร์)', 'warn');
+          files.slice(0, Math.max(0, room)).forEach(function (file) {
+            var a = { k: 'a' + (++attSeq), name: file.name, mime: App.ui.fileMime(file), size: file.size, status: 'up' };
+            st.atts.push(a);
+            App.ui.prepareFile(file).then(function (p) {
+              a.prep = p; a.name = p.name; a.mime = p.mime; a.size = p.size; a.thumb = p.thumb || '';
+              upload(a);
+            }).catch(function (e) {
+              st.atts = st.atts.filter(function (x) { return x !== a; });
+              App.ui.toast(e.message, 'warn', 5000);
+              drawAtts();
+            });
+          });
+          drawAtts();
+        }
+
         function headDetails() {
           var dis = st.company ? '' : ' disabled';
           if (IN) {
@@ -183,13 +251,14 @@
             '</div></div>' +
             // 3 — order header
             '<div class="step"><div class="step-n">3</div><div class="step-body"><div class="step-title">ข้อมูลออเดอร์</div>' +
-            headDetails() + '</div></div>' +
+            headDetails() + attBox() + '</div></div>' +
             '</div>' +
             '<div class="card card-pad summary-card" id="mvSummary"></div></div>';
 
           restore();
           bind();
           if (IN) lotHint();
+          drawAtts();
           summary();
         }
 
@@ -342,6 +411,9 @@
             (n ? '<div class="ol-list">' + st.lines.map(lineHtml).join('') + '</div>' :
               '<div class="ol-empty muted small">ยังไม่มีรายการในออเดอร์<br>เลือกสินค้าแล้วกด <b>เพิ่มลงออเดอร์</b></div>') +
             (pending ? '<div class="ol-pending muted small">' + I('plus') + ' <span>รายการที่กรอกอยู่ (' + U.esc(p.name) + ' ' + T.sign + U.num(s.q) + ') จะถูกเพิ่มเมื่อกดยืนยัน</span></div>' : '') +
+            (st.atts.length ? '<div class="row"><span class="muted">' + I('clip') + ' ไฟล์แนบ</span><span>' + st.atts.length + ' ไฟล์' +
+              (st.atts.some(function (a) { return a.status === 'up'; }) ? ' <span class="muted small">· กำลังอัปโหลด…</span>' : '') +
+              (st.atts.some(function (a) { return a.status === 'err'; }) ? ' <span class="small" style="color:var(--danger)">· มีไฟล์ไม่สำเร็จ</span>' : '') + '</span></div>' : '') +
             '<button class="btn ' + T.btn + ' lg block" id="mvSubmit" ' + (total && !(p && !s.ready && s.q != null) ? '' : 'disabled') + '>' + I(T.icon) + ' ยืนยัน ' + T.en + (total ? ' · ' + total + ' รายการ' : '') + '</button>' +
             (n ? '<button class="btn sm ghost block" id="mvClear" style="margin-top:6px">' + I('trash') + ' ล้างออเดอร์</button>' : '') +
             '<div class="muted small" style="margin-top:10px;display:flex;gap:6px">' + I('shield') + '<span>' + U.esc(S.role()) + ' · บันทึกทั้งออเดอร์พร้อมกัน ถ้ามีรายการใดยอดไม่พอจะไม่บันทึกเลย แก้ไขย้อนหลังไม่ได้</span></div>';
@@ -435,6 +507,9 @@
               el.classList.toggle('invalid', el.value !== '' && !(n >= 0 && n <= 100));
             });
           });
+          var cam = U.$('#mvCam', view), fb = U.$('#mvFile', view);
+          if (cam) cam.onclick = function () { App.ui.pickFiles({ camera: true }, addFiles); };
+          if (fb) fb.onclick = function () { App.ui.pickFiles({}, addFiles); };
           var oc = U.$('.ol-count', view);
           if (oc) oc.onclick = function () { var sm = U.$('#mvSummary', view); if (sm) sm.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
           var ch = U.$('#mvChange', view);
@@ -620,7 +695,10 @@
             if (!purpose) return need(val('mvPurpose') === 'อื่น ๆ' ? 'mvPurposeOther' : 'mvPurpose', 'กรุณาระบุวัตถุประสงค์การเบิก');
           }
           if (!op) return need('mvOp', 'กรุณาระบุชื่อผู้ดำเนินการ');
+          if (st.atts.some(function (a) { return a.status === 'up'; })) return App.ui.toast('กรุณารอไฟล์แนบอัปโหลดให้เสร็จก่อน', 'warn');
+          if (st.atts.some(function (a) { return a.status === 'err'; })) return App.ui.toast('มีไฟล์แนบที่อัปโหลดไม่สำเร็จ — กดลองใหม่หรือนำออกก่อน', 'warn');
           var lines = st.lines.slice();
+          var atts = st.atts.filter(function (a) { return a.id; });
 
           // รวมจำนวนต่อหน่วย (แสดงในหน้ายืนยัน)
           var byUnit = {};
@@ -640,6 +718,7 @@
                   '<span class="ol-q num ' + mode + '">' + T.sign + U.num(x.qty) + '<span class="muted small"> ' + U.esc(x.unit) + '</span></span></div>';
               }).join('') + '</div>' +
               '<div class="ol-total"><span class="muted">รวม ' + lines.length + ' รายการ</span><b class="num" style="color:' + (IN ? 'var(--success)' : 'var(--danger)') + '">' + totals + '</b></div>' +
+              (atts.length ? '<div class="att-confirm"><div class="muted small">' + I('clip') + ' ไฟล์แนบ ' + atts.length + ' ไฟล์</div>' + App.ui.attGrid(atts) + '</div>' : '') +
               '<div class="muted small" style="margin-top:8px">ระบบตรวจยอดทุกรายการที่เซิร์ฟเวอร์ ถ้ามีรายการใดไม่ผ่าน จะไม่บันทึกทั้งออเดอร์</div>'
           }).then(function (ok) {
             if (!ok) return;
@@ -653,13 +732,14 @@
                 var it = { code: x.code, qty: x.qty, lot: x.lot };
                 if (IN) { it.crop = x.crop; it.variety = x.variety; if (x.lotInfo) it.lotInfo = x.lotInfo; }
                 return it;
-              })
+              }),
+              attachments: atts.map(function (a) { return { id: a.id, thumb: a.thumb || '' }; })
             };
             if (IN) payload.receivedDate = rdate; else payload.purpose = purpose;
             App.api.call('stockOrder', payload).then(function (res) {
               st.busy = false;
-              st.done = { res: res, ref: ref, lines: lines };
-              st.lines = []; st.badLine = null;
+              st.done = { res: res, ref: ref, lines: lines, atts: res.attachments || atts };
+              st.lines = []; st.badLine = null; st.atts = [];
               st.requestId = U.uuid();      // new idempotency key only after success
               saveDraft();
               (res.balances || []).forEach(function (b) { S.patchProduct(st.company, b.code, { balance: b.balanceAfter, stockStatus: b.stockStatus }); });
@@ -697,11 +777,14 @@
                 '<span class="ol-sub"><span class="mono">' + U.esc(t.id) + '</span> · ' + U.lotLabel(t, true) + (t.lotAfter != null ? ' <span>เหลือใน Lot ' + U.num(t.lotAfter) + '</span>' : '') + '</span></span>' +
                 '<span class="ol-q num ' + mode + '">' + T.sign + U.num(t.qty) + '<span class="muted small"> ' + U.esc(t.unit) + '</span>' +
                 '<span class="ol-after muted small">' + U.num(t.before) + ' → ' + U.num(t.after) + '</span></span></div>';
-            }).join('') + '</div></div>' +
+            }).join('') + '</div>' +
+            ((st.done.atts || []).length ? '<div class="att-done"><div class="muted small">' + I('clip') + ' ไฟล์แนบ ' + st.done.atts.length + ' ไฟล์</div>' + App.ui.attGrid(st.done.atts) + '</div>' : '') +
+            '</div>' +
             '<div class="actions" style="justify-content:center;margin-top:18px">' +
             '<button class="btn ' + T.btn + '" id="mvAgain">' + I('plus') + ' ออเดอร์ใหม่</button>' +
             '<a class="btn" href="#/transactions?q=' + encodeURIComponent(t0.ref || t0.id || '') + '">ดูประวัติ</a>' +
             '<a class="btn" href="#/scanner">' + I('scan') + ' สแกนต่อ</a></div></div>';
+          App.ui.bindAttGrid(view, st.done.atts);
           U.$('#mvAgain', view).onclick = function () {
             var keepHead = {};
             ['mvOp', 'mvPurpose', 'mvDate'].forEach(function (k) { if (st.keep[k] != null) keepHead[k] = st.keep[k]; });

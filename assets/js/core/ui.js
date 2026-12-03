@@ -137,6 +137,119 @@
     return UI.pin(reason).then(function (s) { return !!s && S.can(perm); });
   };
 
+  /* ---------------- ไฟล์แนบ (รูป / เอกสาร) ---------------- */
+  var ATT_MAX = 10 * 1024 * 1024;
+  var EXT_MIME = {
+    pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+    heic: 'image/heic', heif: 'image/heif', csv: 'text/csv', txt: 'text/plain', doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  };
+  var ATT_OK = /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf|text\/(plain|csv)|application\/(msword|vnd\.ms-excel|vnd\.openxmlformats-officedocument\..+))$/;
+  UI.ATT_ACCEPT = 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.csv,.txt';
+  UI.fileMime = function (file) {
+    var ext = (String(file.name).split('.').pop() || '').toLowerCase();
+    return EXT_MIME[ext] && (!file.type || file.type === 'application/octet-stream') ? EXT_MIME[ext] : (file.type || EXT_MIME[ext] || '');
+  };
+  UI.fileSize = function (n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; };
+  /** เปิดตัวเลือกไฟล์ (opt.camera = ถ่ายรูปด้วยกล้อง) */
+  UI.pickFiles = function (opt, cb) {
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.style.display = 'none';
+    inp.accept = opt.camera ? 'image/*' : UI.ATT_ACCEPT;
+    if (opt.camera) inp.setAttribute('capture', 'environment'); else inp.multiple = true;
+    document.body.appendChild(inp);
+    inp.onchange = function () { var f = Array.prototype.slice.call(inp.files || []); inp.remove(); if (f.length) cb(f); };
+    inp.click();
+  };
+  function resizeImage(file, maxSide, quality) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        var g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('เปิดรูป "' + file.name + '" ไม่ได้')); };
+      img.src = url;
+    });
+  }
+  function readDataUrl(file, mime) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(String(r.result).replace(/^data:[^;,]*;base64,/, 'data:' + mime + ';base64,')); };
+      r.onerror = function () { rej(new Error('อ่านไฟล์ "' + file.name + '" ไม่ได้')); };
+      r.readAsDataURL(file);
+    });
+  }
+  /** เตรียมไฟล์ก่อนอัปโหลด → {name, mime, size, data, thumb} — รูปถูกย่อเหลือด้านยาว 1800px (JPEG) */
+  UI.prepareFile = function (file) {
+    var mime = UI.fileMime(file);
+    if (!ATT_OK.test(mime)) return Promise.reject(new Error('ไม่รองรับไฟล์ "' + file.name + '" — ใช้รูป, PDF, Word, Excel หรือ CSV'));
+    var resizable = /^image\/(jpeg|png|webp)$/.test(mime);
+    if (resizable) {
+      return Promise.all([resizeImage(file, 1800, 0.82), resizeImage(file, 200, 0.6)]).then(function (r) {
+        var name = String(file.name).replace(/\.(png|webp|jpe?g)$/i, '') + '.jpg';
+        var size = Math.round((r[0].length - r[0].indexOf(',') - 1) * 3 / 4);
+        return { name: name, mime: 'image/jpeg', size: size, data: r[0], thumb: r[1] };
+      });
+    }
+    if (file.size > ATT_MAX) return Promise.reject(new Error('ไฟล์ "' + file.name + '" ใหญ่เกิน 10 MB'));
+    return readDataUrl(file, mime).then(function (data) {
+      var thumb = /^image\//.test(mime) ? resizeImage(file, 200, 0.6).catch(function () { return ''; }) : '';
+      return Promise.resolve(thumb).then(function (t) { return { name: file.name, mime: mime, size: file.size, data: data, thumb: t }; });
+    });
+  };
+  function attIcon(mime) { return /^image\//.test(mime) ? 'image' : /pdf$/.test(mime) ? 'pdf' : /sheet|excel|csv/.test(mime) ? 'sheet' : 'file'; }
+  /** รายการไฟล์แนบแบบอ่านอย่างเดียว (กดเพื่อเปิด) */
+  UI.attGrid = function (list) {
+    return '<div class="att-grid">' + (list || []).map(function (a) {
+      return '<button type="button" class="att-it" data-att="' + U.esc(a.id) + '" title="' + U.esc(a.name) + '">' +
+        (a.thumb ? '<img src="' + U.esc(a.thumb) + '" alt="" loading="lazy">' : '<span class="att-ic">' + I(attIcon(a.mime)) + '</span>') +
+        '<span class="att-nm">' + U.esc(a.name) + '</span><span class="att-sz">' + (a.size ? UI.fileSize(a.size) : '') + '</span></button>';
+    }).join('') + '</div>';
+  };
+  UI.bindAttGrid = function (root, list) {
+    U.$$('[data-att]', root).forEach(function (b) {
+      b.onclick = function () {
+        var a = (list || []).filter(function (x) { return x.id === b.getAttribute('data-att'); })[0];
+        if (a) UI.openAttachment(a);
+      };
+    });
+  };
+  /** เปิดไฟล์แนบผ่าน API (ต้องยืนยัน PIN — ไฟล์ใน Drive ไม่ถูกแชร์สาธารณะ) */
+  UI.openAttachment = function (a) {
+    var go = function () {
+      var t = UI.toast('กำลังเปิด ' + a.name + '…', 'info', 2500);
+      return App.api.call('getAttachment', { token: S.token(), id: a.id }).then(function (r) {
+        var m = /^data:([^;,]*);base64,(.*)$/.exec(r.data || ''), bin = atob(m[2]), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var url = URL.createObjectURL(new Blob([arr], { type: r.mime || m[1] }));
+        var img = /^image\/(jpeg|png|webp|gif)$/.test(r.mime);
+        UI.modal({
+          title: r.name, wide: true,
+          body: img ? '<img class="att-view" src="' + url + '" alt="' + U.esc(r.name) + '">' :
+            '<div class="att-file-view">' + I(attIcon(r.mime)) + '<div><b>' + U.esc(r.name) + '</b><div class="muted small">' + U.esc(r.mime) + ' · ' + UI.fileSize(arr.length) + '</div></div></div>',
+          foot: '<a class="btn" href="' + url + '" download="' + U.esc(r.name) + '">' + I('download') + ' ดาวน์โหลด</a>' +
+            '<a class="btn primary" href="' + url + '" target="_blank" rel="noopener">' + I('external') + ' เปิดในแท็บใหม่</a>',
+          onClose: function () { setTimeout(function () { URL.revokeObjectURL(url); }, 60000); }
+        });
+      }).catch(function (e) {
+        if (e.code === 'AUTH_REQUIRED') return UI.pin('กรอก PIN เพื่อเปิดไฟล์แนบ').then(function (s) { if (s) go(); });
+        UI.toast(e.message, 'err', 5000);
+      });
+    };
+    if (!S.isStaff()) return UI.pin('กรอก PIN เพื่อเปิดไฟล์แนบ').then(function (s) { if (s) go(); });
+    return go();
+  };
+
   /* ---------------- States ---------------- */
   UI.loading = function (rows) {
     var out = '<div class="card card-pad">';

@@ -55,7 +55,7 @@
           list.slice(0, 1000).map(function (t, i) {
             return '<tr class="click" data-i="' + i + '">' +
               '<td data-m="meta" class="nowrap">' + U.dateTime(t.ts) + '</td>' +
-              '<td data-m="meta" class="mono nowrap">' + U.esc(t.id) + (t.relatedId ? ' ' + I('undo') : '') + '</td>' +
+              '<td data-m="meta" class="mono nowrap">' + U.esc(t.id) + (t.relatedId ? ' ' + I('undo') : '') + (t.att ? ' <span class="tx-att" title="มีไฟล์แนบ ' + t.att + ' ไฟล์">' + I('clip') + '</span>' : '') + '</td>' +
               '<td data-m="hide">' + U.coBadge(t.company) + '</td>' +
               '<td data-m="hide" class="mono">' + U.esc(t.code) + '</td>' +
               '<td data-m="title" class="t-name">' + U.esc(t.name) + '</td>' +
@@ -105,13 +105,21 @@
           '<div class="k">ผู้ดำเนินการ</div><div class="v">' + U.esc(t.operator) + ' <span class="muted small">(' + U.esc(t.role || '-') + ')</span></div>' +
           '<div class="k">หมายเหตุ</div><div class="v">' + U.esc(t.remark || '–') + '</div>' +
           (t.relatedId ? '<div class="k">ย้อนกลับรายการ</div><div class="v mono">' + U.esc(t.relatedId) + '</div>' : '') +
-          '</div>',
+          '</div>' +
+          (t.att ? '<div class="att-detail" id="tdAtt"><div class="muted small">' + I('clip') + ' ไฟล์แนบของออเดอร์ ' + t.att + ' ไฟล์</div>' +
+            '<div class="muted small" style="padding:8px 0"><span class="spinner" style="display:inline-block;vertical-align:-3px"></span> กำลังโหลด…</div></div>' : ''),
         foot: '<a class="btn" href="#/product/' + t.company + '/' + encodeURIComponent(t.code) + '" data-close>ดูสินค้า</a>' +
           (!t.relatedId ? '<button class="btn" id="tdRev">' + I('undo') + ' กลับรายการ</button>' : '') +
           '<button class="btn primary" data-close>ปิด</button>',
         onOpen: function (m) {
           var b = U.$('#tdRev', m.el);
           if (b) b.onclick = function () { m.close(); App.pages.transactions.reverseFlow(t, reload); };
+          var box = U.$('#tdAtt', m.el);
+          if (box) App.api.call('getTransaction', { id: t.id }).then(function (d) {
+            var list = d.attachments || [];
+            box.innerHTML = '<div class="muted small">' + I('clip') + ' ไฟล์แนบของออเดอร์ ' + list.length + ' ไฟล์ · กดเพื่อเปิด (ต้องยืนยัน PIN)</div>' + App.ui.attGrid(list);
+            App.ui.bindAttGrid(box, list);
+          }).catch(function (e) { box.innerHTML = '<div class="muted small" style="color:var(--danger)">โหลดไฟล์แนบไม่สำเร็จ: ' + U.esc(e.message) + '</div>'; });
         }
       });
     },
