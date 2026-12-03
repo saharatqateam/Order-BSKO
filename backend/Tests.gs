@@ -190,6 +190,39 @@ function runAcceptanceSuite_(masterData, staffPin) {
     return 'ส่งซ้ำบันทึกครั้งเดียว, ผู้ใช้ 2 คนเบิก Lot เดียวกันพร้อมกัน → คนที่ 2 ถูกปฏิเสธ, Lot คงเหลือ ' + round4_(lb - part);
   });
 
+  t('Extra: ออเดอร์หลายรายการ (รับเข้า / ตัดออก ทั้งออเดอร์)', function () {
+    var p2 = products.filter(function (x) { return x.company === target.company && x.code !== target.code; })[0];
+    assert(p2, 'ไม่มีสินค้าที่ 2 ในบริษัทเดียวกัน');
+    var OL = 'ORD-' + new Date().getTime();
+    var line = function (code, qty, lot) { return { code: code, qty: qty, lot: lot || OL, crop: 'แตงกวา', variety: 'พันธุ์ทดสอบ' }; };
+    var b1 = bal(target.company, target.code), b2 = bal(p2.company, p2.code);
+    var id = rid();
+    var inp = { token: token, type: 'IN', company: target.company, ref: 'SO-TEST', operator: 'Tester', receivedDate: today, requestId: id,
+      items: [line(target.code, 5), line(p2.code, 7), line(target.code, 3)] };
+    var r = call('stockOrder', inp);
+    assert(r.ok, r.error && r.error.message);
+    assert(r.data.count === 3 && r.data.txns.length === 3, 'ควรได้ 3 ธุรกรรม');
+    assert(r.data.txns[2].before === round4_(b1 + 5) && r.data.txns[2].after === round4_(b1 + 8), 'ยอดสะสมในออเดอร์ไม่ถูกต้อง');
+    var again = call('stockOrder', inp);
+    assert(again.ok && again.data.duplicate === true && again.data.txns.length === 3, 'ส่งออเดอร์ซ้ำไม่ถูกตรวจจับ');
+    assert(bal(target.company, target.code) === round4_(b1 + 8) && bal(p2.company, p2.code) === round4_(b2 + 7), 'ยอดหลังรับเข้าทั้งออเดอร์ไม่ถูกต้อง');
+    // ตัดออก: Lot เดียวกัน 2 บรรทัดรวมเกินยอด → ปฏิเสธทั้งออเดอร์ ไม่มีบรรทัดใดถูกบันทึก
+    var cnt = call('getTransactions', { limit: 1 }).data.total;
+    var bad = call('stockOrder', { token: token, type: 'OUT', company: target.company, purpose: 'ขาย', operator: 'Tester', requestId: rid(),
+      items: [{ code: p2.code, qty: 1, lot: OL }, { code: target.code, qty: 6, lot: OL }, { code: target.code, qty: 6, lot: OL }] });
+    expectErr(bad, 'INSUFFICIENT_LOT');
+    assert(bad.error.details.line === 3, 'ควรแจ้งบรรทัดที่ 3');
+    assert(call('getTransactions', { limit: 1 }).data.total === cnt, 'ออเดอร์ที่ถูกปฏิเสธต้องไม่บันทึกบรรทัดใดเลย');
+    var ok = call('stockOrder', { token: token, type: 'OUT', company: target.company, purpose: 'ขาย', ref: 'SO-TEST', operator: 'Tester', requestId: rid(),
+      items: [{ code: target.code, qty: 6, lot: OL }, { code: p2.code, qty: 7, lot: OL }, { code: target.code, qty: 2, lot: OL }] });
+    assert(ok.ok, ok.error && ok.error.message);
+    assert(lotBal(target.company, target.code, OL) === 0 && lotBal(p2.company, p2.code, OL) === 0, 'ยอด Lot หลังตัดทั้งออเดอร์ไม่ถูกต้อง');
+    assert(ok.data.txns[0].remark.indexOf('ขาย') === 0 && ok.data.txns[0].ref === 'SO-TEST', 'วัตถุประสงค์/เลขออเดอร์ไม่ถูกบันทึก');
+    expectErr(call('stockOrder', { token: 'a'.repeat(64), type: 'OUT', company: target.company, purpose: 'x', operator: 'x', requestId: rid(), items: [{ code: target.code, qty: 1 }] }), 'AUTH_REQUIRED');
+    expectErr(call('stockOrder', { token: token, type: 'OUT', company: target.company, purpose: 'x', operator: 'x', requestId: rid(), items: [] }), 'BAD_REQUEST');
+    return 'รับเข้า 3 บรรทัด/2 สินค้า, ส่งซ้ำไม่บันทึกซ้ำ, ออเดอร์ตัดเกินถูกปฏิเสธทั้งออเดอร์, ตัดทั้งออเดอร์สำเร็จ';
+  });
+
   t('Extra: Lot tracking (Seed / Bio)', function () {
     var base = { token: token, company: target.company, code: target.code, qty: 1, operator: 'T' };
     var copy = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); x.requestId = rid(); return x; };

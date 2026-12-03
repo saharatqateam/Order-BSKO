@@ -18,6 +18,7 @@ var ROUTES_ = {
   logout: apiLogout_,
   stockIn: apiStockIn_,
   stockOut: apiStockOut_,
+  stockOrder: apiStockOrder_,
   reverseTransaction: apiReverseTransaction_,
   registerBarcode: apiRegisterBarcode_,
   updateProduct: apiUpdateProduct_,

@@ -1606,3 +1606,33 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
 .brand.brand-img { padding: 6px 12px 12px; }
 .brand.brand-img .bsko-logo { display: block; width: 128px; height: auto; overflow: visible; }
 @media (max-width: 900px) { .sidebar .brand.brand-img { padding: 4px 10px 10px; } .sidebar .brand.brand-img .bsko-logo { width: 120px; } }
+/* ===== v1.9.6 — ออเดอร์หลายรายการ (รับเข้า / ตัดออก) ===== */
+.ol-line { margin-top: 10px; padding: 12px; border-radius: var(--radius-sm); background: var(--bg); border: 1px dashed var(--border); animation: pgFade .22s var(--ease-out, ease-out); }
+.ol-line .form-grid { align-items: end; }
+.ol-add-f .btn { height: 40px; white-space: nowrap; }
+.ol-count { cursor: pointer; border: 0; font-family: inherit; font-weight: 600; margin-left: 6px; padding: 1px 8px; font-size: 11.5px; vertical-align: 1px; }
+.ol-list { display: flex; flex-direction: column; margin: 6px 0 10px; max-height: 46vh; overflow: auto; }
+.ol-row { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px dashed var(--border); animation: pgRise .2s var(--ease-out, ease-out); }
+.ol-row:last-child { border-bottom: 0; }
+.ol-row.bad { background: rgba(220, 38, 38, .07); border-radius: 8px; box-shadow: inset 3px 0 0 var(--danger); }
+.ol-n { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); font-size: 11px; font-weight: 700; display: grid; place-items: center; color: var(--secondary); }
+.ol-row .grow { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ol-nm { font-size: 13px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-sub { font-size: 11.5px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-q { flex: none; font-weight: 750; font-size: 14px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+.ol-q.IN { color: var(--success); } .ol-q.OUT { color: var(--danger); }
+.ol-q .muted { font-weight: 500; }
+.ol-after { font-weight: 500; color: var(--secondary); }
+.ol-del { flex: none; width: 28px; height: 28px; }
+.ol-del svg { width: 14px; height: 14px; }
+.ol-empty { text-align: center; padding: 18px 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); margin: 8px 0 12px; line-height: 1.6; }
+.ol-pending { display: flex; gap: 6px; align-items: flex-start; padding: 8px 10px; margin: 0 0 10px; border-radius: 8px; background: var(--bg); }
+.ol-pending svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.ol-confirm { max-height: 40vh; margin-top: 12px; border-top: 1px solid var(--border); }
+.ol-total { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ol-done { padding: 4px 12px; }
+.ol-done .ol-list { max-height: none; margin: 0; }
+@media (max-width: 600px) {
+  .ol-line { padding: 10px; margin-left: -4px; margin-right: -4px; }
+  .ol-add-f { grid-column: 1 / -1; }
+}

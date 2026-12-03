@@ -54,7 +54,7 @@
   UI.confirm = function (o) {
     return new Promise(function (resolve) {
       UI.modal({
-        title: o.title, body: o.body, sticky: true,
+        title: o.title, body: o.body, sticky: true, wide: o.wide,
         foot: '<button class="btn" data-close>' + (o.cancelText || 'ยกเลิก') + '</button>' +
           '<button class="btn ' + (o.okClass || 'primary') + '" data-ok>' + (o.okText || 'ยืนยัน') + '</button>',
         onOpen: function (m) { m.el.querySelector('[data-ok]').onclick = function () { m.close(true); }; },

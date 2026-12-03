@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.8.3',
+  APP_VERSION: '1.9.6',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -29,6 +29,7 @@ var CONFIG = {
   CACHE_SECONDS: 900,         // snapshot cache (ผูกกับ DATA_VERSION — ทุกการทำรายการล้าง cache ทันที)
   LOCK_WAIT_MS: 25000,
   MAX_QTY: 1000000000,
+  MAX_ORDER_LINES: 60,        // จำนวนรายการสูงสุดต่อ 1 ออเดอร์ (รับเข้า/ตัดออกหลายรายการ)
 
   SHEETS: {
     COMPANIES: 'Companies',

@@ -9,6 +9,7 @@
     render: function (view, params) {
       var rows = null, alive = true, reqSeq = 0;
       if (params.type) f.type = params.type;
+      if (params.q != null) { f.q = String(params.q); f.type = 'ALL'; }
       if (params.range === 'today') { f.from = f.to = U.ymd(); }
       if (!f.from && !f.to) { f.from = U.addDays(U.ymd(), -29); f.to = U.ymd(); }
 
