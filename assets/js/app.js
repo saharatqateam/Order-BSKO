@@ -4,18 +4,19 @@
   var U = App.util, I = App.icon, S = App.store;
 
   var NAV = [
-    { id: 'dashboard', label: 'Dashboard', th: 'ภาพรวม', icon: 'dashboard', rerender: ['data', 'company'] },
-    { id: 'inventory', label: 'Inventory', th: 'สินค้า', icon: 'box', rerender: ['data', 'company'] },
-    { id: 'stock-in', label: 'Stock In', th: 'รับเข้า', icon: 'in', page: 'stockIn', lock: 'stock.in' },
-    { id: 'stock-out', label: 'Stock Out', th: 'ตัดสต๊อก', icon: 'out', page: 'stockOut', lock: 'stock.out' },
-    { id: 'scanner', label: 'Barcode Scanner', th: 'สแกน', icon: 'scan' },
-    { id: 'transactions', label: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'] },
-    { id: 'reports', label: 'Reports', th: 'รายงาน', icon: 'report' },
-    { id: 'dispatch-tasks', label: 'งานแพ็ก', th: 'งานแพ็ก', icon: 'clipboard', page: 'dispatchTasks', section: 'กระจายงาน', badge: true },
-    { id: 'dispatch', label: 'ส่งงาน', th: 'ส่งงาน', icon: 'send', page: 'dispatchSend', mgr: true },
-    { id: 'dispatch-board', label: 'ภาพรวมงาน', th: 'ภาพรวมงาน', icon: 'chart', page: 'dispatchBoard', mgr: true, badge: true },
-    { id: 'germination', label: 'Germination test', th: 'ความงอก', icon: 'sprout', section: 'Germination test' },
-    { id: 'settings', label: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'], section: 'ระบบ' }
+    // group = หมวดในเมนูด้านข้าง (เรียงตามลำดับนี้) · en = ชื่ออังกฤษ แสดงเป็น tooltip
+    { id: 'dashboard', label: 'ภาพรวม', en: 'Dashboard', th: 'ภาพรวม', icon: 'dashboard', rerender: ['data', 'company'], group: '' },
+    { id: 'inventory', label: 'รายการสินค้า', en: 'Inventory', th: 'สินค้า', icon: 'box', rerender: ['data', 'company'], group: 'คลังสินค้า' },
+    { id: 'stock-in', label: 'รับสินค้าเข้า', en: 'Stock In', th: 'รับเข้า', icon: 'in', page: 'stockIn', lock: 'stock.in', group: 'คลังสินค้า' },
+    { id: 'stock-out', label: 'ตัดสต๊อกออก', en: 'Stock Out', th: 'ตัดสต๊อก', icon: 'out', page: 'stockOut', lock: 'stock.out', group: 'คลังสินค้า' },
+    { id: 'scanner', label: 'สแกนบาร์โค้ด', en: 'Barcode Scanner', th: 'สแกน', icon: 'scan', group: 'คลังสินค้า' },
+    { id: 'transactions', label: 'ประวัติธุรกรรม', en: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'], group: 'ประวัติและรายงาน' },
+    { id: 'reports', label: 'รายงาน', en: 'Reports', th: 'รายงาน', icon: 'report', group: 'ประวัติและรายงาน' },
+    { id: 'dispatch-tasks', label: 'รายการงานแพ็ก', en: 'Packing tasks', th: 'งานแพ็ก', icon: 'clipboard', page: 'dispatchTasks', badge: true, group: 'งานแพ็กสินค้า' },
+    { id: 'dispatch', label: 'สั่งงานแพ็ก', en: 'Assign task', th: 'ส่งงาน', icon: 'send', page: 'dispatchSend', mgr: true, group: 'งานแพ็กสินค้า' },
+    { id: 'dispatch-board', label: 'ติดตามงาน', en: 'Task board', th: 'ภาพรวมงาน', icon: 'chart', page: 'dispatchBoard', mgr: true, badge: true, group: 'งานแพ็กสินค้า' },
+    { id: 'germination', label: 'ผลตรวจความงอก', en: 'Germination test', th: 'ความงอก', icon: 'sprout', group: 'คุณภาพเมล็ดพันธุ์' },
+    { id: 'settings', label: 'ตั้งค่า', en: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'], group: 'ระบบ' }
   ];
   var current = { id: null, cleanup: null, params: {} };
   var view = U.$('#view');
@@ -100,16 +101,19 @@
 
   /* ---------------- Shell ---------------- */
   function buildNav() {
-    var html = '<div class="nav-label">เมนูหลัก</div>';
-    NAV.forEach(function (n, i) {
-      if (i === 2) html += '<div class="nav-label">ทำรายการ</div>';
-      if (i === 5) html += '<div class="nav-label">ข้อมูล</div>';
-      if (n.section) html += '<div class="nav-label">' + U.esc(n.section) + '</div>';
-      html += '<a href="#/' + n.id + '" data-nav="' + n.id + '"' + (n.mgr ? ' data-mgr' : '') + '>' + I(n.icon) + '<span>' + n.label + '</span>' +
+    // จัดเป็นหมวดตาม n.group — แต่ละหมวดเป็นกล่องแยก มีหัวข้อชัดเจน
+    var html = '', g = null;
+    NAV.forEach(function (n) {
+      if (n.group !== g) {
+        if (g !== null) html += '</div>';
+        g = n.group;
+        html += '<div class="nav-group' + (g ? '' : ' top') + '">' + (g ? '<div class="nav-label">' + U.esc(g) + '</div>' : '');
+      }
+      html += '<a href="#/' + n.id + '" data-nav="' + n.id + '" title="' + U.esc(n.en || n.label) + '"' + (n.mgr ? ' data-mgr' : '') + '>' + I(n.icon) + '<span>' + n.label + '</span>' +
         (n.lock ? '<span class="lock" data-lock>' + I('lock') + '</span>' : '') +
         (n.badge ? '<span class="nav-badge hidden" data-badge="' + n.id + '"></span>' : '') + '</a>';
     });
-    U.$('#nav').innerHTML = html;
+    U.$('#nav').innerHTML = html + '</div>';
     var tabs = [['dashboard', 'ภาพรวม', 'dashboard'], ['inventory', 'สินค้า', 'box'], ['scanner', 'สแกน', 'scan'], ['stock-in', 'รับเข้า', 'in'], ['stock-out', 'ตัดสต๊อก', 'out']];
     U.$('#tabbar').innerHTML = tabs.map(function (t) {
       return t[0] === 'scanner'
