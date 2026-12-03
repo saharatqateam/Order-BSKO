@@ -118,12 +118,17 @@ function normCode_(v) {
 var SETTINGS_ = null;
 function settings_() {
   if (SETTINGS_) return SETTINGS_;
-  var out = {};
+  // cache 5 นาที: คำขออ่านข้อมูลที่ cache hit จะไม่ต้องเปิด Spreadsheet เลย (เร็วขึ้นมาก)
+  var ck = 'settings_' + String(DB_ID_OVERRIDE_ || 'main').substr(0, 10);
+  try { var hit = cache_().get(ck); if (hit) return (SETTINGS_ = JSON.parse(hit)); } catch (e) {}
+  var out = {}, ok = false;
   try {
     readRows_(CONFIG.SHEETS.SETTINGS).forEach(function (r) {
-      if (str_(r[0])) out[str_(r[0])] = r[1];
+      if (str_(r[0])) out[str_(r[0])] = r[1] instanceof Date ? r[1].toISOString() : r[1];
     });
+    ok = true;
   } catch (e) { /* not setup yet */ }
+  if (ok) try { cache_().put(ck, JSON.stringify(out), 300); } catch (e) {}
   SETTINGS_ = out;
   return out;
 }
