@@ -1692,3 +1692,10 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
 .doc-tbl .r { text-align: right; white-space: nowrap; }
 .doc-tbl .nm { color: var(--text); }
 .db-chart .doc-tbl { margin: 6px 14px 10px; width: calc(100% - 28px); }
+
+/* ===== v1.9.9 — ซ่อน/แสดง Sidebar บนคอมพิวเตอร์ ===== */
+@media (min-width: 901px) {
+  .icon-btn.menu-btn, .menu-btn { display: grid; }
+  body.nav-hidden .app { grid-template-columns: minmax(0, 1fr); }
+  body.nav-hidden .sidebar { display: none; }
+}

@@ -317,6 +317,9 @@ function runAcceptanceSuite_(masterData, staffPin) {
     assert(bal(target.company, target.code) === round4_(b1 - 2) && bal(p2.company, p2.code) === round4_(b2 + 20), 'ยอดหลังแปลงไม่ถูกต้อง');
     var again = conv({ requestId: id });
     assert(again.ok && again.data.duplicate, 'ส่งคำสั่งแปลงซ้ำต้องไม่บันทึกซ้ำ');
+    var r2 = conv({ docNo: '6812-02', from: [{ code: target.code, lot: CL, qty: 1 }], to: [{ code: p2.code, lot: CL + '-P', qty: 10 }] });
+    assert(r2.ok, r2.error && r2.error.message);
+    assert(r2.data.txns[1].lot === CL + '-P' && r2.data.txns[1].crop === 'แตงร้าน', 'Lot ปลายทางที่พิมพ์เองต้องใช้ได้ (ไม่จำเป็นต้องเหมือนต้นทาง)');
     var lots = call('getProduct', { company: p2.company, code: p2.code }).data.lots;
     var L = lots.filter(function (x) { return x.lot === CL; })[0];
     assert(L && L.balance === 20 && L.germination === 92 && L.expiry === '2027-06-30', 'ข้อมูลคุณภาพ Lot ต้องคัดลอกไปปลายทาง');

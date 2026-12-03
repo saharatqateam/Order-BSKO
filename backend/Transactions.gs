@@ -426,7 +426,8 @@ function commitOrder_(spec) {
         if (L) { lot = L.lot || lot; crop = L.crop; variety = L.variety; rdate = L.receivedDate || ''; }
         if (!src) src = { code: product.code, lot: lot, crop: crop, variety: variety };
       } else {
-        if (CONFIG.LOT_REQUIRED_CATEGORIES.indexOf(product.category) >= 0) {
+        // แปลงสินค้า: ปลายทางรับช่วง Lot ของต้นทาง หรือใช้ Lot ที่พิมพ์เอง — ต้นทางไม่มี Lot (ยอดยกมา) ก็รับเข้าแบบไม่ระบุ Lot ได้
+        if (otype !== 'CONVERT' && CONFIG.LOT_REQUIRED_CATEGORIES.indexOf(product.category) >= 0) {
           if (!crop) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุชนิด');
           if (!variety) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุสายพันธุ์');
           if (!lot) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุ Lot No.');

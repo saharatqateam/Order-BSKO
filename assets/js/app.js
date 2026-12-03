@@ -176,7 +176,23 @@
   };
 
   function bindShell() {
-    U.$('#menuBtn').onclick = function () { document.body.classList.toggle('nav-open'); };
+    // คอมพิวเตอร์ (จอกว้าง): ปุ่มเมนูซ่อน/แสดง Sidebar (จำค่าไว้ในเครื่อง) · มือถือ: เปิดเมนูแบบลิ้นชัก
+    var wide = function () { return window.matchMedia('(min-width: 901px)').matches; };
+    var syncNavBtn = function () {
+      var hidden = document.body.classList.contains('nav-hidden');
+      U.$('#menuBtn').setAttribute('aria-label', wide() ? (hidden ? 'แสดงเมนูด้านข้าง' : 'ซ่อนเมนูด้านข้าง') : 'เปิดเมนู');
+      U.$('#menuBtn').title = wide() ? (hidden ? 'แสดงเมนูด้านข้าง' : 'ซ่อนเมนูด้านข้าง') : '';
+    };
+    if (U.storage.get('navHidden') === true) document.body.classList.add('nav-hidden');
+    syncNavBtn();
+    U.$('#menuBtn').onclick = function () {
+      if (wide()) {
+        var h = document.body.classList.toggle('nav-hidden');
+        U.storage.set('navHidden', h);
+        syncNavBtn();
+        window.dispatchEvent(new Event('resize'));   // ให้กราฟปรับขนาดตามพื้นที่ใหม่
+      } else document.body.classList.toggle('nav-open');
+    };
     U.$('#scrim').onclick = function () { document.body.classList.remove('nav-open'); };
     U.$('#companySeg').onclick = function (e) { var b = e.target.closest('button[data-co]'); if (b) S.setCompany(b.getAttribute('data-co')); };
     U.$('#companySelect').onchange = function () { S.setCompany(this.value); };

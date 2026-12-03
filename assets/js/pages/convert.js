@@ -82,19 +82,19 @@
             '<div class="field"><label for="cvSrcQty">จำนวนที่ตัด (' + U.esc(pr.unit) + ') <span class="req">*</span></label><input class="input num" id="cvSrcQty" inputmode="decimal" placeholder="0" autocomplete="off"></div>' +
             '<div class="field full"><button type="button" class="btn danger block" id="cvSrcAdd">' + I('plus') + ' เพิ่มต้นทาง (PD)</button></div></div>';
         }
-        var s0 = st.src[0];
+        var s0 = st.src[0] || {};
+        var meta = (S.snapshot && S.snapshot.lotMeta) || {};
+        var dl = function (id, arr) { return '<datalist id="' + id + '">' + (arr || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>'; };
+        var srcLots = st.src.map(function (x) { return x.lot; }).filter(function (l, i, a) { return l && a.indexOf(l) === i; });
         return card + '<div class="form-grid c3 cv-line"><div class="field"><label for="cvDstQty">จำนวนที่รับเข้า (' + U.esc(pr.unit) + ') <span class="req">*</span></label><input class="input num" id="cvDstQty" inputmode="decimal" placeholder="0" autocomplete="off"></div>' +
-          '<div class="field span2"><label for="cvDstLot">Lot No. ปลายทาง</label><input class="input mono" id="cvDstLot" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + U.esc(s0 && s0.lot ? 'เว้นว่าง = ใช้ Lot ต้นทาง ' + s0.lot : 'เว้นว่าง = ใช้ Lot ต้นทาง') + '">' +
-          '<div class="hint">เว้นว่างเพื่อใช้ Lot ชนิด สายพันธุ์ และข้อมูลคุณภาพเดียวกับต้นทาง (ติดตามย้อนกลับได้)</div></div>' +
-          (function () {
-            // ต้นทางไม่มี Lot / ชนิด / สายพันธุ์ (เช่น ยอดยกมา) แต่สินค้าปลายทางต้องระบุ → ให้กรอกเอง
-            var req = lotRequired(pr), meta = (S.snapshot && S.snapshot.lotMeta) || {};
-            var dl = function (id, arr) { return '<datalist id="' + id + '">' + (arr || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>'; };
-            var needC = req && !(s0 && s0.crop), needV = req && !(s0 && s0.variety);
-            return '<div class="field"><label for="cvDstCrop">ชนิด' + (needC ? ' <span class="req">*</span>' : '') + '</label><input class="input" id="cvDstCrop" list="cvDlCrop" maxlength="80" autocomplete="off" placeholder="' + U.esc(s0 && s0.crop ? s0.crop : 'เช่น แตงร้าน') + '"></div>' +
-              '<div class="field span2"><label for="cvDstVariety">สายพันธุ์' + (needV ? ' <span class="req">*</span>' : '') + '</label><input class="input" id="cvDstVariety" list="cvDlVar" maxlength="80" autocomplete="off" placeholder="' + U.esc(s0 && s0.variety ? s0.variety : 'เช่น กรีนภัทรา') + '"></div>' +
-              dl('cvDlCrop', meta.crops) + dl('cvDlVar', meta.varieties);
-          })() +
+          '<div class="field span2"><label for="cvDstLot">Lot No. ปลายทาง <span class="muted small" style="font-weight:500">ใช้ Lot ต้นทาง หรือพิมพ์ Lot ใหม่</span></label>' +
+          '<input class="input mono" id="cvDstLot" list="cvDlLot" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + (s0.lot ? 'เช่น ' + U.esc(s0.lot) : 'ไม่ระบุ = ไม่ระบุ Lot เหมือนต้นทาง') + '">' + dl('cvDlLot', srcLots) +
+          '<div class="hint cv-lot-pick">' + (srcLots.length ? srcLots.map(function (l) { return '<button type="button" class="pill neutral nodot" data-uselot="' + U.esc(l) + '">ใช้ Lot ต้นทาง ' + U.esc(l) + '</button>'; }).join(' ') + ' · ' : 'ต้นทางเป็นยอดยกมา (ไม่มี Lot) · ') +
+          'พิมพ์ Lot ใหม่ได้ ไม่จำเป็นต้องเหมือนต้นทาง</div></div>' +
+          '<div class="field"><label for="cvDstCrop">ชนิด</label><input class="input" id="cvDstCrop" list="cvDlCrop" maxlength="80" autocomplete="off" placeholder="' + U.esc(s0.crop || 'ไม่บังคับ') + '"></div>' +
+          '<div class="field span2"><label for="cvDstVariety">สายพันธุ์</label><input class="input" id="cvDstVariety" list="cvDlVar" maxlength="80" autocomplete="off" placeholder="' + U.esc(s0.variety || 'ไม่บังคับ') + '">' +
+          '<div class="hint">เว้นว่าง = ใช้ชนิด / สายพันธุ์ของต้นทาง</div></div>' +
+          dl('cvDlCrop', meta.crops) + dl('cvDlVar', meta.varieties) +
           '<div class="field full"><button type="button" class="btn success block" id="cvDstAdd">' + I('plus') + ' เพิ่มปลายทาง (PI)</button></div></div>';
       }
       function lotRequired(p) { return !!p && (APP_CONFIG.LOT_CATEGORIES || []).indexOf(p.category) >= 0; }
@@ -173,6 +173,8 @@
         } else {
           if (st.src.some(function (x) { return x.code === p.code; })) { App.ui.toast('สินค้าปลายทางต้องไม่ใช่สินค้าเดียวกับต้นทาง', 'warn'); return; }
           st.dp = { product: p };
+          // ค่าเริ่มต้น = Lot ของต้นทาง (แก้ / พิมพ์ใหม่ / ลบทิ้งได้)
+          if (!st.keep.cvDstLot && st.src[0] && st.src[0].lot) st.keep.cvDstLot = st.src[0].lot;
           render();
           var q = U.$('#cvDstQty', view); if (q && window.matchMedia('(pointer:fine)').matches) q.focus();
         }
@@ -201,12 +203,7 @@
         if (q == null || isNaN(q) || q <= 0) return need('cvDstQty', 'กรุณากรอกจำนวนที่ถูกต้อง');
         if (Math.abs(r4(q) - q) > 1e-9) return need('cvDstQty', 'ทศนิยมได้ไม่เกิน 4 ตำแหน่ง');
         if (lot && !/^[A-Za-z0-9฀-๿][A-Za-z0-9฀-๿\-\/\._# ]*$/.test(lot)) return need('cvDstLot', 'Lot No. ใช้ได้เฉพาะตัวอักษร ตัวเลข และ - / . _ #');
-        var p = dp.product, s0 = st.src[0] || {}, crop = val('cvDstCrop'), variety = val('cvDstVariety');
-        if (lotRequired(p)) {
-          if (!lot && !s0.lot) return need('cvDstLot', 'ต้นทางไม่มี Lot — กรุณาระบุ Lot No. ของสินค้าปลายทาง');
-          if (!crop && !s0.crop) return need('cvDstCrop', 'กรุณาระบุชนิดของสินค้าปลายทาง');
-          if (!variety && !s0.variety) return need('cvDstVariety', 'กรุณาระบุสายพันธุ์ของสินค้าปลายทาง');
-        }
+        var p = dp.product, crop = val('cvDstCrop'), variety = val('cvDstVariety');
         var same = st.dst.filter(function (x) { return x.code === p.code && lotKey(x.lot) === lotKey(lot); })[0];
         if (same) same.qty = r4(same.qty + q);
         else st.dst.push({ code: p.code, name: p.name, unit: p.unit, lot: lot, crop: crop, variety: variety, qty: q });
@@ -242,6 +239,13 @@
         var sl = U.$('#cvSrcLot', view); if (sl) sl.onchange = function () { if (st.sp) st.sp.lot = sl.value; };
         var sa = U.$('#cvSrcAdd', view); if (sa) sa.onclick = addSrc;
         var da = U.$('#cvDstAdd', view); if (da) da.onclick = addDst;
+        U.$$('[data-uselot]', view).forEach(function (b) {
+          b.onclick = function () {
+            var el = U.$('#cvDstLot', view); if (!el) return;
+            el.value = b.getAttribute('data-uselot'); st.keep.cvDstLot = el.value; el.classList.remove('invalid');
+            var q = U.$('#cvDstQty', view); if (q) q.focus();
+          };
+        });
         [['cvSrcQty', addSrc], ['cvDstQty', addDst], ['cvDstLot', addDst]].forEach(function (x) {
           var el = U.$('#' + x[0], view);
           if (el) el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); x[1](); } });
