@@ -43,11 +43,12 @@ function cache_() { return CacheService.getScriptCache(); }
 function dataVersion_() { return props_().getProperty('DATA_VERSION') || '0'; }
 function bumpVersion_() { props_().setProperty('DATA_VERSION', String(new Date().getTime())); }
 
-/* ---------- chunked JSON cache (CacheService limit = 100KB / key) ---------- */
+/* ---------- chunked JSON cache (CacheService limit = 100KB / key — นับเป็นไบต์) ----------
+   ภาษาไทย 1 ตัวอักษร = 3 ไบต์ → ชิ้นละ 30,000 ตัวอักษร (≤ 90KB) ไม่เช่นนั้น putAll ล้มเหลวเงียบ ๆ และ cache ไม่เคยถูกใช้ */
 function cachePutJson_(key, obj, ttl) {
   try {
     var s = JSON.stringify(obj);
-    var size = 90000, n = Math.ceil(s.length / size), map = {};
+    var size = 30000, n = Math.ceil(s.length / size), map = {};
     for (var i = 0; i < n; i++) map[key + '_' + i] = s.substr(i * size, size);
     map[key + '_n'] = String(n);
     cache_().putAll(map, ttl || CONFIG.CACHE_SECONDS);

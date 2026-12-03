@@ -38,11 +38,22 @@
   function thumb(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 160); }
   function dateTxt(r) { return r.date ? U.date(r.date + 'T12:00:00+07:00') : (r.dateText || '–'); }
 
+  function prep(d) { d.rows.forEach(function (r) { r.sp = species(r.crop); r.links = r.links || []; }); return d; }
+
+  /** ข้อมูลที่เคยโหลด (ในหน่วยความจำ หรือในเครื่อง) → แสดงได้ทันทีโดยไม่ต้องรอเซิร์ฟเวอร์ */
+  function warm() {
+    if (cache) return true;
+    var c = U.storage.get('germCache', null);
+    if (!c || !c.data || !c.data.rows || c.url !== App.api.url()) return false;
+    cache = prep(c.data); cacheAt = 0;
+    return true;
+  }
+
   function load(force) {
-    if (cache && !force && Date.now() - cacheAt < 120000) return Promise.resolve(cache);
     return App.api.call('germinationList', force ? { force: true } : {}).then(function (d) {
-      d.rows.forEach(function (r) { r.sp = species(r.crop); });
-      cache = d; cacheAt = Date.now(); return d;
+      cache = prep(d); cacheAt = Date.now();
+      if (!App.api.isLocal()) U.storage.set('germCache', { url: App.api.url(), data: d });
+      return d;
     });
   }
 
@@ -152,20 +163,29 @@
       U.$('#gtCrop', view).onchange = function () { f.crop = this.value; f.limit = 60; draw(); };
       U.$('#gtSort', view).onchange =function () { f.sort = this.value; f.limit = 60; draw(); };
 
+      function paint() {
+        var ms = months(cache.rows);
+        if (f.month !== 'ALL' && ms.indexOf(f.month) < 0) f.month = 'ALL';
+        sel.innerHTML = '<option value="ALL">ทุกเดือน</option>' + ms.map(function (m) { return '<option' + (m === f.month ? ' selected' : '') + '>' + U.esc(m) + '</option>'; }).join('');
+        draw();
+      }
+      /** แสดงข้อมูลที่มีอยู่ทันที แล้วดึงข้อมูลล่าสุดเบื้องหลัง (ข้อมูลอายุไม่เกิน 2 นาทีไม่ต้องดึงซ้ำ) */
       function fill(force) {
-        if (force) U.$('#gtList', view).innerHTML = App.ui.loading(6);
+        var shown = !force && warm();
+        if (shown) paint();
+        else if (force) U.$('#gtList', view).innerHTML = App.ui.loading(6);
+        if (shown && Date.now() - cacheAt < 120000) return Promise.resolve();
+        var refreshBtn = U.$('#gtRefresh', view);
+        if (shown) refreshBtn.classList.add('spin');
         return load(force).then(function () {
-          if (!alive) return;
-          var ms = months(cache.rows);
-          if (f.month !== 'ALL' && ms.indexOf(f.month) < 0) f.month = 'ALL';
-          sel.innerHTML = '<option value="ALL">ทุกเดือน</option>' + ms.map(function (m) { return '<option' + (m === f.month ? ' selected' : '') + '>' + U.esc(m) + '</option>'; }).join('');
-          draw();
+          if (alive) paint();
         }).catch(function (e) {
           if (!alive) return;
+          if (shown) return App.ui.toast('อัปเดตผลความงอกไม่สำเร็จ — แสดงข้อมูลล่าสุดที่มี', 'warn');
           U.$('#gtSub', view).textContent = 'โหลดข้อมูลไม่สำเร็จ';
           U.$('#gtList', view).innerHTML = App.ui.errorBox(e, 'gtRetry');
           var rb = U.$('#gtRetry', view); if (rb) rb.onclick = function () { fill(true); };
-        });
+        }).then(function () { refreshBtn.classList.remove('spin'); });
       }
       U.$('#gtRefresh', view).onclick = function () { var b = this; App.ui.btnBusy(b, true); fill(true).then(function () { App.ui.btnBusy(b, false); }); };
       fill(false);
@@ -182,16 +202,25 @@
     var b = band(r.germ);
     var cell = function (k, v, cls) { return '<div class="gt-kv' + (cls ? ' ' + cls : '') + '"><span>' + k + '</span><b>' + v + '</b></div>'; };
     var n = function (v) { return v == null ? '–' : U.num(v); };
+    // รูปที่ 1 = รูปผลความงอก (สำคัญที่สุด) แสดงใหญ่ · รูปอื่นเป็นแถวเล็กด้านล่าง
+    var href = function (id) { return 'https://drive.google.com/open?id=' + encodeURIComponent(id); };
+    var extra = r.links || [];
     var photos = r.pics.length
-      ? '<div class="gt-photos">' + r.pics.map(function (id, i) {
-          return '<a href="' + U.esc(r.links[i] || ('https://drive.google.com/open?id=' + id)) + '" target="_blank" rel="noopener" title="เปิดรูปเต็ม">' +
-            '<img class="gt-img" loading="lazy" alt="รูปที่ ' + (i + 1) + '" src="' + thumb(id, 800) + '"></a>';
-        }).join('') + '</div>'
-      : '<div class="muted small gt-nopic">' + I('sprout') + ' ไม่มีรูปภาพ</div>';
+      ? '<a class="gt-main" href="' + U.esc(href(r.pics[0])) + '" target="_blank" rel="noopener" title="เปิดรูปเต็ม">' +
+          '<img class="gt-img" alt="รูปผลความงอก" src="' + thumb(r.pics[0], 1600) + '"><span class="gt-open">' + I('external') + ' เปิดรูปเต็ม</span></a>' +
+        (r.pics.length > 1 ? '<div class="gt-photos">' + r.pics.slice(1).map(function (id, i) {
+          return '<a href="' + U.esc(href(id)) + '" target="_blank" rel="noopener" title="เปิดรูปเต็ม">' +
+            '<img class="gt-img" loading="lazy" alt="รูปที่ ' + (i + 2) + '" src="' + thumb(id, 600) + '"></a>';
+        }).join('') + '</div>' : '')
+      : '<div class="gt-main gt-main-empty">' + I('sprout') + '<span>ไม่มีรูปภาพ</span></div>';
+    var links = extra.length ? '<div class="gt-links">' + extra.map(function (u, i) { return '<a class="btn sm" href="' + U.esc(u) + '" target="_blank" rel="noopener">' + I('external') + ' ลิงก์รูป ' + (i + 1) + '</a>'; }).join('') + '</div>' : '';
     App.ui.modal({
       title: r.crop || 'Germination test',
-      subtitle: '<span class="mono">' + U.esc(r.lot || '–') + '</span> · ' + U.esc(dateTxt(r)),
+      subtitle: '<span class="mono">' + U.esc(r.lot || '–') + '</span> · ' + U.esc(dateTxt(r)) + (r.pics.length ? ' · ' + r.pics.length + ' รูป' : ''),
+      cls: 'gt-modal',
       body:
+        '<div class="gt-detail"><div class="gt-media">' + photos + links + '</div>' +
+        '<div class="gt-info">' +
         '<div class="gt-hero ' + b + '"><div><div class="muted small">Germination</div><div class="gt-big">' + pct(r.germ) + '</div></div>' +
         '<span class="gt-tag ' + b + '">' + (b === 'good' ? 'ผ่านเกณฑ์' : b === 'fair' ? 'ต่ำกว่าเกณฑ์' : b === 'low' ? 'ต่ำมาก' : 'ไม่มีผล') + '</span></div>' +
         '<div class="gt-grid">' +
@@ -199,8 +228,7 @@
         cell('Date of testing', U.esc(dateTxt(r))) + cell('Number of days', r.days == null ? '–' : U.num(r.days) + ' วัน') +
         cell('Lot No.', '<span class="mono">' + U.esc(r.lot || '–') + '</span>') + cell('ชนิดพืช', U.esc(r.sp || species(r.crop)) + (TH[r.sp] ? ' · ' + TH[r.sp] : '')) +
         (r.note ? cell('Note', U.esc(r.note), 'full') : '') +
-        '</div>' +
-        '<div class="gt-sec">Picture' + (r.pics.length ? ' · ' + r.pics.length + ' รูป · แตะเพื่อเปิดเต็ม' : '') + '</div>' + photos,
+        '</div></div></div>',
       onOpen: function (m) { U.$$('img.gt-img', m.el).forEach(imgFallback); }
     });
   }

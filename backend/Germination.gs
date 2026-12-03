@@ -4,16 +4,17 @@
  *                            Dead Seed | Date of Testing | (Number of days) | Note | Picture
  * Browser ไม่เข้าถึงชีตโดยตรง — Backend อ่านแล้วส่งเฉพาะข้อมูลที่จัดรูปแล้ว
  */
-var GERM_CACHE_KEY_ = 'germ:v1';
+var GERM_CACHE_KEY_ = 'germ:v2';
+var GERM_CACHE_SEC_ = 1800;   // 30 นาที (กดรีเฟรชในหน้าเว็บ = อ่านใหม่ทันที)
 
 function apiGerminationList_(p) {
   var cache = CacheService.getScriptCache();
   if (!p || !p.force) {
     var hit = cacheGetChunked_(cache, GERM_CACHE_KEY_);
-    if (hit) return hit;
+    if (hit) { hit.cached = true; return hit; }
   }
   var data = readGermination_();
-  cachePutChunked_(cache, GERM_CACHE_KEY_, data, 300);
+  cachePutChunked_(cache, GERM_CACHE_KEY_, data, GERM_CACHE_SEC_);
   return data;
 }
 
@@ -48,6 +49,7 @@ function readGermination_() {
       var gRaw = get(r, 'germ');
       if (!crop && !lot && (gRaw === '' || gRaw == null)) continue;
       var links = String(get(r, 'pic') || '').split(/[\s,]+/).filter(function (x) { return /^https?:\/\//.test(x); });
+      var pics = links.map(function (u) { var m = u.match(/[?&]id=([\w-]{10,})|\/d\/([\w-]{10,})/); return m ? (m[1] || m[2]) : null; });
       rows.push({
         id: sIdx + '-' + (i + 1),
         sheet: sh.getName(),
@@ -62,8 +64,9 @@ function readGermination_() {
         dateText: get(r, 'date') instanceof Date ? '' : String(get(r, 'date') || '').trim(),
         days: germNum_(get(r, 'days')),
         note: String(get(r, 'note') || '').trim(),
-        pics: links.map(function (u) { var m = u.match(/[?&]id=([\w-]{10,})|\/d\/([\w-]{10,})/); return m ? (m[1] || m[2]) : null; }).filter(Boolean),
-        links: links
+        pics: pics.filter(Boolean),
+        // ส่งลิงก์เฉพาะที่แปลงเป็น Drive ID ไม่ได้ (ลดขนาดข้อมูล — ลิงก์ Drive สร้างจาก ID ได้)
+        links: links.filter(function (u, k) { return !pics[k]; })
       });
     }
   });
@@ -97,11 +100,12 @@ function germDate_(x) {
   return y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
 }
 
-/* CacheService จำกัด 100KB ต่อคีย์ → แบ่งเป็นชิ้น */
+/* CacheService จำกัด 100KB (ไบต์) ต่อคีย์ → แบ่งเป็นชิ้น
+   ภาษาไทย = 3 ไบต์/ตัวอักษร จึงใช้ชิ้นละ 30,000 ตัวอักษร (≤ 90KB เสมอ) */
 function cachePutChunked_(cache, key, obj, sec) {
   try {
-    var s = JSON.stringify(obj), size = 90000, n = Math.ceil(s.length / size), map = {};
-    if (n > 20) return;
+    var s = JSON.stringify(obj), size = 30000, n = Math.ceil(s.length / size), map = {};
+    if (n > 60) return;
     for (var i = 0; i < n; i++) map[key + ':' + i] = s.substr(i * size, size);
     map[key + ':n'] = String(n);
     cache.putAll(map, sec);

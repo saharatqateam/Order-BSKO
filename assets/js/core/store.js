@@ -27,14 +27,30 @@
       S.loading = true; S.emit('loading', true);
       S._pending = App.api.call(force ? 'refresh' : 'bootstrap', {})
         .then(function (snap) {
-          S.snapshot = snap; S.error = null;
+          S.snapshot = snap; S.error = null; S.stale = false;
           S._index = null;
+          S.saveCache(snap);
           S.emit('data', snap);
           return snap;
         })
         .catch(function (e) { S.error = e; S.emit('error', e); throw e; })
         .finally(function () { S.loading = false; S._pending = null; S.emit('loading', false); });
       return S._pending;
+    },
+
+    /**
+     * เปิดแอปเร็ว: เก็บ snapshot ล่าสุดในเครื่อง (ผูกกับ URL Backend) → แสดงทันทีตอนเปิด แล้วโหลดของจริงเบื้องหลัง
+     * การรับเข้า/ตัดออกยังตรวจยอดจริงที่ Backend เสมอ (หน้าเบิกดึงยอดสดของสินค้าที่เลือกทุกครั้ง)
+     */
+    restoreCache: function () {
+      var c = U.storage.get('snapCache', null);
+      if (!c || !c.snap || c.url !== App.api.url() || Date.now() - c.at > 7 * 864e5) return false;
+      S.snapshot = c.snap; S.stale = true; S._index = null;
+      return true;
+    },
+    saveCache: function (snap) {
+      if (App.api.isLocal()) return;
+      U.storage.set('snapCache', { url: App.api.url(), at: Date.now(), snap: snap });
     },
 
     /** อัปเดตยอดสินค้าใน snapshot ทันทีหลังทำรายการ (แล้วโหลดใหม่เบื้องหลัง) */

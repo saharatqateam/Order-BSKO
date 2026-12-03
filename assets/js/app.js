@@ -211,9 +211,12 @@
   }
 
   function boot() {
+    var warm = App.api.url() && S.restoreCache();
     route();
+    if (warm) S.emit('data', S.snapshot);   // หัวเว็บ/แจ้งเตือน แสดงจากข้อมูลในเครื่องทันที
     if (!App.api.url()) return;
-    S.load(false).then(function () { route(); }).catch(function () { route(); });
+    // มีข้อมูลในเครื่อง: หน้าแสดงแล้ว ข้อมูลใหม่มาถึงจะ re-render ผ่าน event 'data'
+    S.load(false).then(function () { if (!warm) route(); }).catch(function () { if (!warm) route(); });
     if (S.session) App.api.call('checkSession', { token: S.session.token }).then(function (r) {
       if (!r.valid) S.clearSession();
       else if (S.session && JSON.stringify(r.permissions) !== JSON.stringify(S.session.permissions)) {

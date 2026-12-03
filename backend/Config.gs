@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.8.0',
+  APP_VERSION: '1.8.3',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -26,7 +26,7 @@ var CONFIG = {
   PIN_GLOBAL_MAX: 30,         // ผิดรวมทุกเครื่องเกินกี่ครั้งใน 15 นาที จึงล็อกทั้งระบบ
   SESSION_MINUTES: 30,        // อายุ session หลังกรอก PIN ถูก
 
-  CACHE_SECONDS: 300,
+  CACHE_SECONDS: 900,         // snapshot cache (ผูกกับ DATA_VERSION — ทุกการทำรายการล้าง cache ทันที)
   LOCK_WAIT_MS: 25000,
   MAX_QTY: 1000000000,
 

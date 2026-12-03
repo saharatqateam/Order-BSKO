@@ -20,7 +20,7 @@
   /** ปิดหน้าต่างที่เปิดค้างทั้งหมด (เรียกเมื่อเปลี่ยนหน้า — กันหน้าต่าง PIN ซ้อนกัน) */
   UI.closeAll = function () { openModals.slice().forEach(function (c) { c(null); }); };
   UI.modal = function (opts) {
-    var ov = U.h('<div class="overlay" role="dialog" aria-modal="true"><div class="modal ' + (opts.wide ? 'wide' : '') + '">' +
+    var ov = U.h('<div class="overlay" role="dialog" aria-modal="true"><div class="modal ' + (opts.wide ? 'wide' : '') + (opts.cls ? ' ' + opts.cls : '') + '">' +
       '<div class="modal-head"><div><h2>' + U.esc(opts.title || '') + '</h2>' + (opts.subtitle ? '<div class="muted small">' + opts.subtitle + '</div>' : '') + '</div>' +
       (opts.noClose ? '' : '<button class="icon-btn" data-close aria-label="ปิด">' + I('x') + '</button>') + '</div>' +
       '<div class="modal-body">' + (opts.body || '') + '</div>' +
