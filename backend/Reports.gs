@@ -65,6 +65,11 @@ function apiGetReport_(p) {
   var products = loadProducts_().filter(function (x) { return company === 'ALL' || x.company === company; });
   var txns = loadTransactions_().filter(function (t) { return company === 'ALL' || t.company === company; });
   var inRange = function (t) { return (!from || t.day >= from) && (!to || t.day <= to); };
+  // กรองตามวัตถุประสงค์ (ตัวย่อ เช่น IV · '-' = ไม่ระบุประเภทเอกสาร · ว่าง/ALL = ทั้งหมด)
+  var docF = str_(p.docType).toUpperCase();
+  if (docF === 'ALL') docF = '';
+  if (docF && docF !== '-' && !docTypeInfo_(docF)) throw appError_('BAD_REQUEST', 'ไม่รู้จักวัตถุประสงค์ ' + docF);
+  var docOk = function (t) { return !docF || (docF === '-' ? !t.docType : t.docType === docF); };
   var companies = {};
   loadCompanies_().forEach(function (c) { companies[c.code] = c; });
   var cname = function (c) { return companies[c] ? companies[c].name : c; };
@@ -130,22 +135,41 @@ function apiGetReport_(p) {
       });
     });
   } else if (type === 'BY_DOC') {
-    // สรุปตามวัตถุประสงค์ / ประเภทเอกสาร: จำนวนเอกสาร รายการ และปริมาณ (แยกหน่วย)
-    columns = ['Company', 'Company Name', 'Type', 'Doc Type', 'Purpose', 'Unit', 'Documents', 'Lines', 'Quantity'];
-    var gd = {};
-    txns.forEach(function (t) {
-      if (!inRange(t) || (t.type !== 'IN' && t.type !== 'OUT')) return;
-      var k = [t.company, t.type, t.docType || '-', t.relatedId ? 'R' : '', t.unit].join('|');
-      var r = gd[k] || (gd[k] = { company: t.company, type: t.type, doc: t.docType || '-', label: docTypeLabel_(t), unit: t.unit, docs: {}, lines: 0, qty: 0 });
-      r.docs[t.ref || orderIdOf_(t) || t.id] = 1; r.lines++; r.qty += t.qty;
-    });
-    var order = {};
+    // สรุปตามวัตถุประสงค์: แยกทีละเอกสาร (Doc Type เต็ม เช่น IV000008) + แถว "รวม <ตัวย่อ>" ต่อวัตถุประสงค์
+    // รายการที่ไม่มีประเภทเอกสาร / กลับรายการ รวมเป็นแถวเดียวตามหน่วยเหมือนเดิม
+    columns = ['Company', 'Company Name', 'Type', 'Purpose Code', 'Doc Type', 'Purpose', 'Date', 'Customer / Supplier', 'Unit', 'Documents', 'Lines', 'Quantity'];
+    var order = {}, gd = {};
     CONFIG.DOC_TYPES.forEach(function (d, i) { order[d.code] = i; });
-    rows = Object.keys(gd).map(function (k) { return gd[k]; }).sort(function (a, b) {
+    txns.forEach(function (t) {
+      if (!inRange(t) || (t.type !== 'IN' && t.type !== 'OUT') || !docOk(t)) return;
+      var code = t.relatedId ? '' : t.docType;
+      var doc = code ? (t.docNo || t.ref || code) : '';
+      var gk = [t.company, t.type, code || '-', t.relatedId ? 'R' : ''].join('|');
+      var g = gd[gk] || (gd[gk] = { company: t.company, type: t.type, code: code, label: docTypeLabel_(t), docs: {} });
+      var dk = (doc || '-') + '|' + t.unit;
+      var r = g.docs[dk] || (g.docs[dk] = { doc: doc || '-', unit: t.unit, day: t.day, partner: t.partnerName || t.partnerCode || '', ids: {}, lines: 0, qty: 0 });
+      if (t.day < r.day) r.day = t.day;
+      r.ids[t.ref || orderIdOf_(t) || t.id] = 1; r.lines++; r.qty += t.qty;
+    });
+    rows = [];
+    Object.keys(gd).map(function (k) { return gd[k]; }).sort(function (a, b) {
       return a.company < b.company ? -1 : a.company > b.company ? 1 : a.type !== b.type ? (a.type === 'OUT' ? -1 : 1) :
-        (order[a.doc] == null ? 99 : order[a.doc]) - (order[b.doc] == null ? 99 : order[b.doc]) || (a.unit < b.unit ? -1 : 1);
-    }).map(function (r) {
-      return [r.company, cname(r.company), r.type === 'IN' ? 'Stock In' : 'Stock Out', r.doc, r.label, r.unit, Object.keys(r.docs).length, r.lines, round4_(r.qty)];
+        (order[a.code] == null ? 99 : order[a.code]) - (order[b.code] == null ? 99 : order[b.code]) || (a.label < b.label ? -1 : 1);
+    }).forEach(function (g) {
+      var tname = g.type === 'IN' ? 'Stock In' : 'Stock Out';
+      var list = Object.keys(g.docs).map(function (k) { return g.docs[k]; })
+        .sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : (a.doc < b.doc ? -1 : a.doc > b.doc ? 1 : (a.unit < b.unit ? -1 : 1)); });
+      var sum = {};
+      list.forEach(function (r) {
+        var n = g.code ? 1 : Object.keys(r.ids).length;
+        rows.push([g.company, cname(g.company), tname, g.code || '-', r.doc, g.label, g.code ? r.day : '', g.code ? r.partner : '', r.unit, n, r.lines, round4_(r.qty)]);
+        var s = sum[r.unit] || (sum[r.unit] = { docs: {}, lines: 0, qty: 0 });
+        s.docs[r.doc] = 1; s.lines += r.lines; s.qty += r.qty;
+      });
+      if (!g.code) return;
+      Object.keys(sum).sort().forEach(function (u) {
+        rows.push([g.company, cname(g.company), tname, g.code, 'รวม ' + g.code, g.label, '', '', u, Object.keys(sum[u].docs).length, sum[u].lines, round4_(sum[u].qty)]);
+      });
     });
   } else if (type === 'CONVERSION') {
     columns = ['Date & Time', 'Doc No.', 'Doc Type', 'Company', 'Direction', 'Product Code', 'Product Name', 'Lot No.', 'Crop / Type', 'Variety', 'Quantity', 'Unit', 'Operator', 'Remark', 'Transaction ID'];
@@ -162,7 +186,7 @@ function apiGetReport_(p) {
       'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Doc Type', 'Purpose', 'Reference No.',
       'Customer / Supplier Code', 'Customer / Supplier', 'Operator', 'Remark'];
     var want = type === 'STOCK_IN' ? 'IN' : (type === 'STOCK_OUT' ? 'OUT' : null);
-    rows = txns.filter(function (t) { return inRange(t) && (!want || t.type === want); })
+    rows = txns.filter(function (t) { return inRange(t) && (!want || t.type === want) && docOk(t); })
       .sort(function (a, b) { return a.company < b.company ? -1 : a.company > b.company ? 1 : (a.ts < b.ts ? -1 : 1); })
       .map(function (t) {
         return [fmtDate_(new Date(t.ts)), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit,
@@ -177,6 +201,8 @@ function apiGetReport_(p) {
     company: company,
     companyName: company === 'ALL' ? 'All Companies (แยกตามบริษัท)' : cname(company),
     from: from, to: to,
+    docType: docF,
+    docTypeName: docF === '-' ? 'ไม่ระบุประเภทเอกสาร' : (docF ? docF + ' — ' + docTypeInfo_(docF).name : ''),
     generatedAt: fmtDate_(new Date()),
     columns: columns,
     rows: rows

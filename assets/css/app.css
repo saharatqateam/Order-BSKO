@@ -1699,3 +1699,7 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
   body.nav-hidden .app { grid-template-columns: minmax(0, 1fr); }
   body.nav-hidden .sidebar { display: none; }
 }
+
+/* ===== v1.10.1 — แถวรวมในรายงาน ===== */
+.t tr.sum-row td { font-weight: 700; background: var(--bg); }
+.summary-card .row.cv-sum-line { padding: 4px 0 4px 10px; font-size: 13px; border-bottom: 0; }

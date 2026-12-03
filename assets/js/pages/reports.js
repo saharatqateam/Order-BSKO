@@ -13,7 +13,8 @@
     { id: 'COMPANY', t: 'Company Inventory', d: 'สรุปตามบริษัท × ประเภทสินค้า', icon: 'building', range: true },
     { id: 'LOTS', t: 'Stock by Lot', d: 'คงเหลือแยกตาม Lot · ชนิด · สายพันธุ์ · วันที่รับเข้า', icon: 'layers', range: true }
   ];
-  var f = { type: 'BALANCE', company: null, from: '', to: '' };
+  var DOC_REPORTS = ['BY_DOC', 'STOCK_IN', 'STOCK_OUT', 'TRANSACTIONS'];   // รายงานที่กรองตามวัตถุประสงค์ได้
+  var f = { type: 'BALANCE', company: null, from: '', to: '', doc: '' };
 
   App.pages.reports = {
     title: 'Reports',
@@ -31,6 +32,7 @@
         '<div class="form-grid rep-form" style="margin-top:20px" id="repForm">' +
         '<div class="field"><label>บริษัท</label><select class="select input" id="repCo"><option value="ALL">ทุกบริษัท (แยกตามบริษัท)</option>' +
         S.companies().map(function (c) { return '<option value="' + c.code + '">' + U.esc(c.code + ' — ' + c.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label>วัตถุประสงค์ / Doc Type</label><select class="select input" id="repDoc">' + App.ui.docOptions(null, 'ทุกวัตถุประสงค์') + '<option value="-">ไม่ระบุประเภทเอกสาร</option></select></div>' +
         '<div class="field"><label>ช่วงเวลา</label><select class="select input" id="repPreset"><option value="month">เดือนนี้</option><option value="today">วันนี้</option><option value="7">7 วันล่าสุด</option><option value="30">30 วันล่าสุด</option><option value="year">ปีนี้</option><option value="all">ทั้งหมด</option><option value="custom">กำหนดเอง</option></select></div>' +
         '<div class="field"><label>ตั้งแต่วันที่</label><input class="input" type="date" id="repFrom"></div>' +
         '<div class="field"><label>ถึงวันที่</label><input class="input" type="date" id="repTo"></div></div>' +
@@ -43,16 +45,19 @@
         '<div id="repOut" style="margin-top:16px"></div>';
 
       var coSel = U.$('#repCo', view), fromEl = U.$('#repFrom', view), toEl = U.$('#repTo', view);
-      coSel.value = f.company; fromEl.value = f.from; toEl.value = f.to;
+      var docSel = U.$('#repDoc', view);
+      coSel.value = f.company; fromEl.value = f.from; toEl.value = f.to; docSel.value = f.doc;
       U.$('#repPreset', view).value = 'month';
 
       function syncTypes() {
         U.$$('.rep-type', view).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === f.type); });
         var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
         [fromEl, toEl, U.$('#repPreset', view)].forEach(function (el) { el.disabled = !t.range; });
+        docSel.disabled = DOC_REPORTS.indexOf(f.type) < 0;
       }
       U.$$('.rep-type', view).forEach(function (b) { b.onclick = function () { f.type = b.getAttribute('data-t'); last = null; syncTypes(); U.$('#repOut', view).innerHTML = ''; }; });
       coSel.onchange = function () { f.company = this.value; last = null; };
+      docSel.onchange = function () { f.doc = this.value; last = null; };
       fromEl.onchange = function () { f.from = this.value; U.$('#repPreset', view).value = 'custom'; last = null; };
       toEl.onchange = function () { f.to = this.value; U.$('#repPreset', view).value = 'custom'; last = null; };
       U.$('#repPreset', view).onchange = function () {
@@ -69,9 +74,10 @@
         if (f.from && f.to && f.from > f.to) return Promise.reject(new Error('วันที่เริ่มต้องไม่มากกว่าวันที่สิ้นสุด'));
         if (last) return Promise.resolve(last);
         var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
-        return App.api.call('getReport', { type: f.type, company: f.company, from: t.range ? f.from : '', to: t.range ? f.to : '' }).then(function (r) {
+        var doc = DOC_REPORTS.indexOf(f.type) >= 0 ? f.doc : '';
+        return App.api.call('getReport', { type: f.type, company: f.company, from: t.range ? f.from : '', to: t.range ? f.to : '', docType: doc }).then(function (r) {
           last = {
-            title: r.title, columns: r.columns, rows: r.rows, groupBy: r.columns.indexOf('Company'),
+            title: r.title + (r.docTypeName ? ' — ' + r.docTypeName : ''), columns: r.columns, rows: r.rows, groupBy: r.columns.indexOf('Company'),
             meta: { generatedAt: r.generatedAt, companyName: r.companyName, from: r.from, to: r.to }
           };
           return last;
@@ -82,7 +88,7 @@
         U.$('#repOut', view).innerHTML = '<div class="card"><div class="card-head"><div><h3 class="card-title">' + U.esc(rep.title) + '</h3>' +
           '<div class="card-sub">' + U.esc(rep.meta.companyName) + (rep.meta.from || rep.meta.to ? ' · ' + U.esc((rep.meta.from || '…') + ' ถึง ' + (rep.meta.to || '…')) : '') + ' · จัดทำเมื่อ ' + U.esc(rep.meta.generatedAt) + ' · ' + U.int(rep.rows.length) + ' แถว</div></div></div>' +
           (rep.rows.length ? '<div class="table-wrap" style="margin-top:12px;max-height:520px"><table class="t"><thead><tr>' + rep.columns.map(function (c) { return '<th>' + U.esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-            rep.rows.slice(0, 200).map(function (r) { return '<tr>' + r.map(function (v) { return '<td class="' + (typeof v === 'number' ? 'r num' : '') + '">' + U.esc(typeof v === 'number' ? U.num(v) : v) + '</td>'; }).join('') + '</tr>'; }).join('') +
+            rep.rows.slice(0, 200).map(function (r) { return '<tr' + (r.some(function (v) { return typeof v === 'string' && v.indexOf('รวม ') === 0; }) ? ' class="sum-row"' : '') + '>' + r.map(function (v) { return '<td class="' + (typeof v === 'number' ? 'r num' : '') + '">' + U.esc(typeof v === 'number' ? U.num(v) : v) + '</td>'; }).join('') + '</tr>'; }).join('') +
             '</tbody></table></div>' + (rep.rows.length > 200 ? '<div class="t-foot">ตัวอย่าง 200 แถวแรก — ไฟล์ที่ส่งออกมีครบทุกแถว</div>' : '')
             : App.ui.empty('ไม่มีข้อมูล', 'ไม่มีรายการตามเงื่อนไขที่เลือก', 'report')) + '</div>';
       }

@@ -277,8 +277,14 @@ function runAcceptanceSuite_(masterData, staffPin) {
     var list = call('getTransactions', { docType: 'IV', q: 'ALAM' }).data.rows;
     assert(list.length >= 1 && list[0].id === t1.id, 'กรองประวัติตามประเภทเอกสาร/ลูกค้าไม่ได้');
     var rep = call('getReport', { type: 'BY_DOC', company: target.company, from: today, to: today }).data;
-    var row = rep.rows.filter(function (x) { return x[3] === 'IV' && x[2] === 'Stock Out'; })[0];
-    assert(row && row[4] === 'ขายเงินเชื่อ' && row[6] >= 1, 'รายงานสรุปตามวัตถุประสงค์ไม่มี IV');
+    var row = rep.rows.filter(function (x) { return x[4] === 'IV6812005' && x[2] === 'Stock Out'; })[0];
+    assert(row && row[3] === 'IV' && row[5] === 'ขายเงินเชื่อ' && row[9] === 1 && row[7] === 'ALAM AL Engaz FZ-LLC', 'รายงานสรุปตามวัตถุประสงค์ต้องแยกเอกสาร IV6812005');
+    assert(rep.rows.some(function (x) { return x[4] === 'รวม IV'; }), 'ไม่มีแถวรวมของ IV');
+    var only = call('getReport', { type: 'BY_DOC', company: target.company, from: today, to: today, docType: 'IV' }).data;
+    assert(only.rows.length && only.rows.every(function (x) { return x[3] === 'IV'; }), 'กรองวัตถุประสงค์ IV ไม่ถูกต้อง');
+    var so = call('getReport', { type: 'STOCK_OUT', company: target.company, from: today, to: today, docType: 'IV' }).data;
+    assert(so.rows.length && so.rows.every(function (x) { return String(x[14]).indexOf('IV') === 0; }), 'กรอง Stock Out ตามวัตถุประสงค์ไม่ถูกต้อง');
+    expectErr(call('getReport', { type: 'BY_DOC', company: target.company, docType: 'XX' }), 'BAD_REQUEST');
     // ฐานข้อมูลลูกค้า / ผู้จำหน่าย: ต้องยืนยัน PIN
     expectErr(call('getPartners', {}), 'AUTH_REQUIRED');
     var pr = call('getPartners', { token: token });

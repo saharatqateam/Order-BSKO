@@ -149,6 +149,21 @@
         return Object.keys(by).map(function (u) { return U.num(by[u]) + ' ' + U.esc(u); }).join(' · ') || '–';
       }
 
+      /** สรุปแยกทีละรายการ (สินค้าเดียวกันก็แสดงแยกบรรทัด) + รวมต่อหน่วยเมื่อมีมากกว่า 1 รายการ */
+      function sumSide(side, label, badge) {
+        var list = st[side], out = side === 'src', color = out ? 'var(--danger)' : 'var(--success)', sign = out ? '−' : '+';
+        var head = '<div class="row"><span class="muted">' + label + ' ' + badge + '</span><span class="num" style="color:' + color + '">' +
+          (list.length ? (list.length > 1 ? list.length + ' รายการ' : '') : '–') + '</span></div>';
+        if (!list.length) return head;
+        var lines = list.map(function (x, i) {
+          var lot = x.lot ? 'Lot ' + U.esc(x.lot) : (out ? 'ยอดยกมา' : 'Lot ต้นทาง');
+          return '<div class="row cv-sum-line"><span><span class="muted">' + (i + 1) + '.</span> <span class="mono">' + U.esc(x.code) + '</span> <span class="muted small">· ' + lot + '</span></span>' +
+            '<span class="num" style="color:' + color + '">' + sign + U.num(x.qty) + ' ' + U.esc(x.unit) + '</span></div>';
+        }).join('');
+        var total = list.length > 1 ? '<div class="row cv-sum-line"><span class="muted">รวม</span><b class="num" style="color:' + color + '">' + sign + totals(list) + '</b></div>' : '';
+        return head + lines + total;
+      }
+
       function summary() {
         var box = U.$('#cvSummary', view); if (!box) return;
         var n = docNoOf(val('cvNo'));
@@ -156,8 +171,8 @@
         box.innerHTML = '<h3 class="card-title" style="margin-bottom:8px">สรุปการแปลง</h3>' +
           (st.company ? '<div class="row"><span class="muted">บริษัท</span><span>' + U.coLogo(st.company, 16) + ' <b>' + st.company + '</b></span></div>' : '') +
           (st.company && n ? '<div class="row"><span class="muted">เลขที่เอกสาร</span><b class="mono">' + U.esc(st.company + n) + '</b></div>' : '') +
-          '<div class="row"><span class="muted">ตัดออก <span class="doc-badge">PD' + U.esc(n) + '</span></span><span class="num" style="color:var(--danger)">' + (st.src.length ? '−' + totals(st.src) : '–') + '</span></div>' +
-          '<div class="row"><span class="muted">รับเข้า <span class="doc-badge in">PI' + U.esc(n) + '</span></span><span class="num" style="color:var(--success)">' + (st.dst.length ? '+' + totals(st.dst) : '–') + '</span></div>' +
+          sumSide('src', 'ตัดออก', '<span class="doc-badge">PD' + U.esc(n) + '</span>') +
+          sumSide('dst', 'รับเข้า', '<span class="doc-badge in">PI' + U.esc(n) + '</span>') +
           '<button class="btn primary lg block" id="cvSubmit" style="margin-top:12px"' + (ready ? '' : ' disabled') + '>' + I('swap') + ' ยืนยันการแปลง</button>' +
           (st.src.length || st.dst.length ? '<button class="btn sm ghost block" id="cvClear" style="margin-top:6px">' + I('trash') + ' ล้างคำสั่ง</button>' : '') +
           '<div class="muted small" style="margin-top:10px;display:flex;gap:6px">' + I('shield') + '<span>บันทึกการตัดและรับเข้าพร้อมกัน ถ้ายอดต้นทางไม่พอจะไม่บันทึกทั้งคำสั่ง แก้ไขย้อนหลังไม่ได้ (ใช้กลับรายการ)</span></div>';
