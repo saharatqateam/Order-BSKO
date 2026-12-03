@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.03-bsko2';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.03-bsko3';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -118,7 +118,12 @@ function api(token, action, payload) {
     if (action === 'clientLog') return ok_(clientLog_(payload));
     if (action === 'loginList') return ok_(loginList_());
     if (action === 'summary') return ok_(summary_());   // ตัวเลขสรุปสำหรับหน้า Dashboard (ไม่มีข้อความออเดอร์)
-    if (action === 'login') return ok_(login_(payload));
+    if (action === 'login') {
+      // เข้าสู่ระบบแล้วส่งข้อมูลตั้งต้นกลับไปในคำขอเดียว (ไม่ต้องเรียก bootstrap ซ้ำ ประหยัด ~2 วินาที)
+      const res = login_(payload);
+      try { res.boot = bootstrap_(auth_(res.token), payload); } catch (e) { /* หน้าเว็บจะเรียก bootstrap เอง */ }
+      return ok_(res);
+    }
     if (action === 'logout') {
       if (token) CacheService.getScriptCache().remove('sess_' + token);
       return ok_(true);
@@ -477,7 +482,7 @@ function settings_() {
   table_('Settings').rows.forEach(function (r) {
     if (r.Key) o[String(r.Key).trim()] = s_(r.Value).trim();
   });
-  cache.put('settings', JSON.stringify(o), 60);
+  cache.put('settings', JSON.stringify(o), 300);
   return o;
 }
 
@@ -513,7 +518,7 @@ function activeEmployees_() {
   const list = table_('Employees').rows
     .filter(function (r) { return r.EmployeeId && r.Name && truthy_(r.Active); })
     .map(empOut_);
-  try { cache.put('emps', JSON.stringify(list), 120); } catch (e) { /* ใหญ่เกิน cache */ }
+  try { cache.put('emps', JSON.stringify(list), 300); } catch (e) { /* ใหญ่เกิน cache */ }
   return (MEMO_.emps = list);
 }
 function clearEmpCache_() { CacheService.getScriptCache().remove('emps'); delete MEMO_.emps; }
@@ -703,18 +708,34 @@ function bootstrap_(user, p) {
     employees: []
   };
   if (isMgr_(user)) {
-    const open = {};
-    table_('Tasks').rows.forEach(function (r) {
-      const s = s_(r.Status);
-      if (r.TaskId && s !== ST.PACKED && s !== ST.CANCELLED) open[r.AssigneeId] = (open[r.AssigneeId] || 0) + 1;
-    });
-    out.employees = activeEmployees_().map(function (e) {
-      return { id: e.id, name: e.name, role: e.role, roleLabel: ROLE_LABEL[e.role], openCount: open[e.id] || 0 };
-    });
+    out.employees = empsOpen_();
     out.board = listTasks_(user, (p && p.filters) || { status: 'open' });
   }
   out.mine = listTasks_(user, { mine: true }).tasks;
   return out;
+}
+
+/** รายชื่อพนักงาน + จำนวนงานค้างต่อคน — cache ตามรุ่นข้อมูล */
+function empsOpen_() {
+  const key = 'eo:' + rev_();
+  const hit = cacheGet_(key);
+  if (hit) return hit;
+  const open = {};
+  table_('Tasks').rows.forEach(function (r) {
+    const s = s_(r.Status);
+    if (r.TaskId && s !== ST.PACKED && s !== ST.CANCELLED) open[r.AssigneeId] = (open[r.AssigneeId] || 0) + 1;
+  });
+  const out = activeEmployees_().map(function (e) {
+    return { id: e.id, name: e.name, role: e.role, roleLabel: ROLE_LABEL[e.role], openCount: open[e.id] || 0 };
+  });
+  cachePut_(key, out, 300);
+  return out;
+}
+
+/** คีย์ cache สั้น ๆ จากเงื่อนไขค้นหา (คีย์ CacheService ยาวได้ไม่เกิน 250 ตัวอักษร) */
+function hashKey_(obj) {
+  const b = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(obj || {}), Utilities.Charset.UTF_8);
+  return Utilities.base64EncodeWebSafe(b).replace(/=+$/, '');
 }
 
 function matchStatus_(o, key) {
@@ -751,6 +772,17 @@ function listTasks_(user, f) {
     return out;
   }
 
+  // หน้าติดตามงาน (หัวหน้า): cache ตามรุ่นข้อมูล + เงื่อนไขค้นหา — เปลี่ยนตัวกรองกลับไปมา/เปิดหลายเครื่องไม่ต้องอ่านชีตซ้ำ
+  const fkey = { q: f.q || '', a: f.assigneeId || '', s: f.status || '', df: f.dateFrom || '', dt: f.dateTo || '', sh: f.shipping || '', c: f.company || '' };
+  const bkey = 'board:' + rev_() + ':' + today_() + ':' + hashKey_(fkey);
+  const bhit = cacheGet_(bkey);
+  if (bhit) return bhit;
+  const res = listBoard_(f);
+  cachePut_(bkey, res, 120);
+  return res;
+}
+
+function listBoard_(f) {
   const ctx = ctx_();
   const all = table_('Tasks').rows.filter(function (r) { return r.TaskId; });
 
@@ -808,7 +840,23 @@ function listTasks_(user, f) {
   };
 }
 
+/** รายละเอียดงาน — cache ตามรุ่นข้อมูล + ผู้ใช้ (สิทธิ์ลบรูป/อัปโหลดต่างกันตามผู้ใช้) · รูปย่อดึงจาก cache ทุกครั้ง */
 function getTask_(user, p) {
+  const key = 'gt:' + rev_() + ':' + user.id + ':' + String(p.taskId || '');
+  let out = cacheGet_(key);
+  if (!out) { out = getTaskFresh_(user, p); cachePut_(key, out, 300); }
+  const ids = out.photos.map(function (x) { return x.id; })
+    .concat(out.files.filter(function (f) { return f.isImage; }).map(function (f) { return f.id; }));
+  const thumbs = {};
+  if (ids.length) {
+    const hits = CacheService.getScriptCache().getAll(ids.map(function (id) { return 'th_' + id; }));
+    ids.forEach(function (id) { if (hits['th_' + id]) thumbs[id] = hits['th_' + id]; });
+  }
+  out.thumbs = thumbs;
+  return out;
+}
+
+function getTaskFresh_(user, p) {
   const r = findTask_(table_('Tasks'), p.taskId);
   if (!canSee_(user, r)) throw err_('คุณไม่มีสิทธิ์ดูงานนี้');
   const st = s_(r.Status);
@@ -837,17 +885,10 @@ function getTask_(user, p) {
     });
   const files = attachmentsOf_(s_(r.TaskId)).map(function (f) { return fileOut_(f, user, r); });
   c.files = {}; c.files[r.TaskId] = files.length;
-  // แนบรูปย่อที่อยู่ใน cache มาด้วยเลย (ไม่อ่าน Drive) — ที่เหลือหน้าเว็บค่อยขอผ่าน getThumbs
-  let thumbs = {};
-  const ids = photos.map(function (x) { return x.id; })
-    .concat(files.filter(function (f) { return f.isImage; }).map(function (f) { return f.id; }));
-  if (ids.length) {
-    const hits = CacheService.getScriptCache().getAll(ids.map(function (id) { return 'th_' + id; }));
-    ids.forEach(function (id) { if (hits['th_' + id]) thumbs[id] = hits['th_' + id]; });
-  }
+  // รูปย่อแนบใน getTask_ จาก cache (ไม่อ่าน Drive) — ที่เหลือหน้าเว็บค่อยขอผ่าน getThumbs
   return {
     task: taskOut_(r, c, true), photos: photos, files: files, log: log,
-    canUpload: canUpload_(user, r), canAttach: isMgr_(user) && s_(r.Status) !== ST.CANCELLED, thumbs: thumbs
+    canUpload: canUpload_(user, r), canAttach: isMgr_(user) && s_(r.Status) !== ST.CANCELLED, thumbs: {}
   };
 }
 
@@ -1344,6 +1385,14 @@ function pollEvents_(user, p) {
     if (mgr && (x.ToStatus === ST.PROBLEM || x.ToStatus === ST.PACKED) && x.Action === 'เปลี่ยนสถานะ') hit = true;
     if (hit) out.events.push({ taskId: x.TaskId, action: x.Action, actor: x.ActorName, to: x.ToStatus, assigneeId: x.AssigneeId, detail: x.Detail.slice(0, 200) });
   });
+  // ส่งรายการล่าสุดกลับไปพร้อมกันเลย — หน้าเว็บไม่ต้องเรียกโหลดซ้ำอีกรอบ (เร็วขึ้น ~2 วินาทีต่อการเปลี่ยนแปลง)
+  if (p.withData) {
+    out.mine = listTasks_(user, { mine: true }).tasks;
+    if (mgr) {
+      out.employees = empsOpen_();
+      out.board = listTasks_(user, (p.filters && typeof p.filters === 'object') ? p.filters : { status: 'open' });
+    }
+  }
   return out;
 }
 

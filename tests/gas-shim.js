@@ -189,9 +189,13 @@
   }
 
   global.Utilities = {
-    DigestAlgorithm: { SHA_256: 'SHA_256' },
+    DigestAlgorithm: { SHA_256: 'SHA_256', MD5: 'MD5' },
     Charset: { UTF_8: 'UTF_8' },
     computeDigest: function (alg, text) { return sha256(utf8(String(text))); },
+    base64EncodeWebSafe: function (bytes) {
+      var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i] & 255);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_');
+    },
     getUuid: function () { return crypto.randomUUID(); },
     formatDate: formatDate,
     sleep: function () {}

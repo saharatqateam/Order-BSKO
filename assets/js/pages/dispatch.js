@@ -88,13 +88,15 @@
     var was = !!(D.user || D.token);
     setToken(null);
     D.user = null; D.cfg = null; D.mine = []; D.board = null; D.dcache = {}; D.mineAt = D.boardAt = 0;
-    stopPoll(); U.storage.del('dpSnap'); closeDrawer();
+    stopPoll(); U.storage.del('dpSnap'); U.storage.del('dpDet'); closeDrawer();
     applyRole(); updateBadges();
     if (was) { if (msg) App.ui.toast(msg, 'warn', 5000); D.emit('auth'); }
   }
   D.login = function (id, pin) {
-    return D.call('login', { employeeId: id, pin: pin }).then(function (r) {
-      setToken(r.token); U.storage.set('dpLast', id); U.storage.del('dpSnap');
+    return D.call('login', { employeeId: id, pin: pin, filters: boardFilters() }).then(function (r) {
+      setToken(r.token); U.storage.set('dpLast', id); U.storage.del('dpSnap'); U.storage.del('dpDet'); D.dcache = {};
+      // เซิร์ฟเวอร์รุ่นใหม่ส่งข้อมูลตั้งต้นมาพร้อมผลเข้าสู่ระบบ → ไม่ต้องเรียก bootstrap อีกรอบ
+      if (r.boot) { applyBoot(r.boot, false); saveSnap(); startPoll(); D.emit('data'); prefetchWorking(); return r.boot; }
       return D.boot(true);
     }).then(function (b) { D.emit('auth'); return b; });
   };
@@ -122,7 +124,7 @@
   function restoreSnap() {
     var s = U.storage.get('dpSnap', null);
     if (!s || !s.b || !s.b.user || !D.token || s.url !== snapUrl()) return false;
-    try { applyBoot(s.b, true); return true; } catch (e) { U.storage.del('dpSnap'); return false; }
+    try { applyBoot(s.b, true); loadDet(); return true; } catch (e) { U.storage.del('dpSnap'); return false; }
   }
   /** โหลดค่าตั้งต้น + งานของฉัน + ภาพรวม (หัวหน้า) ในครั้งเดียว */
   D.boot = function (force) {
@@ -130,7 +132,7 @@
     if (D.booting && !force) return D.booting;
     var p = D.booting = D.call('bootstrap', { filters: boardFilters() }).then(function (b) {
       applyBoot(b, false); saveSnap(); startPoll();
-      D.emit('data');
+      D.emit('data'); prefetchWorking();
       return b;
     });
     p.then(function () { if (D.booting === p) D.booting = null; }, function () { if (D.booting === p) D.booting = null; });
@@ -225,14 +227,22 @@
   function poll() {
     if (document.hidden || !D.token || !D.cfg || D.polling) return;
     D.polling = true;
-    D.call('pollEvents', { sinceRow: D.pollRow }).then(function (r) {
+    var first0 = !D.pollRow;
+    // มีการเปลี่ยนแปลง → เซิร์ฟเวอร์ส่งรายการล่าสุดมาในคำขอเดียวกัน (ไม่ต้องโหลดซ้ำ)
+    D.call('pollEvents', { sinceRow: D.pollRow, withData: !first0, filters: isMgr() ? boardFilters() : null }).then(function (r) {
       var first = !D.pollRow;
       D.pollRow = r.lastRow;
       if (first || !r.changed) return;
-      D.dcache = {};
+      D.dcache = {}; saveDet();
       r.events.forEach(function (ev) { App.ui.toast(eventText(ev), ev.to === ST().PROBLEM ? 'err' : 'info', 8000); });
       if (r.events.length) chime();
-      D.refreshAll().catch(noop);
+      if (r.mine) {
+        D.mine = r.mine; D.mineAt = Date.now();
+        if (r.board) { D.board = r.board; D.boardAt = Date.now(); }
+        if (r.employees && D.cfg) D.cfg.employees = r.employees;
+        updateBadges(); saveSnap(); D.emit('data'); D.emit('mine'); D.emit('board');
+        prefetchWorking();
+      } else D.refreshAll().catch(noop);
       D.emit('changed', r.events);
     }).catch(noop).then(function () { D.polling = false; });
   }
@@ -444,13 +454,22 @@
       '<button class="btn primary lg block" id="dpGo">' + I('unlock') + ' เข้าสู่ระบบ</button>' +
       '<div class="muted small dp-login-f">' + I('shield') + '<span>PIN ตรวจสอบที่เซิร์ฟเวอร์ · กรอกผิด 5 ครั้งระบบพัก 15 นาที · แต่ละคนใช้ PIN ของตัวเอง</span></div></div>';
     var sel = U.$('#dpUser', view), pin = U.$('#dpPin', view), err = U.$('#dpErr', view), go = U.$('#dpGo', view);
-    D.call('loginList', {}).then(function (list) {
-      var last = U.storage.get('dpLast', '');
+    // รายชื่อจากเครื่องแสดงทันที แล้วโหลดรายชื่อล่าสุดตามหลัง (คงชื่อที่เลือกไว้)
+    function fillList(list) {
+      var last = sel.value || U.storage.get('dpLast', '');
       sel.innerHTML = '<option value="">เลือกชื่อของคุณ</option>' + list.map(function (e) {
         return '<option value="' + esc(e.id) + '"' + (e.id === last ? ' selected' : '') + '>' + esc(e.name) + ' — ' + esc(e.roleLabel) + '</option>';
       }).join('');
-      if (window.matchMedia('(pointer:fine)').matches) (sel.value ? pin : sel).focus();
-    }).catch(function (e) { err.textContent = e.message; sel.innerHTML = '<option value="">โหลดรายชื่อไม่สำเร็จ</option>'; });
+    }
+    var cachedList = U.storage.get('dpEmps', null);
+    var hadList = !!(cachedList && cachedList.url === snapUrl() && cachedList.list && cachedList.list.length);
+    if (hadList) { fillList(cachedList.list); if (window.matchMedia('(pointer:fine)').matches) (sel.value ? pin : sel).focus(); }
+    D.call('loginList', {}).then(function (list) {
+      if (!App.api.isLocal()) U.storage.set('dpEmps', { url: snapUrl(), list: list });
+      if (!document.body.contains(sel)) return;
+      fillList(list);
+      if (!hadList && window.matchMedia('(pointer:fine)').matches) (sel.value ? pin : sel).focus();
+    }).catch(function (e) { if (hadList) return; err.textContent = e.message; sel.innerHTML = '<option value="">โหลดรายชื่อไม่สำเร็จ</option>'; });
     var busy = false;
     function submit() {
       if (busy) return;
@@ -771,7 +790,6 @@
     view.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-open]')) D.open(e.target.getAttribute('data-open'));
     });
-    view.addEventListener('pointerover', function (e) { var el = e.target.closest && e.target.closest('[data-open]'); if (el) prefetch(el.getAttribute('data-open')); }, { passive: true });
   }
 
   /* =====================================================================
@@ -833,6 +851,7 @@
     function quickHtml(t) {
       var q = quickStep(t);
       if (!q) return '';
+      if (t.pending) return '<button class="btn block dp-accept" disabled><span class="spinner"></span> กำลังบันทึก · ' + esc(t.status) + '</button>';
       return '<button class="btn ' + (q.kind === 'photo' ? 'warn' : q.kind === 'open' ? '' : 'primary') + ' block dp-accept" data-quick="' + esc(t.id) + '" data-kind="' + q.kind + '"' +
         (q.status ? ' data-st="' + esc(q.status) + '"' : '') + '>' + I(q.icon) + ' ' + esc(q.label) + '</button>';
     }
@@ -903,6 +922,12 @@
     go.then(function (y) {
       if (!y) return;
       App.ui.btnBusy(btn, true);
+      // อัปเดตบนจอทันที (ไม่ต้องรอเซิร์ฟเวอร์ ~2 วินาที) แล้วยืนยันผลจริงตามหลัง — ถ้าไม่สำเร็จจะคืนค่าเดิม
+      var before = t, guess = {};
+      Object.keys(t).forEach(function (k) { guess[k] = t[k]; });
+      guess.status = status; guess.statusAt = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
+      guess.pending = true;
+      patchList(guess);
       D.call('updateStatus', { taskId: t.id, status: status, note: '', version: t.version }).then(function (d) {
         App.ui.toast(t.company + ' · ' + status, 'ok');
         D.dcache[t.id] = { d: d, at: Date.now() };
@@ -910,6 +935,7 @@
       }, function (e) {
         App.ui.toast(e.message, 'err', 6000);
         delete D.dcache[t.id];
+        patchList(before);
         D.loadMine().catch(noop);
       }).then(function () { if (document.body.contains(btn)) App.ui.btnBusy(btn, false); });
     });
@@ -930,11 +956,52 @@
      รายละเอียดงาน (แผงด้านขวา / เต็มจอบนมือถือ)
      ===================================================================== */
   var dr = null;   // { id, d, ov, el, pending:{cat:[]}, uploading:{} }
+  /** โหลดรายละเอียดงาน 1 ครั้งต่อช่วง — คำขอที่กำลังวิ่งอยู่ใช้ร่วมกันได้ (ไม่ยิงซ้ำ) */
+  function fetchTask(id) {
+    var c = D.dcache[id];
+    if (c && c.p) return c.p;
+    var p = D.call('getTask', { taskId: id });
+    D.dcache[id] = { loading: true, p: p, at: 0, d: c && c.d };
+    p.then(function (d) { D.dcache[id] = { d: d, at: Date.now() }; Object.assign(D.thumbs, d.thumbs || {}); saveDet(); },
+      function () { var x = D.dcache[id]; if (x && x.p === p) { if (x.d) D.dcache[id] = { d: x.d, at: 0 }; else delete D.dcache[id]; } });
+    return p;
+  }
   function prefetch(id) {
     var c = D.dcache[id];
     if ((c && Date.now() - c.at < 30000) || (c && c.loading)) return;
-    D.dcache[id] = { loading: true, at: 0, d: c && c.d };
-    D.call('getTask', { taskId: id }).then(function (d) { D.dcache[id] = { d: d, at: Date.now() }; Object.assign(D.thumbs, d.thumbs || {}); }, function () { delete D.dcache[id]; });
+    fetchTask(id).catch(noop);
+  }
+  D.prefetch = prefetch;
+  /** โหลดรายละเอียดงานที่ฉันกำลังทำไว้ล่วงหน้า (ทีละงาน ไม่แย่งกัน) → กดเปิดแล้วขึ้นทันที */
+  var pfTimer = null;
+  function prefetchWorking() {
+    if (!D.cfg || !D.user || App.api.isLocal() && !window.DispatchLocal) return;
+    var st = ST();
+    var ids = D.mine.filter(function (t) { return isMine(t) && t.status !== st.WAITING && t.status !== st.PACKED && t.status !== st.CANCELLED; })
+      .slice(0, 4).map(function (t) { return t.id; });
+    clearTimeout(pfTimer);
+    (function next(i) {
+      if (i >= ids.length) return;
+      pfTimer = setTimeout(function () { if (!document.hidden) prefetch(ids[i]); next(i + 1); }, i ? 700 : 300);
+    })(0);
+  }
+  /* เก็บรายละเอียดงานที่เคยเปิดไว้ในเครื่อง (ล่าสุด 20 งาน) — เปิดแอปใหม่แล้วกดดูงานเดิมได้ทันที */
+  var detT = null;
+  function saveDet() {
+    if (App.api.isLocal()) return;
+    clearTimeout(detT);
+    detT = setTimeout(function () {
+      var ids = Object.keys(D.dcache).filter(function (k) { return D.dcache[k] && D.dcache[k].d; })
+        .sort(function (a, b) { return (D.dcache[b].at || 0) - (D.dcache[a].at || 0); }).slice(0, 20);
+      var m = {};
+      ids.forEach(function (k) { var d = {}, s = D.dcache[k].d; Object.keys(s).forEach(function (x) { if (x !== 'thumbs') d[x] = s[x]; }); m[k] = { d: d, at: D.dcache[k].at }; });
+      try { U.storage.set('dpDet', { url: snapUrl(), user: D.user && D.user.id, m: m }); } catch (e) { U.storage.del('dpDet'); }
+    }, 400);
+  }
+  function loadDet() {
+    var s = U.storage.get('dpDet', null);
+    if (!s || s.url !== snapUrl() || !D.user || s.user !== D.user.id || !s.m) return;
+    Object.keys(s.m).forEach(function (k) { if (!D.dcache[k]) D.dcache[k] = { d: s.m[k].d, at: 0, stale: true }; });
   }
   function closeDrawer() {
     if (!dr) return;
@@ -968,10 +1035,11 @@
     openShell(id);
     if (opt && opt.focus) dr.focus = opt.focus;
     var c = D.dcache[id];
-    if (c && c.d && Date.now() - c.at < 30000) showDetail(c.d);
+    // มีข้อมูลในเครื่อง (แม้เก่า) → แสดงทันที แล้วโหลดล่าสุดเบื้องหลัง · ข้อมูลเพิ่งโหลด (< 10 วิ) ไม่ต้องโหลดซ้ำ
+    if (c && c.d) showDetail(c.d, true);
     else skeleton(findLite(id));
-    D.call('getTask', { taskId: id }).then(function (d) {
-      D.dcache[id] = { d: d, at: Date.now() };
+    if (c && c.d && c.at && Date.now() - c.at < 10000) return;
+    fetchTask(id).then(function (d) {
       if (dr && dr.id === id) showDetail(d);
     }, function (e) {
       App.ui.toast(e.message, 'err');
@@ -992,10 +1060,10 @@
       '<div class="dp-order"><div class="dp-order-h"><span>ข้อความจาก LINE</span></div>' + (t ? '<pre class="dp-pre">' + esc(t.rawText) + (t.truncated ? '…' : '') + '</pre>' : App.ui.loading(3)) + '</div>' +
       '<div class="skel" style="height:90px;border-radius:12px"></div><div class="skel" style="height:160px;border-radius:12px;margin-top:14px"></div></div>';
   }
-  function showDetail(d) {
+  function showDetail(d, fromCache) {
     if (!dr || dr.id !== d.task.id) return;
     dr.d = d;
-    D.dcache[d.task.id] = { d: d, at: Date.now() };
+    if (!fromCache) D.dcache[d.task.id] = { d: d, at: Date.now() };
     Object.assign(D.thumbs, d.thumbs || {});
     renderDetail();
     loadThumbs();
@@ -1489,6 +1557,14 @@
   App.pages.dispatchTasks = page('งานแพ็ก', false, tasksPage);
 
   /* เริ่มต้น: ผู้ที่เคยเข้าสู่ระบบ → แสดงตัวเลขบนเมนูและรับแจ้งเตือนงานใหม่ได้ทุกหน้า */
+  /* เริ่มโหลดรายละเอียดงานตั้งแต่นิ้วแตะ/เมาส์ชี้การ์ด (ก่อนปล่อยนิ้ว) — ได้เวลาเพิ่ม 0.1–0.3 วินาที */
+  ['pointerdown', 'pointerover'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (!D.cfg || !e.target.closest) return;
+      var el = e.target.closest('#view [data-open]');
+      if (el) prefetch(el.getAttribute('data-open'));
+    }, { passive: true });
+  });
   D.start = function () {
     if (!D.token) return;
     restoreSnap();
