@@ -60,7 +60,7 @@
           '<button class="btn primary" id="rcvUnlock">' + I('unlock') + ' กรอก PIN</button></div>';
         U.$('#rcvUnlock', view).onclick = askPin;
       }
-      function askPin() { App.ui.requirePermission('stock.in', 'กรอก PIN เพื่อใช้งานใบรับเข้าเมล็ดพันธุ์').then(function (ok) { if (alive && ok) { st.init = null; render(); } }); }
+      function askPin() { App.ui.requirePermission('stock.in', 'กรอก PIN เพื่อใช้งานใบรับเข้าเมล็ดพันธุ์').then(function (ok) { if (alive && ok) { st.init = null; st.initErr = null; st.listErr = null; render(); } }); }
 
       function loadInit() {
         App.api.call('rcvInit', { token: S.token() }).then(function (r) { st.init = r; st.initErr = null; if (alive && st.tab === 'form') render(); })
@@ -326,16 +326,20 @@
 
       render();
       if (!can()) askPin();
-      var off = S.on('session', function () { if (alive && !st.busy) render(); });
+      var off = S.on('session', function () {
+        if (!alive || st.busy) return;
+        if (can()) { if (st.initErr && st.initErr.code === 'AUTH_REQUIRED') st.initErr = null; if (st.listErr && st.listErr.code === 'AUTH_REQUIRED') { st.listErr = null; st.list = null; } }
+        render();
+      });
       return function () { alive = false; off(); };
     }
   };
 
   /* ---------------- พิมพ์ A4 (ขาว-ดำ · Sarabun · ย่อให้พอดี 1 แผ่นอัตโนมัติ) ---------------- */
   var PRINT_CSS = [
-    '#printArea{font-family:"Sarabun",sans-serif;color:#000;background:#fff;font-size:var(--fs,10pt);line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact;width:190mm;margin:0 auto}',
+    '#printArea{font-family:"Sarabun",sans-serif;color:#000;background:#fff;font-size:var(--fs,10pt);line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact;width:200mm;margin:0 auto}',
     '.doc{display:flex;flex-direction:column}',
-    '#printArea.single .doc{zoom:var(--zoom,1);width:calc(190mm / var(--zoom,1));min-height:calc(270mm / var(--zoom,1))}',
+    '#printArea.single .doc{zoom:var(--zoom,1);width:calc(200mm / var(--zoom,1));min-height:calc(280mm / var(--zoom,1))}',
     '.p-grow{flex:1 1 auto;min-height:var(--sp)}',
     '.p-top{display:flex;align-items:center;justify-content:center;gap:4mm;padding-bottom:calc(var(--sp) * .7)}',
     '.p-top img{width:calc(var(--fs) * 4.2);height:calc(var(--fs) * 4.2);object-fit:contain;filter:grayscale(1) contrast(1.1)}',
@@ -351,22 +355,31 @@
     '.p-info td{border:.8px solid #888;padding:var(--pad) calc(var(--pad) * 1.8);vertical-align:top;overflow-wrap:anywhere}',
     '.p-info td.k{background:#ebebeb;font-weight:700;width:17%;white-space:nowrap}',
     '.p-info td.v{width:33%}',
-    'table.p-items{width:100%;border-collapse:collapse;table-layout:fixed}',
-    '.p-items th{background:#d9d9d9;border:.8px solid #444;font-weight:700;padding:var(--pad) 1mm;text-align:center;vertical-align:middle;line-height:1.2}',
-    '.p-items td{border:.8px solid #777;padding:var(--pad) 1.2mm;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}',
+    'table.p-items{width:100%;border-collapse:collapse;table-layout:auto}',
+    '.p-items th{background:#d9d9d9;border:.8px solid #444;font-weight:700;padding:var(--pad) 1.2mm;text-align:center;vertical-align:middle;line-height:1.2;white-space:nowrap}',
+    '.p-items td{border:.8px solid #777;padding:var(--pad) 1.4mm;vertical-align:middle;white-space:nowrap}',
+    '.p-items td.rm{white-space:normal;overflow-wrap:anywhere;min-width:22mm}',
+    '#printArea.one .p-items td.rm{white-space:nowrap}',
     '.p-items tbody tr:nth-child(even) td{background:#f3f3f3}',
-    '.p-items .r{text-align:right}.p-items td.q{white-space:nowrap}.p-items .c{text-align:center}',
+    '.p-items .r{text-align:right}.p-items .c{text-align:center}',
     'table.p-sum{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:calc(var(--sp) * .8)}',
     '.p-sum td{border:.8px solid #777;padding:var(--pad) calc(var(--pad) * 1.6);text-align:center;vertical-align:middle}',
     '.p-sum tr.k td{background:#ebebeb;font-weight:700;font-size:calc(var(--fs) * .9)}',
     '.p-sum tr.v td{font-weight:700;font-size:calc(var(--fs) * 1.1)}',
+    '.p-sum tr.v td.qd{padding:calc(var(--pad) * .6) calc(var(--pad) * 1.6);font-size:var(--fs)}',
+    'table.p-qd{width:100%;border-collapse:collapse;table-layout:fixed}',
+    '.p-qd td{border:0!important;padding:.25mm 0!important;text-align:left;font-weight:400;white-space:nowrap;font-size:var(--fs)!important}',
+    '.p-qd td.n{width:6mm;padding-right:1mm!important;color:#444}',
+    '.p-qd td.nm{overflow:hidden;text-overflow:ellipsis}',
+    '.p-qd td.q{width:36%;text-align:right;padding-left:2mm!important}',
+    '.p-qd tr.tt td{border-top:.8px solid #777!important;font-weight:700;font-size:calc(var(--fs) * 1.1)!important;padding-top:.6mm!important}',
     '.p-sign{display:grid;grid-template-columns:1fr 1fr;gap:10mm;break-inside:avoid;page-break-inside:avoid}',
     '.p-sign .box{border:.8px solid #777;padding:calc(var(--pad) * 2) 5mm calc(var(--pad) * 2.2);text-align:center}',
     '.p-sign .ttl{font-weight:700}.p-sign .line{border-bottom:.8px solid #000;height:var(--sig);margin:0 6mm}',
     '.p-sign .nm{margin-top:1.2mm}.p-sign .dt{margin-top:calc(var(--pad) * 1.4);color:#333}',
-    '@page{size:A4 portrait;margin:10mm}',
+    '@page{size:A4 portrait;margin:5mm}',
     'html,body{margin:0;background:#fff}',
-    '@media screen{body{background:#e9e9ec;padding:12px 0}#printArea{padding:10mm;box-sizing:content-box;box-shadow:0 2px 12px rgba(0,0,0,.15)}}',
+    '@media screen{body{background:#e9e9ec;padding:12px 0}#printArea{padding:5mm;box-sizing:content-box;box-shadow:0 2px 12px rgba(0,0,0,.15)}}',
     '@media print{#printArea{padding:0}}'
   ].join('\n');
 
@@ -380,13 +393,22 @@
     var now = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
     var printed = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
     var cell = function (v, min, max) { var n = toNum(v); return n == null || isNaN(n) ? '' : fmt(n, min, max); };
-    var rows = (d.items || []).filter(filled).map(function (it, i) {
+    var list = (d.items || []).filter(filled);
+    var rows = list.map(function (it, i) {
       var q = toNum(it.quantity);
       return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(it.crop) + '</td><td>' + esc(it.variety) + '</td><td>' + esc(it.productCode) + '</td><td>' + esc(it.lotNumber) + '</td>' +
-        '<td class="r">' + cell(it.package, 0, 3) + '</td><td class="r q">' + cell(it.quantity, 0, 3) + (q != null && !isNaN(q) ? ' ' + esc(abbr(it.unit)) : '') + '</td>' +
-        '<td class="r">' + cell(it.netWeight, 3, 3) + '</td><td>' + esc(it.remarks) + '</td></tr>';
+        '<td class="r">' + cell(it.package, 0, 3) + '</td><td class="r">' + cell(it.quantity, 0, 3) + (q != null && !isNaN(q) ? ' ' + esc(abbr(it.unit)) : '') + '</td>' +
+        '<td class="r">' + cell(it.netWeight, 3, 3) + '</td><td class="rm">' + esc(it.remarks) + '</td></tr>';
     }).join('');
-    var qty = t.qty.length ? t.qty.map(function (x) { return fmt(x.value, 0, 3) + ' ' + esc(abbr(x.unit)); }).join('<br>') : '-';
+    // Total Quantity แยกทีละรายการ แล้วรวมตามหน่วย
+    var qty = '<table class="p-qd">' + list.map(function (it, i) {
+      var q = toNum(it.quantity);
+      return '<tr><td class="n">' + (i + 1) + '.</td><td class="nm">' + esc([it.crop, it.variety].filter(Boolean).join(' ')) + (it.lotNumber ? ' · ' + esc(it.lotNumber) : '') + '</td>' +
+        '<td class="q">' + (q != null && !isNaN(q) ? fmt(q, 0, 3) + ' ' + esc(abbr(it.unit)) : '-') + '</td></tr>';
+    }).join('') + (t.qty.length ? t.qty.map(function (x, k) {
+      return '<tr class="tt"><td class="n"></td><td class="nm">' + (k ? '' : 'รวม') + '</td><td class="q">' + fmt(x.value, 0, 3) + ' ' + esc(abbr(x.unit)) + '</td></tr>';
+    }).join('') : '') + '</table>';
+    var hasWt = list.some(function (it) { var w = toNum(it.netWeight); return w != null && !isNaN(w); });
     var no = d.receivingNo || '', sp = function (n) { return new Array(n + 1).join('&nbsp;'); };
     return '<div class="doc"><div class="p-top">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<div><div class="p-company">' + esc(name) + '</div></div></div>' +
       '<div class="p-bar"><div class="l">Printed ' + esc(printed) + '</div><div class="c">SEED RECEIVING FORM' + (d.receivingType === 'Sample' ? '<span class="p-type">SAMPLE</span>' : '') + '</div>' +
@@ -394,10 +416,11 @@
       '<table class="p-info"><tr><td class="k">Receiving No.</td><td class="v"><b>' + esc(no || '-') + '</b></td><td class="k">Receiving Date</td><td class="v">' + esc(dmy(d.receivingDate)) + '</td></tr>' +
       '<tr><td class="k">Supplier</td><td class="v">' + esc(d.supplier) + '</td><td class="k">Reference No.</td><td class="v">' + esc(d.referenceNo || '-') + '</td></tr>' +
       '<tr><td class="k">Received By</td><td class="v">' + esc(d.receivedBy) + '</td><td class="k">Receiving Type</td><td class="v">' + (d.receivingType === 'Sample' ? '<b>Sample</b>' : 'Regular / รับเข้าปกติ') + '</td></tr></table>' +
-      '<table class="p-items"><colgroup><col style="width:4.5%"><col style="width:14%"><col style="width:15.5%"><col style="width:11%"><col style="width:13%"><col style="width:8%"><col style="width:13%"><col style="width:10%"><col style="width:11%"></colgroup>' +
+      '<table class="p-items">' +
       '<thead><tr><th>No.</th><th>Crop</th><th>Variety</th><th>Product Code</th><th>Lot Number</th><th>Package</th><th>Quantity</th><th>Net Weight (kg)</th><th>Remarks</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-      '<table class="p-sum"><tr class="k"><td>Total Items</td><td>Total Packages</td><td>Total Quantity</td><td>Total Net Weight</td></tr>' +
-      '<tr class="v"><td>' + fmt(t.items, 0, 0) + '</td><td>' + fmt(t.packages, 0, 3) + '</td><td>' + qty + '</td><td>' + fmt(t.weight, 3, 3) + ' kg</td></tr></table>' +
+      '<table class="p-sum"><colgroup><col style="width:13%"><col style="width:13%"><col style="width:56%"><col style="width:18%"></colgroup>' +
+      '<tr class="k"><td>Total Items</td><td>Total Packages</td><td>Total Quantity</td><td>Total Net Weight</td></tr>' +
+      '<tr class="v"><td>' + fmt(t.items, 0, 0) + '</td><td>' + fmt(t.packages, 0, 3) + '</td><td class="qd">' + qty + '</td><td>' + (hasWt ? fmt(t.weight, 3, 3) + ' kg' : '-') + '</td></tr></table>' +
       '<div class="p-grow"></div><div class="p-sign">' +
       '<div class="box"><div class="ttl">Received By / ผู้รับสินค้า</div><div class="line"></div><div class="nm">( ' + (esc(d.receivedBy) || sp(40)) + ' )</div><div class="dt">Date ......../......../............</div></div>' +
       '<div class="box"><div class="ttl">Checked By / ผู้ตรวจสอบ</div><div class="line"></div><div class="nm">( ' + sp(50) + ' )</div><div class="dt">Date ......../......../............</div></div>' +
@@ -411,7 +434,7 @@
   /* สคริปต์ในหน้าต่างพิมพ์: ลดขนาดตัวอักษร 10.5 → 7pt จนพอดี A4 ถ้ายังเกินจึงย่อทั้งเอกสาร (zoom) — ไม่ตัดข้อมูล แล้วสั่งพิมพ์ */
   function fitScript() {
     var pa = document.getElementById('printArea'), doc = pa.querySelector('.doc');
-    var limit = 277 * 96 / 25.4 * 0.98;
+    var limit = 287 * 96 / 25.4 * 0.98;
     function set(fs) {
       var r = Math.max(0, Math.min(1, (fs - 7) / 3.5));
       pa.style.setProperty('--fs', fs + 'pt'); pa.style.setProperty('--pad', (0.45 + r * 1.15).toFixed(2) + 'mm');
@@ -419,10 +442,16 @@
     }
     function run() {
       var fit = false;
-      for (var fs = 10.5; fs >= 6.999; fs -= 0.25) { set(+fs.toFixed(2)); if (doc.scrollHeight <= limit) { fit = true; break; } }
-      var z = fit ? 1 : Math.floor(Math.min(1, limit / doc.scrollHeight) * 1000) / 1000;
+      var tbl = doc.querySelector('.p-items');
+      var ok = function () { return doc.scrollHeight <= limit && tbl.scrollWidth <= doc.clientWidth + 1; };
+      // รอบแรก: ทุกช่องบรรทัดเดียว (รวมหมายเหตุ) · ถ้า 7pt ยังไม่พอ จึงให้หมายเหตุขึ้นบรรทัดใหม่ได้
+      pa.className = 'one';
+      for (var fs = 10.5; fs >= 6.999; fs -= 0.25) { set(+fs.toFixed(2)); if (ok()) { fit = true; break; } }
+      if (!fit) { pa.className = ''; for (fs = 10.5; fs >= 6.999; fs -= 0.25) { set(+fs.toFixed(2)); if (ok()) { fit = true; break; } } }
+      var one = pa.className;
+      var z = fit ? 1 : Math.floor(Math.min(1, limit / doc.scrollHeight, doc.clientWidth / tbl.scrollWidth) * 1000) / 1000;
       pa.style.setProperty('--zoom', z);
-      pa.className = 'single';
+      pa.className = 'single ' + one;
       while (doc.getBoundingClientRect().height > limit && z > 0.15) { z = Math.floor(z * 0.98 * 1000) / 1000; pa.style.setProperty('--zoom', z); }
       setTimeout(function () { try { window.focus(); window.print(); } catch (e) {} }, 300);
     }
