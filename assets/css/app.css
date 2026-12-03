@@ -1711,17 +1711,6 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
 .rcv-seg button .i, .rcv-seg button svg { width: 15px; height: 15px; }
 .rcv-grid { grid-template-columns: minmax(0, 1fr) 340px; }
 .rcv-editing { display: flex; gap: 8px; align-items: center; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px; background: var(--warning-50); color: var(--warning-700); font-size: 13px; }
-.rcv-items-wrap { overflow-x: auto; margin: 0 -2px; }
-table.rcv-items { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 980px; }
-.rcv-items th { font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: left; padding: 4px 3px; white-space: nowrap; }
-.rcv-items td { padding: 2px; vertical-align: middle; }
-.rcv-items .input, .rcv-items .select { height: 32px; font-size: 13px; padding: 0 7px; width: 100%; min-width: 0; }
-.rcv-items .input.num { text-align: right; }
-.rcv-items td:nth-child(2), .rcv-items td:nth-child(3) { min-width: 110px; }
-.rcv-items td:nth-child(6) { width: 70px; } .rcv-items td:nth-child(7) { width: 90px; } .rcv-items td:nth-child(8) { width: 96px; } .rcv-items td:nth-child(9) { width: 88px; }
-.rcv-n { width: 24px; text-align: center; color: var(--muted); font-size: 12px; }
-.rcv-act { white-space: nowrap; width: 1%; text-align: right; }
-.rcv-act .icon-btn { display: inline-grid; width: 30px; height: 30px; vertical-align: middle; }
 .rcv-sum-h { margin: 12px 0 2px; font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .summary-card .row.rcv-sum-line { align-items: flex-start; }
 .summary-card .row.rcv-sum-line > :first-child { flex: 1 1 auto; min-width: 0; }
@@ -1731,3 +1720,36 @@ table.rcv-items { width: 100%; border-collapse: separate; border-spacing: 0; min
 .rcv-btns .btn { flex: 1; }
 .rcv-tools .input:first-child { flex: 1; min-width: 220px; }
 @media (max-width: 1100px) { .rcv-grid { grid-template-columns: 1fr; } }
+/* รายการเมล็ดพันธุ์: การ์ดละ 1 รายการ */
+.rcv-act { white-space: nowrap; width: 1%; text-align: right; }
+.rcv-act .icon-btn { display: inline-grid; width: 30px; height: 30px; vertical-align: middle; }
+.rcv-tips { display: flex; gap: 6px; align-items: flex-start; margin: -2px 0 10px; line-height: 1.45; }
+.rcv-tips svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.rcv-cards { display: flex; flex-direction: column; gap: 10px; }
+.rcv-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 12px; background: var(--card); }
+.rcv-card:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46, 49, 146, .08); }
+.rcv-card-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.rcv-no { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); font-size: 12px; font-weight: 700; color: var(--secondary); }
+.rcv-card:focus-within .rcv-no { background: var(--primary); color: #fff; }
+.rcv-card-t { flex: 1; min-width: 0; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcv-card-h .icon-btn { display: inline-grid; width: 30px; height: 30px; }
+.rcv-card-g { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px 10px; }
+.rcv-f { grid-column: span 3; min-width: 0; }
+.rcv-f.w-sm { grid-column: span 2; }
+.rcv-f.w-qu { grid-column: span 4; }
+.rcv-f.w-rm { grid-column: span 4; }
+.rcv-f label { display: block; font-size: 12px; font-weight: 600; color: var(--secondary); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcv-f .input, .rcv-f .select { width: 100%; height: 38px; font-size: 14px; }
+.rcv-f .input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rcv-f .input.mono { letter-spacing: .02em; }
+.rcv-qu { display: flex; }
+.rcv-qu .input { flex: 1 1 auto; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rcv-qu .select { flex: 0 0 104px; width: 104px; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+.rcv-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcv-sub:empty { display: none; }
+.rcv-add { margin-top: 10px; border-style: dashed; }
+@media (max-width: 760px) {
+  .rcv-f, .rcv-f.w-sm, .rcv-f.w-rm { grid-column: span 6; }
+  .rcv-f.w-qu { grid-column: span 12; }
+  .rcv-f.w-rm { grid-column: span 12; }
+}

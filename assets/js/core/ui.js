@@ -485,7 +485,8 @@
     function match() {
       var v = input.value.trim().toLowerCase();
       if (!v) return null;
-      return pool().filter(function (x) { return label(x).toLowerCase() === v || x.code.toLowerCase() === v; })[0] || null;
+      return pool().filter(function (x) { return label(x).toLowerCase() === v || x.code.toLowerCase() === v; })[0] ||
+        pool().filter(function (x) { return String(x.name || '').trim().toLowerCase() === v; })[0] || null;
     }
     function render() {
       var q = input.value.trim().toLowerCase();

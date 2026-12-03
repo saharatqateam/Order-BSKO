@@ -14,7 +14,7 @@
   function abbr(u) { return ABBR[u] || u || ''; }
   function dmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (s || ''); }
   function blankItem(unit) { return { crop: '', variety: '', productCode: '', lotNumber: '', package: '', quantity: '', unit: unit || 'กิโลกรัม', netWeight: '', remarks: '' }; }
-  function blankDoc(co) { return { receivingNo: '', company: co || '', receivingType: 'Regular', receivingDate: U.ymd(), supplier: '', referenceNo: '', receivedBy: S.operator() || '', items: [blankItem(), blankItem(), blankItem()] }; }
+  function blankDoc(co) { return { receivingNo: '', company: co || '', receivingType: 'Regular', receivingDate: U.ymd(), supplier: '', referenceNo: '', receivedBy: S.operator() || '', items: [blankItem()] }; }
   function filled(it) { return FIELDS.some(function (f) { return f !== 'unit' && String(it[f] == null ? '' : it[f]).trim() !== ''; }); }
 
   /** รวมยอด: จำนวนรายการ / หีบห่อ / จำนวนแยกตามหน่วย / น้ำหนักสุทธิ */
@@ -77,7 +77,6 @@
         }
         var d = st.doc, ini = st.init, cos = ini.companies || [];
         var dl = function (id, arr) { return '<datalist id="' + id + '">' + (arr || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>'; };
-        var codes = []; Object.keys(ini.varietyMap || {}).forEach(function (k) { var c = ini.varietyMap[k].productCode; if (c && codes.indexOf(c) < 0) codes.push(c); });
         view.innerHTML = head() + '<div class="mv-grid rcv-grid"><div class="card">' +
           (d.receivingNo ? '<div class="rcv-editing">' + I('edit') + ' กำลังแก้ไขเอกสาร <b class="mono">' + U.esc(d.receivingNo) + '</b> — บันทึกแล้วจะแทนที่รายการเดิมของเลขที่นี้</div>' : '') +
           '<div class="step' + (d.company ? ' done' : '') + '"><div class="step-n">' + (d.company ? I('check') : '1') + '</div><div class="step-body"><div class="step-title">รับเข้าในนามบริษัท <span class="req">*</span></div>' +
@@ -88,73 +87,179 @@
           '<button type="button" data-t="Sample" class="' + (d.receivingType === 'Sample' ? 'on' : '') + '">Sample · ตัวอย่าง</button></div></div></div>' +
           '<div class="step"><div class="step-n">2</div><div class="step-body"><div class="step-title">ข้อมูลการรับ</div><div class="form-grid c2">' +
           '<div class="field"><label for="rcvDate">Receiving Date <span class="req">*</span></label><input class="input" type="date" id="rcvDate" data-h="receivingDate" value="' + U.esc(d.receivingDate) + '"></div>' +
-          '<div class="field"><label for="rcvSup">Supplier <span class="req">*</span></label><input class="input" id="rcvSup" data-h="supplier" list="rcvDlSup" maxlength="200" autocomplete="off" value="' + U.esc(d.supplier) + '">' + dl('rcvDlSup', ini.suppliers) + '</div>' +
+          '<div class="field"><label for="rcvSup">Supplier / ผู้จำหน่าย <span class="req">*</span></label><div class="prod-pick"><input class="input" id="rcvSup" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อผู้จำหน่ายเพื่อค้นหา" value="' + U.esc(d.supplier) + '">' +
+          '<div class="dropdown hidden" id="rcvSupDrop"></div></div><div class="hint" id="rcvSupHint"></div></div>' +
           '<div class="field"><label for="rcvRef">Reference No.</label><input class="input mono" id="rcvRef" data-h="referenceNo" maxlength="100" autocomplete="off" placeholder="เช่น PO / Invoice" value="' + U.esc(d.referenceNo) + '"></div>' +
           '<div class="field"><label for="rcvBy">Received By <span class="req">*</span></label><input class="input" id="rcvBy" data-h="receivedBy" list="rcvDlBy" maxlength="100" autocomplete="off" value="' + U.esc(d.receivedBy) + '">' + dl('rcvDlBy', ini.receivers) + '</div>' +
           '</div></div></div>' +
-          '<div class="step"><div class="step-n">3</div><div class="step-body"><div class="step-title">รายการเมล็ดพันธุ์ <span class="req">*</span> <span class="muted small" style="font-weight:500">Enter = ไปแถวถัดไป · พิมพ์ Variety เดิมจะเติม Crop / รหัสสินค้าให้</span></div>' +
-          '<div class="rcv-items-wrap"><table class="rcv-items"><thead><tr><th>#</th><th>Crop *</th><th>Variety *</th><th>Product Code</th><th>Lot Number</th><th>Package</th><th>Quantity</th><th>Unit</th><th>Net Wt (kg)</th><th>Remarks</th><th></th></tr></thead><tbody id="rcvRows">' +
-          d.items.map(rowHtml).join('') + '</tbody></table></div>' +
-          dl('rcvDlCrop', ini.crops) + dl('rcvDlVar', ini.varieties) + dl('rcvDlCode', codes) +
-          '<button type="button" class="btn sm" id="rcvAdd" style="margin-top:8px">' + I('plus') + ' เพิ่มแถว</button></div></div>' +
+          '<div class="step"><div class="step-n">3</div><div class="step-body"><div class="step-title">รายการเมล็ดพันธุ์ <span class="req">*</span></div>' +
+          '<div class="rcv-tips muted small">' + I('info') + '<span><b>Enter</b> = ช่องถัดไป (ช่องสุดท้ายขึ้นรายการใหม่) · พิมพ์ Variety ที่เคยรับจะเติม Crop / รหัสสินค้าให้ · หน่วยกิโลกรัม / กรัม คำนวณ Net Weight ให้อัตโนมัติ</span></div>' +
+          '<div id="rcvRows" class="rcv-cards">' + d.items.map(rowHtml).join('') + '</div>' +
+          dl('rcvDlCrop', ini.crops) + dl('rcvDlVar', ini.varieties) + codeList() +
+          '<button type="button" class="btn block rcv-add" id="rcvAdd">' + I('plus') + ' เพิ่มรายการ</button></div></div>' +
           '</div><div class="card card-pad summary-card" id="rcvSummary"></div></div>';
         bindTabs(); bind(); summary();
       }
 
+      /** รหัสสินค้า: จากสินค้าในระบบของบริษัทที่เลือก (แสดงชื่อสินค้า) + รหัสที่เคยใช้ในใบรับเข้า */
+      function productsOf() { return st.doc.company ? S.products(st.doc.company).filter(function (p) { return p.status !== 'INACTIVE'; }) : []; }
+      function codeList() {
+        var seen = {}, out = [];
+        productsOf().forEach(function (p) { if (!seen[p.code]) { seen[p.code] = 1; out.push('<option value="' + U.esc(p.code) + '">' + U.esc(p.name) + '</option>'); } });
+        var vm = st.init.varietyMap || {};
+        Object.keys(vm).forEach(function (k) { var c = vm[k].productCode; if (c && !seen[c]) { seen[c] = 1; out.push('<option value="' + U.esc(c) + '">' + U.esc(vm[k].crop + ' ' + k) + '</option>'); } });
+        return '<datalist id="rcvDlCode">' + out.join('') + '</datalist>';
+      }
+      function productName(code) {
+        code = String(code || '').trim(); if (!code) return '';
+        var p = productsOf().filter(function (x) { return x.code === code; })[0];
+        return p ? p.name : '';
+      }
+
+      /* ---------- รายการ (การ์ดละ 1 รายการ · ไม่ต้องเลื่อนซ้าย-ขวา) ---------- */
+      var ORDER = ['crop', 'variety', 'productCode', 'lotNumber', 'package', 'quantity', 'netWeight', 'remarks'];
+      var NUM_RULE = { package: { dec: 0, label: 'Package' }, quantity: { dec: 3, label: 'Quantity' }, netWeight: { dec: 3, label: 'Net Weight' } };
+      function numShow(v, f) { var n = toNum(v); return n == null || isNaN(n) ? (v == null ? '' : String(v)) : fmt(n, 0, NUM_RULE[f].dec); }
+      function autoWeight(it) {
+        var q = toNum(it.quantity);
+        if (q == null || isNaN(q) || q < 0) return '';
+        if (it.unit === 'กิโลกรัม') return String(Math.round(q * 1000) / 1000);
+        if (it.unit === 'กรัม') return String(Math.round(q) / 1000);
+        return '';
+      }
+
       function rowHtml(it, i) {
-        var inp = function (f, cls, extra) { return '<td><input class="input ' + (cls || '') + '" data-i="' + i + '" data-f="' + f + '" value="' + U.esc(it[f] == null ? '' : it[f]) + '" autocomplete="off"' + (extra || '') + '></td>'; };
+        var f = function (name, label, inner, cls) { return '<div class="rcv-f ' + (cls || '') + '"><label for="rcv_' + i + '_' + name + '">' + label + '</label>' + inner + '</div>'; };
+        var inp = function (name, cls, extra, val) {
+          return '<input class="input ' + (cls || '') + '" id="rcv_' + i + '_' + name + '" data-i="' + i + '" data-f="' + name + '" value="' + U.esc(val != null ? val : (it[name] == null ? '' : it[name])) + '" autocomplete="off"' + (extra || '') + '>';
+        };
         var units = (st.init.units || []).map(function (u) { return '<option' + (u === it.unit ? ' selected' : '') + '>' + U.esc(u) + '</option>'; }).join('');
-        return '<tr><td class="rcv-n">' + (i + 1) + '</td>' +
-          inp('crop', '', ' list="rcvDlCrop" maxlength="80"') + inp('variety', '', ' list="rcvDlVar" maxlength="120"') +
-          inp('productCode', 'mono', ' list="rcvDlCode" maxlength="40"') + inp('lotNumber', 'mono', ' maxlength="60" autocapitalize="characters" spellcheck="false"') +
-          inp('package', 'num', ' inputmode="decimal"') + inp('quantity', 'num', ' inputmode="decimal"') +
-          '<td><select class="select input" data-i="' + i + '" data-f="unit">' + units + '</select></td>' +
-          inp('netWeight', 'num', ' inputmode="decimal"') + inp('remarks', '', ' maxlength="300"') +
-          '<td class="rcv-act"><button type="button" class="icon-btn sm" data-dup="' + i + '" title="ทำสำเนาแถว" aria-label="ทำสำเนาแถว">' + I('copy') + '</button>' +
-          '<button type="button" class="icon-btn sm" data-rm="' + i + '" title="ลบแถว" aria-label="ลบแถว">' + I('x') + '</button></td></tr>';
+        var auto = it._w != null && String(it.netWeight) === String(it._w) && it._w !== '';
+        var pn = productName(it.productCode);
+        return '<div class="rcv-card" data-card="' + i + '"><div class="rcv-card-h"><span class="rcv-no">' + (i + 1) + '</span>' +
+          '<span class="rcv-card-t">' + (U.esc([it.crop, it.variety].filter(Boolean).join(' ')) || '<span class="muted">รายการใหม่</span>') + '</span>' +
+          '<button type="button" class="icon-btn sm" data-dup="' + i + '" title="ทำสำเนารายการ (เปลี่ยน Lot ต่อได้เลย)" aria-label="ทำสำเนารายการที่ ' + (i + 1) + '">' + I('copy') + '</button>' +
+          '<button type="button" class="icon-btn sm" data-rm="' + i + '" title="ลบรายการ" aria-label="ลบรายการที่ ' + (i + 1) + '">' + I('trash') + '</button></div>' +
+          '<div class="rcv-card-g">' +
+          f('crop', 'Crop <span class="req">*</span>', inp('crop', '', ' list="rcvDlCrop" maxlength="80" placeholder="เช่น Cucumber"')) +
+          f('variety', 'Variety <span class="req">*</span>', inp('variety', '', ' list="rcvDlVar" maxlength="120" placeholder="เช่น Infinity F1"')) +
+          f('productCode', 'Product Code', inp('productCode', 'mono', ' list="rcvDlCode" maxlength="40" inputmode="text" spellcheck="false" placeholder="ค้นหารหัส"') +
+            '<div class="rcv-sub" data-pn="' + i + '">' + U.esc(pn) + '</div>') +
+          f('lotNumber', 'Lot Number', inp('lotNumber', 'mono', ' maxlength="60" autocapitalize="characters" spellcheck="false" placeholder="เช่น L2612-01"')) +
+          f('package', 'Package', inp('package', 'num', ' inputmode="numeric" placeholder="0"', numShow(it.package, 'package')), 'w-sm') +
+          f('quantity', 'Quantity <span class="muted">+ หน่วย</span>', '<div class="rcv-qu">' + inp('quantity', 'num', ' inputmode="decimal" placeholder="0"', numShow(it.quantity, 'quantity')) +
+            '<select class="select input" id="rcv_' + i + '_unit" data-i="' + i + '" data-f="unit" aria-label="หน่วย">' + units + '</select></div>', 'w-qu') +
+          f('netWeight', 'Net Weight (kg)', inp('netWeight', 'num', ' inputmode="decimal" placeholder="0.000"', numShow(it.netWeight, 'netWeight')) +
+            '<div class="rcv-sub" data-wa="' + i + '">' + (auto ? 'คำนวณจากจำนวน' : '') + '</div>', 'w-sm') +
+          f('remarks', 'Remarks', inp('remarks', '', ' maxlength="300" placeholder="ไม่บังคับ"'), 'w-rm') +
+          '</div></div>';
       }
       function redrawRows(focusI, focusF) {
-        var tb = U.$('#rcvRows', view); if (!tb) return;
-        tb.innerHTML = st.doc.items.map(rowHtml).join('');
+        var box = U.$('#rcvRows', view); if (!box) return;
+        box.innerHTML = st.doc.items.map(rowHtml).join('');
         bindRows(); summary(); saveDraft();
-        if (focusF != null) { var el = U.$('[data-i="' + focusI + '"][data-f="' + focusF + '"]', view); if (el) el.focus(); }
+        if (focusF != null) { var el = U.$('#rcv_' + focusI + '_' + focusF, view); if (el) { el.focus(); if (el.select) el.select(); } }
+      }
+      function cardTitle(i) {
+        var it = st.doc.items[i], t = U.$('[data-card="' + i + '"] .rcv-card-t', view); if (!t) return;
+        t.innerHTML = U.esc([it.crop, it.variety].filter(Boolean).join(' ')) || '<span class="muted">รายการใหม่</span>';
+      }
+      /** หน่วยกิโลกรัม / กรัม → เติม Net Weight ให้ (ถ้าผู้ใช้ยังไม่ได้แก้เอง) */
+      function syncWeight(i) {
+        var it = st.doc.items[i], w = autoWeight(it);
+        var isAuto = it.netWeight === '' || it.netWeight == null || (it._w != null && String(it.netWeight) === String(it._w));
+        var el = U.$('#rcv_' + i + '_netWeight', view), tag = U.$('[data-wa="' + i + '"]', view);
+        if (isAuto) {
+          it.netWeight = w; it._w = w;
+          if (el && document.activeElement !== el) el.value = numShow(w, 'netWeight');
+        }
+        if (tag) tag.textContent = it._w !== '' && it._w != null && String(it.netWeight) === String(it._w) ? 'คำนวณจากจำนวน' : '';
+      }
+      function checkNum(el, f) {
+        var v = el.value.replace(/,/g, '').trim(), r = NUM_RULE[f];
+        if (!v) { el.classList.remove('invalid'); return true; }
+        var okNum = /^\d+(\.\d+)?$/.test(v) && (r.dec ? (v.split('.')[1] || '').length <= r.dec : v.indexOf('.') < 0);
+        el.classList.toggle('invalid', !okNum);
+        if (!okNum) App.ui.toast(r.label + (r.dec ? ' ทศนิยมได้ไม่เกิน ' + r.dec + ' ตำแหน่ง' : ' ต้องเป็นจำนวนเต็ม'), 'warn');
+        return okNum;
+      }
+      function focusNext(i, f) {
+        var k = ORDER.indexOf(f);
+        if (k < ORDER.length - 1) { var nx = U.$('#rcv_' + i + '_' + ORDER[k + 1], view); if (nx) { nx.focus(); if (nx.select) nx.select(); } return; }
+        if (i + 1 >= st.doc.items.length) { st.doc.items.push(blankItem(st.doc.items[i].unit)); redrawRows(i + 1, 'crop'); }
+        else { var c = U.$('#rcv_' + (i + 1) + '_crop', view); if (c) c.focus(); }
       }
 
       function bindRows() {
         U.$$('#rcvRows [data-f]', view).forEach(function (el) {
-          var i = +el.getAttribute('data-i'), f = el.getAttribute('data-f');
-          var ev = el.tagName === 'SELECT' ? 'change' : 'input';
-          el.addEventListener(ev, function () {
-            if (NUMF[f]) el.value = el.value.replace(/[^\d.,]/g, '');
-            st.doc.items[i][f] = el.value; el.classList.remove('invalid');
-            summary(); saveDraft();
-          });
+          var i = +el.getAttribute('data-i'), f = el.getAttribute('data-f'), it = st.doc.items[i];
+          if (el.tagName === 'SELECT') {
+            el.addEventListener('change', function () { it.unit = el.value; syncWeight(i); summary(); saveDraft(); });
+            return;
+          }
+          if (NUM_RULE[f]) {
+            el.addEventListener('focus', function () { el.value = String(it[f] == null ? '' : it[f]); });   // แก้ไขเป็นตัวเลขล้วน
+            el.addEventListener('input', function () {
+              var v = el.value.replace(/[^\d.]/g, '');
+              { var p = v.split('.'); if (p.length > 2) v = p[0] + '.' + p.slice(1).join(''); }
+              if (v !== el.value) el.value = v;
+              it[f] = v; el.classList.remove('invalid');
+              if (f === 'quantity') syncWeight(i);
+              if (f === 'netWeight') { var tag = U.$('[data-wa="' + i + '"]', view); if (tag) tag.textContent = ''; }
+              summary(); saveDraft();
+            });
+            el.addEventListener('blur', function () { if (checkNum(el, f)) el.value = numShow(it[f], f); });
+          } else {
+            el.addEventListener('input', function () {
+              if (f === 'lotNumber' || f === 'productCode') { var s = el.selectionStart, up = el.value.toUpperCase().replace(/\s+/g, f === 'productCode' ? '' : ' '); if (up !== el.value) { el.value = up; try { el.setSelectionRange(s, s); } catch (e) {} } }
+              it[f] = el.value; el.classList.remove('invalid');
+              if (f === 'crop' || f === 'variety') cardTitle(i);
+              if (f === 'productCode') { var pn = U.$('[data-pn="' + i + '"]', view); if (pn) pn.textContent = productName(el.value); }
+              summary(); saveDraft();
+            });
+            el.addEventListener('blur', function () { var v = el.value.trim(); if (v !== el.value) { el.value = v; it[f] = v; saveDraft(); } });
+          }
           if (f === 'variety') el.addEventListener('change', function () {
-            var m = (st.init.varietyMap || {})[el.value.trim().toLowerCase()], it = st.doc.items[i];
+            var m = (st.init.varietyMap || {})[el.value.trim().toLowerCase()];
             if (!m) return;
             [['crop', m.crop], ['productCode', m.productCode]].forEach(function (x) {
-              if (x[1] && !String(it[x[0]] || '').trim()) { it[x[0]] = x[1]; var o = U.$('[data-i="' + i + '"][data-f="' + x[0] + '"]', view); if (o) o.value = x[1]; }
+              if (x[1] && !String(it[x[0]] || '').trim()) { it[x[0]] = x[1]; var o = U.$('#rcv_' + i + '_' + x[0], view); if (o) o.value = x[1]; }
             });
-            summary(); saveDraft();
+            var pn = U.$('[data-pn="' + i + '"]', view); if (pn) pn.textContent = productName(it.productCode);
+            cardTitle(i); summary(); saveDraft();
           });
-          if (el.tagName !== 'SELECT') el.addEventListener('keydown', function (e) {
+          el.addEventListener('keydown', function (e) {
             if (e.key !== 'Enter' || e.isComposing) return;
+            if (el.list && el.value && e.defaultPrevented) return;
             e.preventDefault();
-            if (i + 1 >= st.doc.items.length) { st.doc.items.push(blankItem(st.doc.items[i].unit)); redrawRows(i + 1, f); }
-            else { var nx = U.$('[data-i="' + (i + 1) + '"][data-f="' + f + '"]', view); if (nx) nx.focus(); }
+            if (NUM_RULE[f] && !checkNum(el, f)) return;
+            focusNext(i, f);
           });
         });
         U.$$('[data-dup]', view).forEach(function (b) {
-          b.onclick = function () { var i = +b.getAttribute('data-dup'); st.doc.items.splice(i + 1, 0, JSON.parse(JSON.stringify(st.doc.items[i]))); redrawRows(i + 1, 'lotNumber'); };
+          b.onclick = function () {
+            var i = +b.getAttribute('data-dup'), c = JSON.parse(JSON.stringify(st.doc.items[i]));
+            c.lotNumber = '';
+            st.doc.items.splice(i + 1, 0, c); redrawRows(i + 1, 'lotNumber');
+          };
         });
         U.$$('[data-rm]', view).forEach(function (b) {
           b.onclick = function () {
             var i = +b.getAttribute('data-rm');
-            st.doc.items.splice(i, 1);
-            if (!st.doc.items.length) st.doc.items.push(blankItem());
-            redrawRows();
+            var go = function () { st.doc.items.splice(i, 1); if (!st.doc.items.length) st.doc.items.push(blankItem()); redrawRows(); };
+            if (!filled(st.doc.items[i])) return go();
+            App.ui.confirm({ title: 'ลบรายการที่ ' + (i + 1), body: 'ลบ <b>' + U.esc([st.doc.items[i].crop, st.doc.items[i].variety].filter(Boolean).join(' ') || 'รายการนี้') + '</b> ออกจากเอกสาร?', okText: 'ลบรายการ', okClass: 'danger' })
+              .then(function (ok) { if (ok) go(); });
           };
         });
+      }
+
+      function supplierHint() {
+        var h = U.$('#rcvSupHint', view); if (!h || !st.supBox) return;
+        var p = st.supBox.get();
+        h.innerHTML = p.partner ? '<span class="mono">' + U.esc(p.partner.code) + '</span> · ' + U.esc([p.partner.address, p.partner.taxId ? 'เลขผู้เสียภาษี ' + p.partner.taxId : ''].filter(Boolean).join(' · ') || 'ไม่มีที่อยู่ในฐานข้อมูล')
+          : p.name ? (st.supBox.ready ? '<span style="color:var(--warning-700)">ไม่พบในฐานข้อมูลผู้จำหน่าย — จะบันทึกเป็นชื่อที่พิมพ์</span>' : '')
+          : (st.supBox.err ? '<span style="color:var(--danger)">' + U.esc(st.supBox.err) + '</span>' : 'ค้นหาจากชีต รายละเอียดผู้จำหน่าย · พิมพ์ชื่อใหม่ได้');
       }
 
       function bind() {
@@ -163,6 +268,13 @@
         U.$$('[data-h]', view).forEach(function (el) {
           el.addEventListener('input', function () { st.doc[el.getAttribute('data-h')] = el.value; el.classList.remove('invalid'); summary(); saveDraft(); });
         });
+        var sup = U.$('#rcvSup', view);
+        st.supBox = App.ui.partnerSearch(sup, U.$('#rcvSupDrop', view), {
+          kind: function () { return 'SUPPLIER'; },
+          onChange: function () { st.doc.supplier = st.supBox ? st.supBox.get().name : sup.value.trim(); sup.classList.remove('invalid'); supplierHint(); summary(); saveDraft(); },
+          onError: function (e) { if (st.supBox) { st.supBox.err = 'โหลดฐานข้อมูลผู้จำหน่ายไม่ได้: ' + e.message; supplierHint(); } }
+        });
+        supplierHint();
         U.$('#rcvAdd', view).onclick = function () { var its = st.doc.items; its.push(blankItem((its[its.length - 1] || {}).unit)); redrawRows(its.length - 1, 'crop'); };
         bindRows();
       }
@@ -222,7 +334,13 @@
           if (bad || !filled(it)) return;
           if (!String(it.crop || '').trim()) bad = ['[data-i="' + i + '"][data-f="crop"]', 'รายการที่ ' + (i + 1) + ': กรุณาระบุ Crop'];
           else if (!String(it.variety || '').trim()) bad = ['[data-i="' + i + '"][data-f="variety"]', 'รายการที่ ' + (i + 1) + ': กรุณาระบุ Variety'];
-          else ['package', 'quantity', 'netWeight'].forEach(function (f) { var n = toNum(it[f]); if (!bad && n != null && (isNaN(n) || n < 0)) bad = ['[data-i="' + i + '"][data-f="' + f + '"]', 'รายการที่ ' + (i + 1) + ': ตัวเลขไม่ถูกต้อง']; });
+          else ['package', 'quantity', 'netWeight'].forEach(function (f) {
+            if (bad) return;
+            var v = String(it[f] == null ? '' : it[f]).replace(/,/g, '').trim(), r = NUM_RULE[f];
+            if (v && !(/^\d+(\.\d+)?$/.test(v) && (r.dec ? (v.split('.')[1] || '').length <= r.dec : v.indexOf('.') < 0)))
+              bad = ['#rcv_' + i + '_' + f, 'รายการที่ ' + (i + 1) + ': ' + r.label + (r.dec ? ' ทศนิยมได้ไม่เกิน ' + r.dec + ' ตำแหน่ง' : ' ต้องเป็นจำนวนเต็ม')];
+          });
+          if (!bad && toNum(it.quantity) > 0 && !it.unit) bad = ['#rcv_' + i + '_unit', 'รายการที่ ' + (i + 1) + ': กรุณาเลือกหน่วย'];
         });
         if (bad) return need(bad[0], bad[1]);
         var items = d.items.filter(filled).map(function (it) {
