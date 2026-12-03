@@ -230,9 +230,41 @@
     }).catch(function () {});
   }
 
+  /* ---------------- อัปเดตเวอร์ชันอัตโนมัติ ----------------
+     iPhone (เพิ่มลงหน้าจอโฮม) มักเปิดหน้าเดิมจากแคชไว้นาน → ตรวจ index.html ล่าสุดเมื่อเปิดแอป/กลับเข้าแอป
+     ถ้ามีเวอร์ชันใหม่: หน้าที่ไม่มีการกรอกข้อมูลจะโหลดใหม่ทันที หน้าอื่นแสดงปุ่ม "อัปเดต" */
+  var me = document.querySelector('script[src*="assets/js/app.js"]');
+  var MY_V = ((me && me.getAttribute('src').match(/[?&]v=([\w.-]+)/)) || [])[1] || '';
+  App.version = MY_V;
+  var SAFE_PAGES = /^(dashboard|inventory|transactions|reports|germination|dispatch-board|dispatch-tasks|product)$/;
+  var updChecking = false, updShown = false, lastUpd = 0;
+  function applyUpdate(v) {
+    var url = location.pathname + '?v=' + encodeURIComponent(v) + location.hash;   // URL ใหม่ → ไม่ใช้หน้าเดิมจากแคช
+    location.replace(url);
+  }
+  function checkUpdate(auto) {
+    if (!MY_V || updChecking || location.protocol === 'file:' || Date.now() - lastUpd < 60000) return;
+    updChecking = true; lastUpd = Date.now();
+    fetch('index.html?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+      var v = ((html.match(/assets\/js\/app\.js\?v=([\w.-]+)/)) || [])[1];
+      if (!v || v === MY_V) return;
+      var typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') || document.querySelector('.overlay, .dp-ov');
+      if (auto && !typing && SAFE_PAGES.test(current.id || '')) return applyUpdate(v);
+      if (updShown) return;
+      updShown = true;
+      var bar = U.h('<div class="upd-bar" role="status">' + I('refresh') + '<span>มีระบบเวอร์ชันใหม่ ' + U.esc(v) + '</span><button class="btn sm">อัปเดต</button></div>');
+      bar.querySelector('button').onclick = function () { applyUpdate(v); };
+      document.body.appendChild(bar);
+    }).catch(function () {}).then(function () { updChecking = false; });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkUpdate(true); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) checkUpdate(true); });
+  setInterval(function () { if (document.visibilityState === 'visible') checkUpdate(false); }, 10 * 60000);
+
   buildNav();
   bindShell();
   updateRole();
   boot();
+  setTimeout(function () { checkUpdate(true); }, 1500);
   if (App.dispatch) App.dispatch.start();   // ระบบกระจายงาน: ตัวเลขบนเมนู + แจ้งเตือนงานใหม่
 })(window.App);

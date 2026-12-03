@@ -7,7 +7,7 @@
   var esc = U.esc;
   var POOL = '__pool__';
   var PRIO_RANK = { 'ด่วนมาก': 2, 'ด่วน': 1, 'ปกติ': 0 };
-  var READS = { loginList: 1, bootstrap: 1, listTasks: 1, getTask: 1, getThumbs: 1, getPhoto: 1, pollEvents: 1, getAttachment: 1 };
+  var READS = { loginList: 1, summary: 1, bootstrap: 1, listTasks: 1, getTask: 1, getThumbs: 1, getPhoto: 1, pollEvents: 1, getAttachment: 1 };
   var MAX_FILE = 10 * 1024 * 1024;
   var noop = function () {};
 
@@ -150,6 +150,24 @@
     });
   };
   D.refreshAll = function () { return isMgr() ? D.boot(true) : D.loadMine(); };
+
+  /** ตัวเลขสรุปสำหรับหน้า Dashboard — ไม่ต้องเข้าสู่ระบบ (เซิร์ฟเวอร์ส่งเฉพาะจำนวน) · แสดงจากเครื่องก่อน แล้วโหลดใหม่เบื้องหลัง */
+  var sumP = null;
+  D.summaryCached = function () {
+    var s = U.storage.get('dpSum', null);
+    return s && s.url === snapUrl() && s.data ? s : null;
+  };
+  D.summary = function (force) {
+    var c = D.summaryCached();
+    if (!force && c && Date.now() - c.at < 60000) return Promise.resolve(c.data);
+    if (sumP) return sumP;
+    sumP = D.call('summary', {}, { timeout: 30000 }).then(function (d) {
+      U.storage.set('dpSum', { url: snapUrl(), at: Date.now(), data: d });
+      return d;
+    });
+    sumP.then(function () { sumP = null; }, function () { sumP = null; });
+    return sumP;
+  };
 
   /** อัปเดตงานในรายการหลังเปลี่ยนแปลงจากหน้ารายละเอียด */
   function patchList(task) {
@@ -648,6 +666,7 @@
       '<div class="dp-kpis" id="dpKpis"></div>' +
       '<div class="card dp-filters">' +
       '<div class="dp-q">' + I('search') + '<input class="input" type="search" id="dpQ" placeholder="ค้นหาข้อความ สินค้า ที่อยู่ ชื่อพนักงาน…" autocomplete="off" enterkeyhint="search"></div>' +
+      '<button class="btn dp-ftog" id="dpFTog" type="button" aria-expanded="false">' + I('filter') + ' ตัวกรอง<span class="nav-badge hidden" id="dpFCount"></span></button>' +
       '<select class="select input" id="dpFEmp" aria-label="พนักงาน"></select>' +
       '<select class="select input" id="dpFSt" aria-label="สถานะ">' + statusOpts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
       '<select class="select input" id="dpFShip" aria-label="การจัดส่ง"><option value="">การจัดส่งทั้งหมด</option><option>' + esc(D.cfg.ship.NO) + '</option><option>' + esc(D.cfg.ship.YES) + '</option></select>' +
@@ -707,7 +726,16 @@
         '<span>' + esc(t.status === ST().WAITING ? 'มอบหมาย ' + timeAgo(t.createdAt) : 'อัปเดต ' + timeAgo(t.statusAt)) + '</span></div></div>' +
         '<div class="dp-row-r">' + attachBadge(t) + photoBadge(t) + I('chevronRight') + '</div></div>';
     }
-    function reload() { draw(); return D.loadBoard().catch(function (e) { App.ui.toast(e.message, 'err'); }); }
+    function fCount() {
+      var n = ['assigneeId', 'shipping', 'dateFrom', 'dateTo'].filter(function (k) { return f[k]; }).length + (f.status !== 'open' ? 1 : 0);
+      var b = U.$('#dpFCount', view); b.textContent = n; b.classList.toggle('hidden', !n);
+    }
+    function reload() { fCount(); draw(); return D.loadBoard().catch(function (e) { App.ui.toast(e.message, 'err'); }); }
+    U.$('#dpFTog', view).onclick = function () {
+      var box = this.parentNode, open = !box.classList.contains('open');
+      box.classList.toggle('open', open); this.setAttribute('aria-expanded', open);
+    };
+    fCount();
 
     var deb = U.debounce(function () { f.q = q.value; reload(); }, 380);
     q.addEventListener('input', deb);
@@ -766,7 +794,8 @@
       '<div class="dp-tabs" id="dpTabs" role="tablist"></div><div id="dpCards"></div>';
     function draw() {
       var g = groups();
-      if (!D.tab || TABS.every(function (x) { return x[0] !== D.tab; })) D.tab = g.open.length ? 'open' : 'mine';
+      // งานที่กำลังทำอยู่สำคัญที่สุดสำหรับคนแพ็ก → เปิดแท็บ "ของฉัน" ก่อน ถ้าไม่มีจึงไป "รอรับ"
+      if (!D.tab || TABS.every(function (x) { return x[0] !== D.tab; })) D.tab = g.mine.length ? 'mine' : g.open.length ? 'open' : 'all';
       var sub = g.open.length ? 'มีงานรอให้กดรับ <b>' + g.open.length + '</b> งาน — ใครกดก่อนได้งาน'
         : g.mine.length ? 'คุณกำลังทำ <b>' + g.mine.length + '</b> งาน' : 'ไม่มีงานค้าง';
       U.$('[data-dp-sub]', view).innerHTML = (BS.company === 'ALL' ? 'ทุกบริษัท' : U.coBadge(BS.company)) + ' · ' + sub;
@@ -797,11 +826,29 @@
         '<div class="dp-card-f">' + owner + '<span class="dp-badges">' + attachBadge(t) + photoBadge(t) + '</span></div>' +
         '<div class="dp-card-f muted small"><span>มอบหมายโดย ' + esc(t.createdByName) + '</span>' + (!mine && !acc ? '<span title="ดูได้อย่างเดียว">' + I('eye') + '</span>' : '') + '</div>' +
         (acc ? '<button class="btn primary block dp-accept" data-accept="' + esc(t.id) + '">' + I('checkCircle') + ' รับงาน</button>' : '') +
+        (mine ? quickHtml(t) : '') +
         '</article>';
+    }
+    /** ปุ่มขั้นตอนถัดไปบนการ์ด — กดได้ทันทีโดยไม่ต้องเปิดรายละเอียด */
+    function quickHtml(t) {
+      var q = quickStep(t);
+      if (!q) return '';
+      return '<button class="btn ' + (q.kind === 'photo' ? 'warn' : q.kind === 'open' ? '' : 'primary') + ' block dp-accept" data-quick="' + esc(t.id) + '" data-kind="' + q.kind + '"' +
+        (q.status ? ' data-st="' + esc(q.status) + '"' : '') + '>' + I(q.icon) + ' ' + esc(q.label) + '</button>';
     }
     view.addEventListener('click', function (e) {
       var tb = e.target.closest('[data-tab]');
       if (tb) { D.tab = tb.getAttribute('data-tab'); return draw(); }
+      var qb = e.target.closest('[data-quick]');
+      if (qb) {
+        e.stopPropagation();
+        if (qb.disabled) return;
+        var qid = qb.getAttribute('data-quick'), kind = qb.getAttribute('data-kind');
+        if (kind === 'photo') return D.open(qid, { focus: 'photos' });
+        if (kind === 'open') return D.open(qid);
+        var task = D.mine.filter(function (x) { return x.id === qid; })[0];
+        return task && quickStatus(task, qb.getAttribute('data-st'), qb);
+      }
       var acc = e.target.closest('[data-accept]');
       if (acc) { e.stopPropagation(); return accept(acc.getAttribute('data-accept'), acc); }
       var c = e.target.closest('[data-open]');
@@ -835,6 +882,39 @@
       if (dr && dr.id === id) D.open(id);
     }).then(function () { if (btn && document.body.contains(btn)) App.ui.btnBusy(btn, false); });
   }
+  /** ขั้นตอนถัดไปของงานที่ฉันทำ (ใช้บนการ์ด) — ขาดรูปจำเป็น → พาไปถ่ายรูปก่อน · พัก/มีปัญหา → เปิดรายละเอียด */
+  function quickStep(t) {
+    var st = ST();
+    if (!isMine(t) || t.status === st.WAITING || t.status === st.PACKED || t.status === st.CANCELLED) return null;
+    if (t.status === st.PAUSED || t.status === st.PROBLEM) return { kind: 'open', label: 'เปิดงานเพื่อทำต่อ', icon: 'play' };
+    var j = D.cfg.workflow.indexOf(t.status);
+    if (j < 0 || j >= D.cfg.workflow.length - 1) return null;
+    var n = D.cfg.workflow[j + 1];
+    if (n === st.PACKED && t.missing && t.missing.length && !t.exceptionAt) return { kind: 'photo', label: 'ถ่ายรูปหลักฐาน · ขาด ' + t.missing.length + ' หมวด', icon: 'camera' };
+    if (t.status === st.PHOTO && t.missing && t.missing.length && !t.exceptionAt) return { kind: 'photo', label: 'ถ่ายรูปหลักฐาน · ขาด ' + t.missing.length + ' หมวด', icon: 'camera' };
+    return { kind: 'status', status: n, label: n === st.PACKED ? 'แพ็กเสร็จแล้ว' : 'ถัดไป: ' + n, icon: n === st.PACKED ? 'checkCircle' : 'chevronRight' };
+  }
+  function quickStatus(t, status, btn) {
+    var st = ST();
+    var go = status === st.PACKED
+      ? App.ui.confirm({ title: 'ยืนยันแพ็กเสร็จแล้ว?', okText: I('checkCircle') + ' แพ็กเสร็จแล้ว', okClass: 'success',
+          body: '<div class="muted">หลังยืนยัน พนักงานจะแก้ไขสถานะเองไม่ได้<br>"แพ็กเสร็จแล้ว" ไม่ใช่ "จัดส่งแล้ว" — การจัดส่งเป็นขั้นตอนแยก</div>' })
+      : Promise.resolve(true);
+    go.then(function (y) {
+      if (!y) return;
+      App.ui.btnBusy(btn, true);
+      D.call('updateStatus', { taskId: t.id, status: status, note: '', version: t.version }).then(function (d) {
+        App.ui.toast(t.company + ' · ' + status, 'ok');
+        D.dcache[t.id] = { d: d, at: Date.now() };
+        patchList(d.task);
+      }, function (e) {
+        App.ui.toast(e.message, 'err', 6000);
+        delete D.dcache[t.id];
+        D.loadMine().catch(noop);
+      }).then(function () { if (document.body.contains(btn)) App.ui.btnBusy(btn, false); });
+    });
+  }
+
   /** ส่งคำสั่งที่คืนรายละเอียดงานใหม่ แล้วอัปเดตหน้าจอ */
   function act(action, payload, okMsg, btn) {
     if (btn) App.ui.btnBusy(btn, true);
@@ -883,9 +963,10 @@
     document.addEventListener('keydown', drKey);
   }
   /** เปิดรายละเอียดงาน (แสดงข้อมูลที่มีทันที แล้วโหลดล่าสุด) */
-  D.open = function (id) {
+  D.open = function (id, opt) {
     if (!D.cfg || !id) return;
     openShell(id);
+    if (opt && opt.focus) dr.focus = opt.focus;
     var c = D.dcache[id];
     if (c && c.d && Date.now() - c.at < 30000) showDetail(c.d);
     else skeleton(findLite(id));
@@ -961,11 +1042,15 @@
     if (t.status === st.PROBLEM && t.problemNote) banners.push('<div class="dp-banner prob">' + I('alert') + '<span><b>ปัญหาที่แจ้ง:</b> ' + esc(t.problemNote) + '</span></div>');
     if (t.status === st.PACKED) banners.push('<div class="dp-banner ok">' + I('checkCircle') + '<span>แพ็กเสร็จแล้ว ' + esc(fmtDT(t.packedAt)) + (t.shipping === D.cfg.ship.YES ? ' · จัดส่งแล้ว ' + esc(fmtDT(t.shippedAt)) : ' · การจัดส่งดำเนินการแยกโดยหัวหน้างาน') + '</span></div>');
     if (t.note) banners.push('<div class="dp-banner info">' + I('note') + '<span>' + esc(t.note) + '</span></div>');
+    // คนที่กำลังทำงานนี้: รูปหลักฐานอยู่ใต้ข้อความออเดอร์ทันที (ไม่ต้องเลื่อนผ่านข้อมูลอื่น)
+    var working = mine && [st.WAITING, st.PACKED, st.CANCELLED].indexOf(t.status) < 0;
+    var photoSec = '<section id="dpPhotos">' + photosHtml(d) + '</section>';
 
     dr.el.innerHTML = '<header class="dp-dr-h" style="--coc:' + U.coColor(t.company) + '"><div class="dp-tags">' + coTag(t.company) + tags(t, mgr) + '</div>' +
       '<button class="icon-btn" data-act="close" aria-label="ปิด">' + I('x') + '</button></header>' +
       '<div class="dp-dr-b">' + stepper(t, d.log) + banners.join('') +
       '<div class="dp-order"><div class="dp-order-h"><span>ข้อความจาก LINE</span><button class="btn sm ghost" data-act="copy">' + I('copy') + ' คัดลอก</button></div><pre class="dp-pre">' + esc(t.rawText) + '</pre></div>' +
+      (working ? photoSec : '') +
       filesHtml(d) +
       '<dl class="dp-kv">' +
       '<div><dt>ผู้รับผิดชอบ</dt><dd>' + (t.assigneeId ? esc(t.assigneeName) + (mine ? ' (คุณ)' : '') : 'ยังไม่มีผู้รับ · ทุกคน') + '</dd></div>' +
@@ -976,10 +1061,15 @@
       '<div><dt>รับงานเมื่อ</dt><dd>' + (t.acceptedAt ? esc(fmtDT(t.acceptedAt)) : '–') + '</dd></div>' +
       '<div class="w"><dt>เลขที่งาน</dt><dd class="mono">' + esc(t.id) + '</dd></div></dl>' +
       (mgr ? mgrHtml(t) : '') +
-      '<section>' + photosHtml(d) + '</section>' +
+      (working ? '' : photoSec) +
       '<section><div class="dp-sec-t"><h3>ประวัติ</h3></div>' + timeline(d.log) + '</section>' +
       '</div>' + footerHtml(t, d, mine);
     var b = U.$('.dp-dr-b', dr.el); if (b) b.scrollTop = scroll;
+    if (dr.focus === 'photos') {
+      dr.focus = null;
+      var ps = U.$('#dpPhotos', dr.el);
+      if (ps && b) b.scrollTop = Math.max(0, ps.offsetTop - b.offsetTop - 8);
+    }
   }
   function footerHtml(t, d, mine) {
     var st = ST();

@@ -47,6 +47,12 @@
         stat('Lot ใกล้หมดอายุ', U.int(ex.expired + ex.d30 + ex.d90), (ex.expired ? '<span style="color:var(--danger);font-weight:600">หมดอายุแล้ว ' + ex.expired + '</span> · ' : '') + 'ภายใน 90 วัน', 'calendar', ex.expired ? 'red' : 'amber', '#/reports') +
         '</div>' +
 
+        // สรุปจากระบบอื่น: งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
+        '<div class="grid g-2 db-mods">' +
+        '<section class="card db-mod" id="dbDp" aria-label="สรุปงานแพ็ก"></section>' +
+        '<section class="card db-mod" id="dbGt" aria-label="สรุปผลตรวจความงอก"></section>' +
+        '</div>' +
+
         '<div class="db-cos">' + companies.map(function (c) {
           var ps = all.filter(function (p) { return p.company === c.code; });
           var se = d.series[c.code] || { inCount: [0], outCount: [0] };
@@ -115,9 +121,107 @@
       });
 
       drawCharts({ d: d, series: series, all: all, companies: companies, co: co, ex: ex });
-      return destroyCharts;
+      var stopMods = mods(view, co);
+      return function () { destroyCharts(); stopMods(); };
     }
   };
+
+  /* ===================== สรุประบบกระจายงาน + Germination ===================== */
+  function modHead(icon, tone, title, sub, href, linkText) {
+    return '<div class="db-mod-h"><span class="stat-ic ' + tone + '">' + I(icon) + '</span><div class="grow"><h3 class="card-title">' + title + '</h3>' +
+      '<div class="card-sub">' + sub + '</div></div>' + (href ? '<a class="btn sm" href="' + href + '">' + linkText + ' ' + I('chevronRight') + '</a>' : '') + '</div>';
+  }
+  function mini(label, n, tone, href) {
+    return '<a class="db-mini ' + (tone || '') + (n ? '' : ' zero') + '" href="' + href + '"><b class="num">' + U.int(n) + '</b><span>' + label + '</span></a>';
+  }
+  function modErr(box, title, icon, msg, retry) {
+    box.innerHTML = modHead(icon, '', title, '', '', '') + '<div class="db-empty muted small">' + U.esc(msg) + ' <button class="btn sm ghost" data-retry>' + I('refresh') + ' ลองใหม่</button></div>';
+    var b = box.querySelector('[data-retry]'); if (b) b.onclick = retry;
+  }
+  function fmtMin(m) { return m == null ? '–' : m < 60 ? m + ' นาที' : Math.floor(m / 60) + ' ชม. ' + (m % 60 ? (m % 60) + ' นาที' : ''); }
+
+  function drawDispatch(box, s, co) {
+    var D = App.dispatch, x = co !== 'ALL' && s.byCompany[co] ? s.byCompany[co] : s.all;
+    var mgr = D && D.isMgr && D.isMgr();
+    var link = mgr ? '#/dispatch-board' : '#/dispatch-tasks';
+    var mx = Math.max.apply(null, [1].concat(x.packed, x.created));
+    var t = String(s.generatedAt || '').slice(11, 16);
+    box.innerHTML = modHead('clipboard', 'blue', 'งานแพ็กสินค้า', (co === 'ALL' ? 'ทุกบริษัท' : co) + ' · ระบบกระจายงาน' + (t ? ' · อัปเดต ' + t + ' น.' : ''), link, 'ดูงาน') +
+      '<div class="db-minis">' +
+      mini('รอรับงาน', x.waiting, 'blue', '#/dispatch-tasks') +
+      mini('กำลังทำ', x.inprogress, 'amber', link) +
+      mini('พบปัญหา', x.problem, 'red', link) +
+      mini('เกินกำหนด', x.overdue, 'red', link) +
+      '</div>' +
+      '<div class="db-line"><span>วันนี้ สั่งงาน <b class="num">' + U.int(x.createdToday) + '</b></span><span>แพ็กเสร็จ <b class="num" style="color:var(--success)">' + U.int(x.packedToday) + '</b></span>' +
+      '<span title="ค่ากลางจากรับงาน → แพ็กเสร็จ ใน 30 วัน (' + x.packSample + ' งาน)">เวลาแพ็ก ~<b>' + fmtMin(x.packMinutes) + '</b></span></div>' +
+      '<div class="db-spark" role="img" aria-label="จำนวนงานที่สั่งและแพ็กเสร็จ 14 วันล่าสุด">' + s.days.map(function (d, i) {
+        return '<span title="' + U.esc(U.dayLabel ? U.dayLabel(d) : d) + ' · สั่ง ' + x.created[i] + ' · แพ็กเสร็จ ' + x.packed[i] + '">' +
+          '<i class="c" style="height:' + (x.created[i] / mx * 100).toFixed(1) + '%"></i><i class="p" style="height:' + (x.packed[i] / mx * 100).toFixed(1) + '%"></i></span>';
+      }).join('') + '</div>' +
+      '<div class="db-legend"><span class="c">สั่งงาน</span><span class="p">แพ็กเสร็จ</span><span class="muted">14 วันล่าสุด</span></div>' +
+      (s.workload.length || s.pool ? '<div class="db-load">' + (s.pool ? '<span class="pool">' + I('users') + ' รอคนรับ <b>' + s.pool + '</b></span>' : '') +
+        s.workload.map(function (w) { return '<span>' + U.esc(w.name) + ' <b>' + w.open + '</b></span>'; }).join('') + '</div>' : '');
+  }
+
+  function drawGerm(box, g) {
+    var G = App.germ, rows = g.rows || [];
+    if (!rows.length) { box.innerHTML = modHead('sprout', 'green', 'Germination test', 'ยังไม่มีผลตรวจ', '#/germination', 'เปิด'); return; }
+    var month = rows[0].sheet;
+    var inM = rows.filter(function (r) { return r.sheet === month; });
+    var withG = inM.filter(function (r) { return r.germ != null; });
+    var avg = withG.length ? withG.reduce(function (a, r) { return a + r.germ; }, 0) / withG.length : null;
+    var good = withG.filter(function (r) { return r.germ >= G.GOOD; }).length;
+    var low = withG.filter(function (r) { return r.germ < G.FAIR; }).length;
+    var pctGood = withG.length ? Math.round(good / withG.length * 100) : 0;
+    var worst = withG.slice().sort(function (a, b) { return a.germ - b.germ; }).slice(0, 3);
+    var last = rows[0].date ? U.date(rows[0].date + 'T12:00:00+07:00') : (rows[0].dateText || '–');
+    box.innerHTML = modHead('sprout', 'green', 'Germination test', 'ผลตรวจความงอก · ' + U.esc(month) + ' · ล่าสุด ' + U.esc(last), '#/germination', 'ดูทั้งหมด') +
+      '<div class="db-minis">' +
+      mini('ตรวจเดือนนี้', inM.length, '', '#/germination') +
+      '<a class="db-mini green" href="#/germination"><b class="num">' + (avg == null ? '–' : (Math.round(avg * 10) / 10) + '%') + '</b><span>ความงอกเฉลี่ย</span></a>' +
+      '<a class="db-mini green" href="#/germination"><b class="num">' + pctGood + '%</b><span>ผ่าน ≥ ' + G.GOOD + '%</span></a>' +
+      mini('ต่ำกว่า ' + G.FAIR + '%', low, 'red', '#/germination') +
+      '</div>' +
+      '<div class="db-gbar" title="สัดส่วนผลตรวจเดือนนี้"><i class="good" style="width:' + pctGood + '%"></i><i class="fair" style="width:' + (withG.length ? Math.round((withG.length - good - low) / withG.length * 100) : 0) + '%"></i><i class="low" style="width:' + (withG.length ? Math.round(low / withG.length * 100) : 0) + '%"></i></div>' +
+      (worst.length ? '<div class="db-sub-t">ความงอกต่ำสุดเดือนนี้</div><div class="db-list">' + worst.map(function (r) {
+        var b = r.germ >= G.GOOD ? 'good' : r.germ >= G.FAIR ? 'fair' : 'low';
+        return '<a class="list-row click" href="#/germination"><div class="grow"><div class="t1">' + U.esc(r.crop || r.sp) + '</div><div class="t2">Lot <span class="mono">' + U.esc(r.lot || '–') + '</span></div></div>' +
+          '<span class="db-germ ' + b + ' num">' + (Math.round(r.germ * 10) / 10) + '%</span></a>';
+      }).join('') + '</div>' : '');
+  }
+
+  /** เติมการ์ดสรุป: แสดงข้อมูลในเครื่องทันที แล้วโหลดล่าสุดเบื้องหลัง */
+  function mods(view, co) {
+    var alive = true;
+    var dpBox = U.$('#dbDp', view), gtBox = U.$('#dbGt', view);
+    var D = App.dispatch;
+    function dp(force) {
+      if (!D || !D.summary) { dpBox.classList.add('hidden'); return; }
+      var c = D.summaryCached();
+      if (c) drawDispatch(dpBox, c.data, co);
+      else dpBox.innerHTML = modHead('clipboard', 'blue', 'งานแพ็กสินค้า', 'กำลังโหลด…', '', '') + '<div class="skel" style="height:120px;border-radius:12px"></div>';
+      D.summary(force).then(function (s) { if (alive) drawDispatch(dpBox, s, co); }, function (e) {
+        if (alive && !c) modErr(dpBox, 'งานแพ็กสินค้า', 'clipboard', 'โหลดสรุปงานแพ็กไม่ได้ — ' + e.message, function () { dp(true); });
+      });
+    }
+    function gt(force) {
+      var G = App.germ;
+      if (!G) { gtBox.classList.add('hidden'); return; }
+      var c = G.data();
+      if (c) drawGerm(gtBox, c);
+      else gtBox.innerHTML = modHead('sprout', 'green', 'Germination test', 'กำลังโหลด…', '', '') + '<div class="skel" style="height:120px;border-radius:12px"></div>';
+      if (!force && G.fresh()) return;
+      G.load(force).then(function (d) { if (alive) drawGerm(gtBox, d); }, function (e) {
+        if (alive && !c) modErr(gtBox, 'Germination test', 'sprout', 'โหลดผลตรวจความงอกไม่ได้ — ' + e.message, function () { gt(true); });
+      });
+    }
+    dp(false); gt(false);
+    var b = U.$('#dbRefresh', view);
+    if (b) b.addEventListener('click', function () { dp(true); gt(true); });
+    var tm = setInterval(function () { if (document.visibilityState === 'visible') dp(false); }, 90000);
+    return function () { alive = false; clearInterval(tm); };
+  }
 
   var waitT = null;
   function drawCharts(o) {

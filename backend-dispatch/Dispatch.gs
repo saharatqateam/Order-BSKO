@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.03-bsko';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.03-bsko2';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -117,6 +117,7 @@ function api(token, action, payload) {
     payload = payload || {};
     if (action === 'clientLog') return ok_(clientLog_(payload));
     if (action === 'loginList') return ok_(loginList_());
+    if (action === 'summary') return ok_(summary_());   // ตัวเลขสรุปสำหรับหน้า Dashboard (ไม่มีข้อความออเดอร์)
     if (action === 'login') return ok_(login_(payload));
     if (action === 'logout') {
       if (token) CacheService.getScriptCache().remove('sess_' + token);
@@ -338,6 +339,44 @@ function append_(name, obj) {
   const r = sh.getLastRow() + 1;
   sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
   delete MEMO_['tb:' + name];
+  bumpRev_(name);
+  if (name === 'Task_Status_Log') { try { CacheService.getScriptCache().put('logLast', String(r), 600); } catch (e) {} }
+}
+
+/* ---------- รุ่นข้อมูล (revision): เปลี่ยนทุกครั้งที่มีการบันทึกงาน/รูป/ไฟล์ → ใช้เป็นคีย์ cache ของข้อมูลที่อ่านบ่อย ---------- */
+const REV_SHEETS = { Tasks: 1, Task_Photos: 1, Task_Files: 1, Task_Status_Log: 1 };
+function rev_() {
+  if (MEMO_.rev) return MEMO_.rev;
+  const cache = CacheService.getScriptCache();
+  let v = cache.get('rev');
+  if (!v) { v = String(Date.now()); cache.put('rev', v, 21600); }
+  return (MEMO_.rev = v);
+}
+function bumpRev_(name) {
+  if (!REV_SHEETS[name]) return;
+  const v = String(Date.now()) + Math.floor(Math.random() * 1000);
+  try { CacheService.getScriptCache().put('rev', v, 21600); } catch (e) {}
+  MEMO_.rev = v;
+}
+/* CacheService จำกัด 100KB ต่อคีย์ → แบ่งเป็นชิ้น (ภาษาไทย 3 ไบต์/ตัวอักษร → ชิ้นละ 30,000 ตัวอักษร) */
+function cachePut_(key, obj, sec) {
+  try {
+    const s = JSON.stringify(obj), size = 30000, n = Math.ceil(s.length / size), map = {};
+    if (n > 40) return;
+    for (let i = 0; i < n; i++) map[key + ':' + i] = s.substr(i * size, size);
+    map[key + ':n'] = String(n);
+    CacheService.getScriptCache().putAll(map, sec);
+  } catch (e) {}
+}
+function cacheGet_(key) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const n = Number(cache.get(key + ':n')); if (!n) return null;
+    const keys = []; for (let i = 0; i < n; i++) keys.push(key + ':' + i);
+    const got = cache.getAll(keys); let s = '';
+    for (let j = 0; j < n; j++) { if (got[keys[j]] == null) return null; s += got[keys[j]]; }
+    return JSON.parse(s);
+  } catch (e) { return null; }
 }
 
 /** สร้างชีตพร้อมหัวตารางให้อัตโนมัติถ้ายังไม่มี (ไม่ต้องรัน setup ใหม่) */
@@ -377,6 +416,7 @@ function ensureHeader_(name, header) {
 function save_(t, obj) {
   const row = t.headers.map(function (h, j) { return h ? toCell_(obj[h]) : obj._raw[j]; });
   t.sh.getRange(obj._row, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+  bumpRev_(t.sh.getName());
 }
 
 function setCell_(t, obj, col, val) {
@@ -384,6 +424,7 @@ function setCell_(t, obj, col, val) {
   if (c < 0 || !obj) return;
   t.sh.getRange(obj._row, c + 1).setValue(toCell_(val));
   obj[col] = val;
+  bumpRev_(t.sh.getName());
 }
 
 function s_(v) {
@@ -691,19 +732,27 @@ function matchStatus_(o, key) {
 }
 
 function listTasks_(user, f) {
-  const ctx = ctx_();
-  const all = table_('Tasks').rows.filter(function (r) { return r.TaskId; });
-
   // หน้างานแพ็ก: ทุกคนเห็นออเดอร์ทั้งหมดที่ยังไม่ยกเลิก (งานที่แพ็กเสร็จแล้วแสดงย้อนหลัง DONE_VISIBLE_DAYS วัน)
+  // รายการนี้เหมือนกันทุกคน → เก็บ cache ตามรุ่นข้อมูล (เปิดแอปพร้อมกันหลายเครื่องไม่ต้องอ่านชีตซ้ำ)
   if (!isMgr_(user) || f.mine) {
+    const key = 'mine:' + rev_() + ':' + today_();
+    const hit = cacheGet_(key);
+    if (hit) return hit;
+    const ctx0 = ctx_();
     const cutoff = daysAgo_(Number(settings_().DONE_VISIBLE_DAYS) || 7);
-    const tasks = all.filter(function (r) {
+    const tasks = table_('Tasks').rows.filter(function (r) {
+      if (!r.TaskId) return false;
       const st = s_(r.Status);
       if (st === ST.CANCELLED) return false;
       return st !== ST.PACKED || s_(r.PackedAt).slice(0, 10) >= cutoff;
-    }).map(function (r) { return taskOut_(r, ctx, false); });
-    return { tasks: tasks };
+    }).map(function (r) { return taskOut_(r, ctx0, false); });
+    const out = { tasks: tasks };
+    cachePut_(key, out, 120);
+    return out;
   }
+
+  const ctx = ctx_();
+  const all = table_('Tasks').rows.filter(function (r) { return r.TaskId; });
 
   const q = String(f.q || '').trim().toLowerCase();
   const from = String(f.dateFrom || ''), to = String(f.dateTo || '');
@@ -1269,9 +1318,13 @@ function notify_(emps, subject, body) {
 
 /** หน้าเว็บเรียกทุก POLL_SECONDS วินาที — คืนเหตุการณ์ใหม่ที่เกี่ยวกับผู้ใช้ */
 function pollEvents_(user, p) {
+  const since = Number(p.sinceRow) || 0;
+  // ทางลัด: ไม่มีบันทึกใหม่ตั้งแต่ครั้งก่อน → ตอบทันทีโดยไม่ต้องเปิดชีต (หน้าเว็บถามทุก 30 วินาที)
+  const known = Number(CacheService.getScriptCache().get('logLast') || 0);
+  if (since && known && known <= since) return { lastRow: since, events: [], changed: false, rev: rev_() };
   const sh = sheet_('Task_Status_Log');
   const last = sh.getLastRow();
-  const since = Number(p.sinceRow) || 0;
+  try { CacheService.getScriptCache().put('logLast', String(last), 600); } catch (e) {}
   const out = { lastRow: last, events: [], changed: false };
   if (!since || last <= since) return out;
   out.changed = true; // มีความเคลื่อนไหวใหม่ — หน้าเว็บรีเฟรชรายการเงียบ ๆ (เช่น มีคนรับงานส่วนกลางไปแล้ว)
@@ -1294,3 +1347,86 @@ function pollEvents_(user, p) {
   return out;
 }
 
+/* ============================== Dashboard summary ============================== */
+
+/**
+ * ตัวเลขสรุปสำหรับหน้า Dashboard ของ BSKO — ไม่ต้องเข้าสู่ระบบ จึงส่งเฉพาะจำนวน (ไม่มีข้อความออเดอร์ ที่อยู่ หรือรูป)
+ * cache ตามรุ่นข้อมูล: เปิด Dashboard พร้อมกันหลายเครื่องอ่านชีตครั้งเดียว
+ */
+function summary_() {
+  const today = today_();
+  const key = 'sum:' + rev_() + ':' + today;
+  const hit = cacheGet_(key);
+  if (hit) return hit;
+
+  const DAYS = 14;
+  const days = [];
+  for (let i = DAYS - 1; i >= 0; i--) days.push(daysAgo_(i));
+  const dayIdx = {}; days.forEach(function (d, i) { dayIdx[d] = i; });
+  const blank = function () {
+    return { open: 0, waiting: 0, inprogress: 0, problem: 0, paused: 0, overdue: 0, packedToday: 0, createdToday: 0,
+      packed: days.map(function () { return 0; }), created: days.map(function () { return 0; }), packMin: [] };
+  };
+  const all = blank(), by = {};
+  COMPANIES.forEach(function (c) { by[c] = blank(); });
+  const load = {}; let pool = 0;
+  const cutoff30 = daysAgo_(30);
+
+  table_('Tasks').rows.forEach(function (r) {
+    if (!r.TaskId) return;
+    const st = s_(r.Status);
+    if (st === ST.CANCELLED) return;
+    const co = s_(r.Company);
+    const targets = by[co] ? [all, by[co]] : [all];
+    const created = s_(r.CreatedAt).slice(0, 10), packed = s_(r.PackedAt).slice(0, 10);
+    const done = st === ST.PACKED;
+    const overdue = isOverdue_(r, today);
+    let mins = null;
+    if (done && packed >= cutoff30 && s_(r.AcceptedAt)) {
+      const a = parseTs_(s_(r.AcceptedAt)), b = parseTs_(s_(r.PackedAt));
+      if (a && b && b > a) mins = Math.round((b - a) / 60000);
+    }
+    targets.forEach(function (o) {
+      if (!done) o.open++;
+      if (st === ST.WAITING) o.waiting++;
+      else if (st === ST.PROBLEM) o.problem++;
+      else if (st === ST.PAUSED) { o.paused++; o.inprogress++; }
+      else if (IN_PROGRESS.indexOf(st) >= 0) o.inprogress++;
+      if (overdue) o.overdue++;
+      if (created === today) o.createdToday++;
+      if (done && packed === today) o.packedToday++;
+      if (dayIdx[created] !== undefined) o.created[dayIdx[created]]++;
+      if (done && dayIdx[packed] !== undefined) o.packed[dayIdx[packed]]++;
+      if (mins !== null && mins < 24 * 60) o.packMin.push(mins);
+    });
+    if (!done) {
+      const id = s_(r.AssigneeId);
+      if (!id) pool++;
+      else load[id] = (load[id] || 0) + 1;
+    }
+  });
+
+  const median = function (a) {
+    if (!a.length) return null;
+    const s = a.slice().sort(function (x, y) { return x - y; }), m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+  };
+  const fin = function (o) { o.packMinutes = median(o.packMin); o.packSample = o.packMin.length; delete o.packMin; return o; };
+  fin(all); COMPANIES.forEach(function (c) { fin(by[c]); });
+
+  const names = {};
+  activeEmployees_().forEach(function (e) { names[e.id] = e.name; });
+  const workload = Object.keys(load).map(function (id) { return { name: names[id] || 'ไม่ทราบชื่อ', open: load[id] }; })
+    .sort(function (a, b) { return b.open - a.open; }).slice(0, 8);
+
+  const out = { generatedAt: now_(), version: APP_VERSION, days: days, all: all, byCompany: by, pool: pool, workload: workload };
+  cachePut_(key, out, 120);
+  return out;
+}
+
+/** 'yyyy-MM-dd HH:mm:ss' (เวลาไทย) → milliseconds */
+function parseTs_(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return null;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 7, +m[5], +(m[6] || 0));
+}

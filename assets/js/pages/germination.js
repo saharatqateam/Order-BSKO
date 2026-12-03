@@ -57,6 +57,14 @@
     });
   }
 
+  /** ใช้ร่วมกับหน้า Dashboard (ข้อมูลชุดเดียวกัน ไม่โหลดซ้ำ) */
+  App.germ = {
+    GOOD: GOOD, FAIR: FAIR, species: species, th: TH,
+    data: function () { return warm() ? cache : null; },
+    fresh: function () { return !!cache && Date.now() - cacheAt < 10 * 60000; },
+    load: function (force) { return load(force); }
+  };
+
   function months(rows) {
     var seen = {}, out = [];
     rows.forEach(function (r) { if (!seen[r.sheet]) { seen[r.sheet] = 1; out.push(r.sheet); } });   // rows เรียงวันที่ล่าสุดก่อน → เดือนล่าสุดก่อน
