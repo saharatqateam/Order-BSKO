@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.10.1',
+  APP_VERSION: '1.11.0',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -18,6 +18,16 @@ var CONFIG = {
   // ฐานข้อมูลลูกค้า / ผู้จำหน่าย (อ่านอย่างเดียว — ชีตแบบบล็อก: รหัส | ชื่อ | หัวข้อ | ค่า)
   PARTNER_SPREADSHEET_ID: '1l5qMppMhd2rgIoq9_-NfnKSWboRxskHDYMRIBsaQH1g',
   PARTNER_SHEETS: { CUSTOMER: 'รายละเอียดลูกค้า', SUPPLIER: 'รายละเอียดผู้จำหน่าย' },
+  // ใบรับเข้าเมล็ดพันธุ์ (Seed Receiving Form) — ใช้ชีตเดียวกับระบบ SEED-RECEIVING เดิม (แท็บ Receiving / Receiving_Items)
+  RECEIVING_SPREADSHEET_ID: '1pi7cjZ7tYREWi7DcF3SsptTXVyHn2dPYw3wP_eT3V2Q',
+  // ชื่อบริษัทในชีตต้องตรงกับระบบเดิม (เก็บเป็นชื่อเต็ม) — code = รหัสบริษัทของระบบนี้
+  RECEIVING_COMPANIES: [
+    { code: 'BSI', short: 'พัลซาร์', name: 'บริษัท พัลซาร์ อินเตอร์เนชั่นแนล จำกัด' },
+    { code: 'SPK', short: 'สุวรรณ์พิงคาร', name: 'บริษัท สุวรรณ์พิงคาร จำกัด' },
+    { code: 'OBI', short: 'ออร์บิ', name: 'บริษัท ออร์บิ ไบโอไซเอนซ์ จำกัด' },
+    { code: 'KSI', short: 'เค็งโคโซได', name: 'บริษัท เค็งโคโซได อินเตอร์เนชั่นแนล จำกัด' }
+  ],
+  RECEIVING_UNITS: ['กิโลกรัม', 'กรัม', 'เมล็ด', 'ซอง'],
   TIMEZONE: 'Asia/Bangkok',
 
   // PIN เริ่มต้น ใช้ครั้งแรกตอน setupDatabase() เท่านั้น แล้วเก็บเป็น hash ใน Script Properties

@@ -1,0 +1,308 @@
+/**
+ * ใบรับเข้าเมล็ดพันธุ์ (Seed Receiving Form) — ย้ายมาจากระบบ SEED-RECEIVING
+ * ---------------------------------------------------------------------------
+ * ใช้ชีตเดิม (CONFIG.RECEIVING_SPREADSHEET_ID) โครงสร้างคอลัมน์เดิมทุกอย่าง
+ *   Receiving       : 1 แถวต่อ 1 เลขที่เอกสาร (RCV-YYMM-0001)
+ *   Receiving_Items : รายการเมล็ดพันธุ์ หลายแถวต่อ 1 เลขที่
+ * → เอกสารที่สร้างจากที่นี่ เปิดในระบบเดิมได้ และกลับกัน
+ *
+ * ความปลอดภัย: Browser ไม่เข้าถึงชีตโดยตรง · อ่านต้องยืนยัน PIN (มีชื่อผู้จำหน่าย / ผู้รับ)
+ * บันทึก / แก้ไข / ลบ ต้องมีสิทธิ์ stock.in · บันทึกผู้ทำและเวลาลง Audit ทุกครั้ง · ส่งซ้ำ (requestId เดิม) ไม่สร้างเลขที่ซ้ำ
+ */
+var RCV_SHEET_HEADER_ = 'Receiving';
+var RCV_SHEET_ITEMS_ = 'Receiving_Items';
+var RCV_HEADER_COLS_ = ['Receiving No.', 'Receiving Date', 'Supplier', 'Reference No.', 'Received By',
+  'Total Items', 'Total Packages', 'Total Net Weight (kg)', 'Created At', 'Updated At', 'Company', 'Receiving Type'];
+var RCV_HEADER_FMT_ = ['@', '@', '@', '@', '@', '0', '#,##0', '#,##0.000', '@', '@', '@', '@'];
+var RCV_ITEM_COLS_ = ['Receiving No.', 'No.', 'Crop', 'Variety', 'Product Code', 'Lot Number',
+  'Package', 'Quantity', 'Net Weight (kg)', 'Remarks', 'Unit'];
+var RCV_ITEM_FMT_ = ['@', '0', '@', '@', '@', '@', '#,##0', '#,##0.###', '#,##0.000', '@', '@'];
+var RCV_PREFIX_ = 'RCV';
+var RCV_MAX_ITEMS_ = 200;
+
+var RCV_SS_ = null;
+function rcvSs_() {
+  if (!RCV_SS_) RCV_SS_ = SpreadsheetApp.openById(CONFIG.RECEIVING_SPREADSHEET_ID);
+  return RCV_SS_;
+}
+
+/** เปิดแท็บ (สร้าง/ตั้งหัวคอลัมน์ให้ถ้ายังไม่มี — ไม่แตะข้อมูลเดิม) */
+function rcvSheet_(name, cols) {
+  var ss = rcvSs_();
+  var sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  var lc = sh.getLastColumn();
+  var cur = lc > 0 ? sh.getRange(1, 1, 1, Math.max(lc, cols.length)).getValues()[0] : [];
+  if (cols.some(function (c, i) { return String(cur[i] == null ? '' : cur[i]) !== c; })) {
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e6e6e6');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function rcvEnsureRows_(sh, neededLastRow) {
+  var max = sh.getMaxRows();
+  if (max < neededLastRow) sh.insertRowsAfter(max, neededLastRow - max);
+}
+
+function rcvStr_(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  return String(v).trim();
+}
+
+function rcvNum_(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return '';
+  var n = Number(String(v).replace(/,/g, ''));
+  return isNaN(n) ? '' : n;
+}
+
+function rcvNow_() { return Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'); }
+
+function rcvCompanyByName_(name) {
+  for (var i = 0; i < CONFIG.RECEIVING_COMPANIES.length; i++) if (CONFIG.RECEIVING_COMPANIES[i].name === name) return CONFIG.RECEIVING_COMPANIES[i];
+  return null;
+}
+function rcvCompanyByCode_(code) {
+  code = str_(code).toUpperCase();
+  for (var i = 0; i < CONFIG.RECEIVING_COMPANIES.length; i++) if (CONFIG.RECEIVING_COMPANIES[i].code === code) return CONFIG.RECEIVING_COMPANIES[i];
+  return null;
+}
+
+/** เลขที่ถัดไป: RCV-YYMM-0001 นับใหม่ทุกเดือนตาม Receiving Date */
+function rcvNextNo_(existingNos, dateStr) {
+  var prefix = RCV_PREFIX_ + '-' + dateStr.slice(2, 4) + dateStr.slice(5, 7) + '-';
+  var max = 0;
+  existingNos.forEach(function (n) {
+    if (n.indexOf(prefix) === 0) {
+      var s = parseInt(n.slice(prefix.length), 10);
+      if (!isNaN(s) && s > max) max = s;
+    }
+  });
+  var seq = String(max + 1);
+  while (seq.length < 4) seq = '0' + seq;
+  return prefix + seq;
+}
+
+/** ลบแถวรายการของเลขที่นี้ (ลบจากล่างขึ้นบน เป็นช่วงต่อเนื่อง) */
+function rcvDeleteItems_(sh, no) {
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  rcvEnsureRows_(sh, last + 1);   // กันกรณีลบแถวข้อมูลทั้งหมดจนเหลือแค่แถวหัว
+  var vals = sh.getRange(2, 1, last - 1, 1).getValues();
+  var i = vals.length - 1;
+  while (i >= 0) {
+    if (rcvStr_(vals[i][0]) === no) {
+      var end = i;
+      while (i >= 0 && rcvStr_(vals[i][0]) === no) i--;
+      var startIdx = i + 1;
+      sh.deleteRows(startIdx + 2, end - startIdx + 1);
+    } else {
+      i--;
+    }
+  }
+}
+
+function rcvUniq_(arr) {
+  var seen = {}, out = [];
+  arr.forEach(function (v) {
+    v = rcvStr_(v);
+    if (v && !seen[v.toLowerCase()]) { seen[v.toLowerCase()] = 1; out.push(v); }
+  });
+  return out.sort(function (a, b) { return a.localeCompare(b); });
+}
+
+function rcvHeadObj_(r) {
+  var co = rcvCompanyByName_(rcvStr_(r[10]));
+  return {
+    receivingNo: rcvStr_(r[0]), receivingDate: rcvStr_(r[1]), supplier: rcvStr_(r[2]),
+    referenceNo: rcvStr_(r[3]), receivedBy: rcvStr_(r[4]),
+    totalItems: Number(r[5]) || 0, totalPackages: Number(r[6]) || 0, totalNetWeight: Number(r[7]) || 0,
+    createdAt: rcvStr_(r[8]), updatedAt: rcvStr_(r[9]),
+    companyName: rcvStr_(r[10]), company: co ? co.code : '',
+    receivingType: rcvStr_(r[11]) === 'Sample' ? 'Sample' : 'Regular'
+  };
+}
+
+/* ======================= API ======================= */
+
+/** ข้อมูลเริ่มต้น: บริษัท หน่วย และรายการแนะนำ (Supplier / ผู้รับ / Crop / Variety → Crop + รหัสสินค้า) */
+function apiRcvInit_(p) {
+  requirePermission_(p, 'read');
+  var hs = rcvSheet_(RCV_SHEET_HEADER_, RCV_HEADER_COLS_);
+  var is = rcvSheet_(RCV_SHEET_ITEMS_, RCV_ITEM_COLS_);
+  var suppliers = [], receivers = [], crops = [], varieties = [], varietyMap = {};
+  var hl = hs.getLastRow();
+  if (hl > 1) {
+    var hv = hs.getRange(2, 3, hl - 1, 3).getValues();   // Supplier, Ref, Received By
+    suppliers = rcvUniq_(hv.map(function (r) { return r[0]; }));
+    receivers = rcvUniq_(hv.map(function (r) { return r[2]; }));
+  }
+  var il = is.getLastRow();
+  if (il > 1) {
+    var iv = is.getRange(2, 3, il - 1, 3).getValues();   // Crop, Variety, Product Code
+    crops = rcvUniq_(iv.map(function (r) { return r[0]; }));
+    varieties = rcvUniq_(iv.map(function (r) { return r[1]; }));
+    iv.forEach(function (r) {
+      var v = rcvStr_(r[1]);
+      if (v) varietyMap[v.toLowerCase()] = { crop: rcvStr_(r[0]), productCode: rcvStr_(r[2]) };
+    });
+  }
+  return {
+    companies: CONFIG.RECEIVING_COMPANIES, units: CONFIG.RECEIVING_UNITS,
+    suppliers: suppliers, receivers: receivers, crops: crops, varieties: varieties, varietyMap: varietyMap
+  };
+}
+
+/** ประวัติเอกสาร (ใหม่สุดก่อน) */
+function apiRcvList_(p) {
+  requirePermission_(p, 'read');
+  var hs = rcvSheet_(RCV_SHEET_HEADER_, RCV_HEADER_COLS_);
+  var last = hs.getLastRow();
+  if (last < 2) return { rows: [] };
+  var rows = hs.getRange(2, 1, last - 1, RCV_HEADER_COLS_.length).getValues()
+    .filter(function (r) { return rcvStr_(r[0]); })
+    .map(rcvHeadObj_)
+    .sort(function (a, b) { return (b.receivingDate + b.createdAt).localeCompare(a.receivingDate + a.createdAt); });
+  return { rows: rows };
+}
+
+/** เปิดเอกสาร (ส่วนหัว + รายการ) */
+function apiRcvGet_(p) {
+  requirePermission_(p, 'read');
+  var no = rcvStr_(p.no);
+  if (!no) throw appError_('BAD_REQUEST', 'ไม่พบเลขที่เอกสาร');
+  var hs = rcvSheet_(RCV_SHEET_HEADER_, RCV_HEADER_COLS_);
+  var is = rcvSheet_(RCV_SHEET_ITEMS_, RCV_ITEM_COLS_);
+  var hl = hs.getLastRow();
+  var r = hl > 1 ? hs.getRange(2, 1, hl - 1, RCV_HEADER_COLS_.length).getValues().filter(function (x) { return rcvStr_(x[0]) === no; })[0] : null;
+  if (!r) throw appError_('NOT_FOUND', 'ไม่พบเอกสาร ' + no);
+  var il = is.getLastRow();
+  var items = il > 1 ? is.getRange(2, 1, il - 1, RCV_ITEM_COLS_.length).getValues()
+    .filter(function (x) { return rcvStr_(x[0]) === no; })
+    .sort(function (a, b) { return (Number(a[1]) || 0) - (Number(b[1]) || 0); })
+    .map(function (x) {
+      return {
+        crop: rcvStr_(x[2]), variety: rcvStr_(x[3]), productCode: rcvStr_(x[4]), lotNumber: rcvStr_(x[5]),
+        package: x[6] === '' ? '' : Number(x[6]), quantity: x[7] === '' ? '' : Number(x[7]),
+        netWeight: x[8] === '' ? '' : Number(x[8]), remarks: rcvStr_(x[9]),
+        unit: rcvStr_(x[10]) || (x[7] === '' ? '' : 'เมล็ด')
+      };
+    }) : [];
+  var h = rcvHeadObj_(r);
+  h.items = items;
+  return h;
+}
+
+/** บันทึก (สร้างใหม่ / แก้ไข) — p: {token, requestId, doc:{receivingNo?, company, receivingType, receivingDate, supplier, referenceNo, receivedBy, items[]}} */
+function apiRcvSave_(p) {
+  var s = requirePermission_(p, 'stock.in');
+  var d = p.doc || {};
+  var co = rcvCompanyByCode_(d.company);
+  var h = {
+    receivingNo: rcvStr_(d.receivingNo),
+    company: co ? co.name : '',
+    receivingDate: rcvStr_(d.receivingDate),
+    supplier: safeText_(d.supplier, 200),
+    referenceNo: safeText_(d.referenceNo, 100),
+    receivedBy: safeText_(d.receivedBy, 100),
+    receivingType: rcvStr_(d.receivingType) === 'Sample' ? 'Sample' : 'Regular'
+  };
+  if (!co) throw appError_('BAD_REQUEST', 'กรุณาเลือกบริษัทที่รับเข้าในนาม');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(h.receivingDate)) throw appError_('BAD_REQUEST', 'กรุณาระบุ Receiving Date');
+  if (!h.supplier) throw appError_('BAD_REQUEST', 'กรุณาระบุ Supplier');
+  if (!h.receivedBy) throw appError_('BAD_REQUEST', 'กรุณาระบุ Received By');
+
+  var items = (d.items || []).map(function (it) {
+    it = it || {};
+    return {
+      crop: safeText_(it.crop, 80), variety: safeText_(it.variety, 120), productCode: safeText_(it.productCode, 40),
+      lotNumber: safeText_(it.lotNumber, 60), package: rcvNum_(it.package), quantity: rcvNum_(it.quantity),
+      unit: rcvStr_(it.unit), netWeight: rcvNum_(it.netWeight), remarks: safeText_(it.remarks, 300)
+    };
+  }).filter(function (it) {
+    return it.crop || it.variety || it.productCode || it.lotNumber || it.remarks ||
+      it.package !== '' || it.quantity !== '' || it.netWeight !== '';
+  });
+  if (!items.length) throw appError_('BAD_REQUEST', 'กรุณาเพิ่มรายการเมล็ดพันธุ์อย่างน้อย 1 รายการ');
+  if (items.length > RCV_MAX_ITEMS_) throw appError_('BAD_REQUEST', '1 เอกสารมีได้ไม่เกิน ' + RCV_MAX_ITEMS_ + ' รายการ');
+  items.forEach(function (it, i) {
+    var tag = 'รายการที่ ' + (i + 1) + ': ';
+    if (!it.crop || !it.variety) throw appError_('BAD_REQUEST', tag + 'กรุณาระบุ Crop และ Variety');
+    ['package', 'quantity', 'netWeight'].forEach(function (f) {
+      if (it[f] !== '' && it[f] < 0) throw appError_('BAD_REQUEST', tag + 'ตัวเลขต้องไม่ติดลบ');
+    });
+    if (it.quantity !== '' && CONFIG.RECEIVING_UNITS.indexOf(it.unit) < 0) throw appError_('BAD_REQUEST', tag + 'กรุณาเลือกหน่วย');
+    if (it.quantity === '') it.unit = '';
+  });
+  var totalPackages = items.reduce(function (a, it) { return a + (Number(it.package) || 0); }, 0);
+  var totalNetWeight = Math.round(items.reduce(function (a, it) { return a + (Number(it.netWeight) || 0); }, 0) * 1000) / 1000;
+
+  // ส่งซ้ำ (เน็ตหลุดแล้วกดใหม่ / กดสองครั้ง) → คืนเลขที่เดิม ไม่สร้างเอกสารซ้ำ
+  var reqId = safeText_(p.requestId, 80);
+  var reqKey = reqId ? 'rcvreq_' + reqId : '';
+
+  return withLock_(function () {
+    if (reqKey && !h.receivingNo) {
+      var prev = cache_().get(reqKey);
+      if (prev) return { receivingNo: prev, duplicate: true };
+    }
+    var hs = rcvSheet_(RCV_SHEET_HEADER_, RCV_HEADER_COLS_);
+    var is = rcvSheet_(RCV_SHEET_ITEMS_, RCV_ITEM_COLS_);
+    var now = rcvNow_();
+    var last = hs.getLastRow();
+    var nos = last > 1 ? hs.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return rcvStr_(r[0]); }) : [];
+    var rowNum, createdAt, isNew = !h.receivingNo;
+    if (!isNew) {
+      var idx = nos.indexOf(h.receivingNo);
+      if (idx < 0) throw appError_('NOT_FOUND', 'ไม่พบเลขที่เอกสาร ' + h.receivingNo + ' ในระบบ');
+      rowNum = idx + 2;
+      createdAt = rcvStr_(hs.getRange(rowNum, 9).getValue()) || now;
+    } else {
+      h.receivingNo = rcvNextNo_(nos, h.receivingDate);
+      rowNum = last + 1;
+      createdAt = now;
+    }
+    var row = [h.receivingNo, h.receivingDate, h.supplier, h.referenceNo, h.receivedBy,
+      items.length, totalPackages, totalNetWeight, createdAt, now, h.company, h.receivingType];
+    rcvEnsureRows_(hs, rowNum);
+    hs.getRange(rowNum, 1, 1, row.length).setNumberFormats([RCV_HEADER_FMT_]).setValues([row]);
+
+    // แทนที่รายการเดิมทั้งหมดของเลขที่นี้
+    rcvDeleteItems_(is, h.receivingNo);
+    var rows = items.map(function (it, i) {
+      return [h.receivingNo, i + 1, it.crop, it.variety, it.productCode, it.lotNumber,
+        it.package, it.quantity, it.netWeight, it.remarks, it.unit];
+    });
+    var start = is.getLastRow() + 1;
+    rcvEnsureRows_(is, start + rows.length - 1);
+    is.getRange(start, 1, rows.length, RCV_ITEM_COLS_.length)
+      .setNumberFormats(rows.map(function () { return RCV_ITEM_FMT_; }))
+      .setValues(rows);
+    SpreadsheetApp.flush();
+    if (reqKey && isNew) cache_().put(reqKey, h.receivingNo, 21600);
+    audit_(isNew ? 'RCV_CREATE' : 'RCV_UPDATE', s.role, s.client, h.receivingNo + ' · ' + co.code + ' · ' + items.length + ' รายการ · โดย ' + h.receivedBy);
+    return { receivingNo: h.receivingNo, updatedAt: now, created: isNew };
+  });
+}
+
+/** ลบเอกสาร (ส่วนหัว + รายการทั้งหมด) — กู้คืนไม่ได้ บันทึกลง Audit */
+function apiRcvDelete_(p) {
+  var s = requirePermission_(p, 'stock.in');
+  var no = rcvStr_(p.no);
+  if (!no) throw appError_('BAD_REQUEST', 'ไม่พบเลขที่เอกสาร');
+  return withLock_(function () {
+    var hs = rcvSheet_(RCV_SHEET_HEADER_, RCV_HEADER_COLS_);
+    var is = rcvSheet_(RCV_SHEET_ITEMS_, RCV_ITEM_COLS_);
+    var last = hs.getLastRow();
+    var nos = last > 1 ? hs.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return rcvStr_(r[0]); }) : [];
+    var idx = nos.indexOf(no);
+    if (idx < 0) throw appError_('NOT_FOUND', 'ไม่พบเอกสาร ' + no + ' ในระบบ');
+    rcvEnsureRows_(hs, last + 1);   // กันกรณีลบแถวข้อมูลสุดท้าย
+    hs.deleteRow(idx + 2);
+    rcvDeleteItems_(is, no);
+    SpreadsheetApp.flush();
+    audit_('RCV_DELETE', s.role, s.client, no);
+    return { deleted: no };
+  });
+}

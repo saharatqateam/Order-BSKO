@@ -450,6 +450,50 @@ function runAcceptanceSuite_(masterData, staffPin) {
     return 'escape สูตร และล็อกหลังกรอกผิด ' + CONFIG.PIN_MAX_ATTEMPTS + ' ครั้ง';
   });
 
+  t('Extra: ใบรับเข้าเมล็ดพันธุ์ (Seed Receiving)', function () {
+    // ใช้ไฟล์ทดสอบแทนชีตใบรับเข้าจริง (ไม่กระทบเอกสารจริง)
+    var keepSs = RCV_SS_;
+    RCV_SS_ = ss_();
+    try {
+      var day = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+      var pre = 'RCV-' + day.slice(2, 4) + day.slice(5, 7) + '-';
+      var it = function (o) { var x = { crop: 'แตงกวา', variety: 'ทดสอบ A', productCode: 'P-1', lotNumber: 'L1', package: '2', quantity: '1.5', unit: 'กิโลกรัม', netWeight: '1.5', remarks: '' }; Object.keys(o || {}).forEach(function (k) { x[k] = o[k]; }); return x; };
+      var doc = function (o) { var x = { company: 'BSI', receivingType: 'Regular', receivingDate: day, supplier: 'Supplier T', referenceNo: 'PO-1', receivedBy: 'Tester', items: [it(), it({ quantity: '500', unit: 'กรัม', netWeight: '0.5', package: '1' })] }; Object.keys(o || {}).forEach(function (k) { x[k] = o[k]; }); return x; };
+      expectErr(call('rcvList', {}), 'AUTH_REQUIRED');
+      expectErr(call('rcvSave', { doc: doc() }), 'AUTH_REQUIRED');
+      expectErr(call('rcvSave', { token: token, doc: doc({ company: 'XXX' }) }), 'BAD_REQUEST');
+      expectErr(call('rcvSave', { token: token, doc: doc({ supplier: '' }) }), 'BAD_REQUEST');
+      expectErr(call('rcvSave', { token: token, doc: doc({ items: [it({ variety: '' })] }) }), 'BAD_REQUEST');
+      expectErr(call('rcvSave', { token: token, doc: doc({ items: [it({ quantity: '-1' })] }) }), 'BAD_REQUEST');
+      var req = rid();
+      var a = call('rcvSave', { token: token, requestId: req, doc: doc() });
+      assert(a.ok && a.data.receivingNo.indexOf(pre) === 0 && a.data.created, a.error ? a.error.message : 'เลขที่ไม่ถูกต้อง');
+      var dup = call('rcvSave', { token: token, requestId: req, doc: doc() });
+      assert(dup.ok && dup.data.duplicate && dup.data.receivingNo === a.data.receivingNo, 'ส่งซ้ำสร้างเอกสารซ้ำ');
+      var b = call('rcvSave', { token: token, requestId: rid(), doc: doc({ company: 'OBI', receivingType: 'Sample' }) });
+      assert(b.ok && Number(b.data.receivingNo.slice(-4)) === Number(a.data.receivingNo.slice(-4)) + 1, 'เลขที่ถัดไปไม่ต่อเนื่อง');
+      var g = call('rcvGet', { token: token, no: a.data.receivingNo }).data;
+      assert(g.company === 'BSI' && g.companyName === 'บริษัท พัลซาร์ อินเตอร์เนชั่นแนล จำกัด' && g.items.length === 2 && g.totalPackages === 3 && g.totalNetWeight === 2, 'ข้อมูลเอกสารไม่ถูกต้อง');
+      assert(g.items[1].quantity === 500 && g.items[1].unit === 'กรัม', 'หน่วยรายการไม่ถูกต้อง');
+      var u = call('rcvSave', { token: token, requestId: rid(), doc: doc({ receivingNo: a.data.receivingNo, items: [it({ lotNumber: 'L9' })] }) });
+      assert(u.ok && !u.data.created && u.data.receivingNo === a.data.receivingNo, 'แก้ไขเอกสารไม่สำเร็จ');
+      var g2 = call('rcvGet', { token: token, no: a.data.receivingNo }).data;
+      assert(g2.items.length === 1 && g2.items[0].lotNumber === 'L9' && call('rcvGet', { token: token, no: b.data.receivingNo }).data.items.length === 2, 'แก้ไขแล้วรายการไม่ถูกแทนที่ / กระทบเอกสารอื่น');
+      var list = call('rcvList', { token: token }).data.rows;
+      assert(list.some(function (x) { return x.receivingNo === b.data.receivingNo && x.company === 'OBI' && x.receivingType === 'Sample'; }), 'ประวัติไม่แสดงเอกสาร');
+      assert(call('rcvDelete', { token: token, no: b.data.receivingNo }).ok, 'ลบไม่สำเร็จ');
+      expectErr(call('rcvGet', { token: token, no: b.data.receivingNo }), 'NOT_FOUND');
+      assert(call('rcvGet', { token: token, no: a.data.receivingNo }).data.items.length === 1, 'ลบแล้วกระทบเอกสารอื่น');
+      var audit = readRows_(CONFIG.SHEETS.AUDIT).filter(function (x) { return String(x[1]).indexOf('RCV_') === 0; });
+      assert(audit.length >= 4 && audit.every(function (x) { return String(x[4]).indexOf(staffPin) < 0; }), 'Audit Log ไม่ครบ / มี PIN');
+      var ini = call('rcvInit', { token: token }).data;
+      assert(ini.varietyMap['ทดสอบ a'] && ini.varietyMap['ทดสอบ a'].crop === 'แตงกวา' && ini.suppliers.indexOf('Supplier T') >= 0, 'rcvInit ไม่มีรายการแนะนำ');
+      return a.data.receivingNo + ' สร้าง/ส่งซ้ำ/แก้ไข/ลบ · ต้องมี PIN · ตรวจข้อมูล · Audit';
+    } finally {
+      RCV_SS_ = keepSs;
+    }
+  });
+
   t('Extra: Reports', function () {
     var types = ['BALANCE', 'STOCK_IN', 'STOCK_OUT', 'TRANSACTIONS', 'LOW_STOCK', 'COMPANY', 'LOTS'], out = [];
     types.forEach(function (ty) {

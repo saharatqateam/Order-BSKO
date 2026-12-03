@@ -30,7 +30,12 @@ var ROUTES_ = {
   createProduct: apiCreateProduct_,
   updateLot: apiUpdateLot_,
   changePin: apiChangePin_,
-  germinationList: apiGerminationList_
+  germinationList: apiGerminationList_,
+  rcvInit: apiRcvInit_,
+  rcvList: apiRcvList_,
+  rcvGet: apiRcvGet_,
+  rcvSave: apiRcvSave_,
+  rcvDelete: apiRcvDelete_
 };
 
 function handleRequest_(action, payload) {

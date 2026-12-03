@@ -42,6 +42,7 @@
       var imp = importFromMaster1();
       if (CONFIG.GERM_SPREADSHEET_ID) seedGerm();
       if (CONFIG.PARTNER_SPREADSHEET_ID) seedPartners();
+      if (CONFIG.RECEIVING_SPREADSHEET_ID) seedReceiving();
       return { rows: rows.length - 1, import: imp, masterData: sh.getDataRange().getValues() };
     });
     return ready;
@@ -74,6 +75,24 @@
     [[CONFIG.PARTNER_SHEETS.CUSTOMER, cus], [CONFIG.PARTNER_SHEETS.SUPPLIER, sup]].forEach(function (x) {
       var sh = b.insertSheet(x[0]); sh.getRange(1, 1, x[1].length, 4).setValues(x[1]);
     });
+  }
+
+  /** ใบรับเข้าเมล็ดพันธุ์ตัวอย่าง (โหมด Local) — ข้อมูลสมมติ รูปแบบคอลัมน์เดียวกับชีตจริง */
+  function seedReceiving() {
+    var b = SpreadsheetApp._createWithId(CONFIG.RECEIVING_SPREADSHEET_ID, 'Seed Receiving (local sample)');
+    var h = b.insertSheet('Receiving'), it = b.insertSheet('Receiving_Items');
+    h.getRange(1, 1, 1, 12).setValues([['Receiving No.', 'Receiving Date', 'Supplier', 'Reference No.', 'Received By',
+      'Total Items', 'Total Packages', 'Total Net Weight (kg)', 'Created At', 'Updated At', 'Company', 'Receiving Type']]);
+    it.getRange(1, 1, 1, 11).setValues([['Receiving No.', 'No.', 'Crop', 'Variety', 'Product Code', 'Lot Number',
+      'Package', 'Quantity', 'Net Weight (kg)', 'Remarks', 'Unit']]);
+    h.getRange(2, 1, 2, 12).setNumberFormats([['@', '@', '@', '@', '@', '0', '0', '0', '@', '@', '@', '@'], ['@', '@', '@', '@', '@', '0', '0', '0', '@', '@', '@', '@']]).setValues([
+      ['RCV-2612-0001', '2026-12-01', 'Sample Seed Supplier Co.', 'PO-0001', 'Tester', 2, 3, 12.5, '2026-12-01 09:00:00', '2026-12-01 09:00:00', 'บริษัท พัลซาร์ อินเตอร์เนชั่นแนล จำกัด', 'Regular'],
+      ['RCV-2612-0002', '2026-12-02', 'Demo Agro Ltd.', '', 'Tester', 1, 1, 0.5, '2026-12-02 10:00:00', '2026-12-02 10:00:00', 'บริษัท ออร์บิ ไบโอไซเอนซ์ จำกัด', 'Sample']]);
+    var fmt = ['@', '0', '@', '@', '@', '@', '0', '0', '0', '@', '@'];
+    it.getRange(2, 1, 3, 11).setNumberFormats([fmt, fmt, fmt]).setValues([
+      ['RCV-2612-0001', 1, 'แตงร้าน', 'กรีนภัทรา', '1101011020', 'GP2612-01', 2, 10, 10, '', 'กิโลกรัม'],
+      ['RCV-2612-0001', 2, 'แตงกวา', 'พันธุ์ทดสอบ', '', 'CU2612-01', 1, 2500, 2.5, 'ถุงฟอยล์', 'กรัม'],
+      ['RCV-2612-0002', 1, 'มะเขือเทศ', 'ตัวอย่าง A', '', 'TM-S01', 1, 500, 0.5, 'Sample', 'เมล็ด']]);
   }
 
   /** ข้อมูลตัวอย่าง Germination test (โหมด Local) — รูปเป็น id สมมติ */

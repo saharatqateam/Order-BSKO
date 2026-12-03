@@ -408,6 +408,15 @@
             '<button type="button" class="icon-btn sm ol-del" data-del="' + i + '" title="ลบรายการนี้" aria-label="ลบรายการที่ ' + (i + 1) + '">' + I('x') + '</button></div>';
         }
 
+        /** รวมจำนวนตามหน่วย (แสดงเมื่อมีมากกว่า 1 รายการ — แต่ละรายการยังแสดงแยกบรรทัด) */
+        function lineTotals() {
+          if (st.lines.length < 2) return '';
+          var by = {}, order = [];
+          st.lines.forEach(function (x) { if (!(x.unit in by)) { by[x.unit] = 0; order.push(x.unit); } by[x.unit] = Math.round((by[x.unit] + x.qty) * 10000) / 10000; });
+          return '<div class="row"><span class="muted">รวม ' + st.lines.length + ' รายการ</span><b class="num" style="text-align:right;color:' + (IN ? 'var(--success)' : 'var(--danger)') + '">' +
+            order.map(function (u) { return T.sign + U.num(by[u]) + ' ' + U.esc(u); }).join('<br>') + '</b></div>';
+        }
+
         function lineState() {
           var p = st.product, q = qtyVal();
           var valid = q != null && !isNaN(q) && q > 0;
@@ -432,7 +441,7 @@
           var total = n + pending;
           box.innerHTML = '<h3 class="card-title" style="margin-bottom:6px">ออเดอร์ ' + (n ? '<span class="muted small" style="font-weight:600">' + n + ' รายการ</span>' : '') + ' <span class="type ' + mode + '" style="float:right">' + T.en.toUpperCase() + '</span></h3>' +
             (st.company ? '<div class="row"><span class="muted">บริษัท</span><span>' + U.coLogo(st.company, 16) + ' <b>' + st.company + '</b></span></div>' : '') +
-            (n ? '<div class="ol-list">' + st.lines.map(lineHtml).join('') + '</div>' :
+            (n ? '<div class="ol-list">' + st.lines.map(lineHtml).join('') + '</div>' + lineTotals() :
               '<div class="ol-empty muted small">ยังไม่มีรายการในออเดอร์<br>เลือกสินค้าแล้วกด <b>เพิ่มลงออเดอร์</b></div>') +
             (pending ? '<div class="ol-pending muted small">' + I('plus') + ' <span>รายการที่กรอกอยู่ (' + U.esc(p.name) + ' ' + T.sign + U.num(s.q) + ') จะถูกเพิ่มเมื่อกดยืนยัน</span></div>' : '') +
             (st.atts.length ? '<div class="row"><span class="muted">' + I('clip') + ' ไฟล์แนบ</span><span>' + st.atts.length + ' ไฟล์' +

@@ -1,0 +1,449 @@
+/* ใบรับเข้าเมล็ดพันธุ์ (Seed Receiving Form) — ย้ายมาจากระบบ SEED-RECEIVING
+   ใช้ Google Sheet เดิม (แท็บ Receiving / Receiving_Items) ผ่าน Backend เท่านั้น → เปิด/แก้เอกสารเดียวกันได้ทั้งสองระบบ
+   เป็นเอกสารรับของ (ไม่ใช่การปรับยอดสต๊อก) · สรุปจำนวนรับเข้าแยกทีละรายการ + รวมตามหน่วย · พิมพ์ A4 1 แผ่น */
+(function (App) {
+  'use strict';
+  var U = App.util, I = App.icon, S = App.store;
+  var DRAFT = 'rcvDraft';
+  var ABBR = { 'กิโลกรัม': 'กก.', 'กรัม': 'ก.' };
+  var FIELDS = ['crop', 'variety', 'productCode', 'lotNumber', 'package', 'quantity', 'unit', 'netWeight', 'remarks'];
+  var NUMF = { package: 1, quantity: 1, netWeight: 1 };
+
+  function toNum(v) { v = String(v == null ? '' : v).replace(/,/g, '').trim(); if (!v) return null; var n = Number(v); return isFinite(n) ? n : NaN; }
+  function fmt(n, min, max) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: min, maximumFractionDigits: max }); }
+  function abbr(u) { return ABBR[u] || u || ''; }
+  function dmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (s || ''); }
+  function blankItem(unit) { return { crop: '', variety: '', productCode: '', lotNumber: '', package: '', quantity: '', unit: unit || 'กิโลกรัม', netWeight: '', remarks: '' }; }
+  function blankDoc(co) { return { receivingNo: '', company: co || '', receivingType: 'Regular', receivingDate: U.ymd(), supplier: '', referenceNo: '', receivedBy: S.operator() || '', items: [blankItem(), blankItem(), blankItem()] }; }
+  function filled(it) { return FIELDS.some(function (f) { return f !== 'unit' && String(it[f] == null ? '' : it[f]).trim() !== ''; }); }
+
+  /** รวมยอด: จำนวนรายการ / หีบห่อ / จำนวนแยกตามหน่วย / น้ำหนักสุทธิ */
+  function totals(items) {
+    var t = { items: 0, packages: 0, weight: 0, qty: [] }, by = {};
+    items.filter(filled).forEach(function (it) {
+      t.items++;
+      var p = toNum(it.package), q = toNum(it.quantity), w = toNum(it.netWeight);
+      if (p > 0) t.packages += p;
+      if (w > 0) t.weight += w;
+      if (q > 0) { var u = it.unit || '-'; if (!(u in by)) { by[u] = 0; t.qty.push(u); } by[u] += q; }
+    });
+    t.qty = t.qty.map(function (u) { return { unit: u, value: Math.round(by[u] * 1000) / 1000 }; });
+    t.weight = Math.round(t.weight * 1000) / 1000;
+    return t;
+  }
+
+  App.pages.receiving = {
+    title: 'Seed Receiving',
+    render: function (view, params) {
+      var st = { doc: null, init: null, initErr: null, requestId: U.uuid(), busy: false, tab: params.tab === 'history' ? 'history' : 'form', list: null, listErr: null, q: '', fco: '', saved: '' };
+      var alive = true;
+      try { var d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d && d.doc && d.doc.items) { st.doc = d.doc; st.requestId = d.requestId || st.requestId; st.saved = d.saved || ''; } } catch (e) {}
+      if (!st.doc) st.doc = blankDoc(S.company !== 'ALL' ? S.company : '');
+      var can = function () { return S.can('stock.in'); };
+
+      function saveDraft() { try { localStorage.setItem(DRAFT, JSON.stringify({ doc: st.doc, requestId: st.requestId, saved: st.saved })); } catch (e) {} }
+      function dirty() { return JSON.stringify(st.doc) !== st.saved; }
+
+      function head(noTabs) {
+        return '<div class="page-head"><div><h1>' + I('clipboard') + ' ใบรับเข้าเมล็ดพันธุ์</h1><div class="sub">Seed Receiving Form · บันทึกลงชีตเดียวกับระบบ SEED-RECEIVING เดิม · พิมพ์ A4</div></div>' +
+          (noTabs ? '</div>' : '<div class="actions"><div class="rcv-seg" id="rcvTabs"><button type="button" data-tab="form" class="' + (st.tab === 'form' ? 'on' : '') + '">' + I('edit') + ' ใบรับเข้า</button>' +
+          '<button type="button" data-tab="history" class="' + (st.tab === 'history' ? 'on' : '') + '">' + I('history') + ' ประวัติเอกสาร</button></div></div></div>');
+      }
+      function bindTabs() {
+        U.$$('#rcvTabs button', view).forEach(function (b) { b.onclick = function () { st.tab = b.getAttribute('data-tab'); render(); }; });
+      }
+
+      function renderLocked() {
+        view.innerHTML = head(true) + '<div class="card locked"><div class="ei">' + I('lock') + '</div>' +
+          '<h2 style="margin:0 0 6px;letter-spacing:-.02em;font-size:18px">ต้องยืนยันสิทธิ์ก่อนใช้งาน</h2>' +
+          '<div class="muted" style="max-width:420px;margin:0 auto 16px">ใบรับเข้ามีข้อมูลผู้จำหน่ายและผู้รับสินค้า ต้องกรอก PIN ของผู้มีสิทธิ์รับสินค้าเข้า</div>' +
+          '<button class="btn primary" id="rcvUnlock">' + I('unlock') + ' กรอก PIN</button></div>';
+        U.$('#rcvUnlock', view).onclick = askPin;
+      }
+      function askPin() { App.ui.requirePermission('stock.in', 'กรอก PIN เพื่อใช้งานใบรับเข้าเมล็ดพันธุ์').then(function (ok) { if (alive && ok) { st.init = null; render(); } }); }
+
+      function loadInit() {
+        App.api.call('rcvInit', { token: S.token() }).then(function (r) { st.init = r; st.initErr = null; if (alive && st.tab === 'form') render(); })
+          .catch(function (e) { st.initErr = e; if (e.code === 'AUTH_REQUIRED') return askPin(); if (alive) render(); });
+      }
+
+      function render() {
+        if (!can()) { renderLocked(); return; }
+        if (st.tab === 'history') return renderHistory();
+        if (!st.init && !st.initErr) { view.innerHTML = head() + App.ui.loading(6); bindTabs(); loadInit(); return; }
+        if (st.initErr && !st.init) {
+          view.innerHTML = head() + App.ui.errorBox(st.initErr) + '<div style="margin-top:10px"><button class="btn" id="rcvRetry">' + I('refresh') + ' ลองใหม่</button></div>';
+          bindTabs(); U.$('#rcvRetry', view).onclick = function () { st.initErr = null; render(); }; return;
+        }
+        var d = st.doc, ini = st.init, cos = ini.companies || [];
+        var dl = function (id, arr) { return '<datalist id="' + id + '">' + (arr || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>'; };
+        var codes = []; Object.keys(ini.varietyMap || {}).forEach(function (k) { var c = ini.varietyMap[k].productCode; if (c && codes.indexOf(c) < 0) codes.push(c); });
+        view.innerHTML = head() + '<div class="mv-grid rcv-grid"><div class="card">' +
+          (d.receivingNo ? '<div class="rcv-editing">' + I('edit') + ' กำลังแก้ไขเอกสาร <b class="mono">' + U.esc(d.receivingNo) + '</b> — บันทึกแล้วจะแทนที่รายการเดิมของเลขที่นี้</div>' : '') +
+          '<div class="step' + (d.company ? ' done' : '') + '"><div class="step-n">' + (d.company ? I('check') : '1') + '</div><div class="step-body"><div class="step-title">รับเข้าในนามบริษัท <span class="req">*</span></div>' +
+          '<div class="co-pick" id="rcvCo">' + cos.map(function (c) {
+            return '<button type="button" data-co="' + c.code + '" class="' + (d.company === c.code ? 'on' : '') + '" style="--co:' + U.coColor(c.code) + '" title="' + U.esc(c.name) + '">' + U.coLogo(c.code, 22) + '<span>' + c.code + ' <span class="muted small">' + U.esc(c.short) + '</span></span></button>';
+          }).join('') + '</div>' +
+          '<div class="rcv-seg rcv-type" id="rcvType" style="margin-top:10px"><button type="button" data-t="Regular" class="' + (d.receivingType !== 'Sample' ? 'on' : '') + '">Regular · รับเข้าปกติ</button>' +
+          '<button type="button" data-t="Sample" class="' + (d.receivingType === 'Sample' ? 'on' : '') + '">Sample · ตัวอย่าง</button></div></div></div>' +
+          '<div class="step"><div class="step-n">2</div><div class="step-body"><div class="step-title">ข้อมูลการรับ</div><div class="form-grid c2">' +
+          '<div class="field"><label for="rcvDate">Receiving Date <span class="req">*</span></label><input class="input" type="date" id="rcvDate" data-h="receivingDate" value="' + U.esc(d.receivingDate) + '"></div>' +
+          '<div class="field"><label for="rcvSup">Supplier <span class="req">*</span></label><input class="input" id="rcvSup" data-h="supplier" list="rcvDlSup" maxlength="200" autocomplete="off" value="' + U.esc(d.supplier) + '">' + dl('rcvDlSup', ini.suppliers) + '</div>' +
+          '<div class="field"><label for="rcvRef">Reference No.</label><input class="input mono" id="rcvRef" data-h="referenceNo" maxlength="100" autocomplete="off" placeholder="เช่น PO / Invoice" value="' + U.esc(d.referenceNo) + '"></div>' +
+          '<div class="field"><label for="rcvBy">Received By <span class="req">*</span></label><input class="input" id="rcvBy" data-h="receivedBy" list="rcvDlBy" maxlength="100" autocomplete="off" value="' + U.esc(d.receivedBy) + '">' + dl('rcvDlBy', ini.receivers) + '</div>' +
+          '</div></div></div>' +
+          '<div class="step"><div class="step-n">3</div><div class="step-body"><div class="step-title">รายการเมล็ดพันธุ์ <span class="req">*</span> <span class="muted small" style="font-weight:500">Enter = ไปแถวถัดไป · พิมพ์ Variety เดิมจะเติม Crop / รหัสสินค้าให้</span></div>' +
+          '<div class="rcv-items-wrap"><table class="rcv-items"><thead><tr><th>#</th><th>Crop *</th><th>Variety *</th><th>Product Code</th><th>Lot Number</th><th>Package</th><th>Quantity</th><th>Unit</th><th>Net Wt (kg)</th><th>Remarks</th><th></th></tr></thead><tbody id="rcvRows">' +
+          d.items.map(rowHtml).join('') + '</tbody></table></div>' +
+          dl('rcvDlCrop', ini.crops) + dl('rcvDlVar', ini.varieties) + dl('rcvDlCode', codes) +
+          '<button type="button" class="btn sm" id="rcvAdd" style="margin-top:8px">' + I('plus') + ' เพิ่มแถว</button></div></div>' +
+          '</div><div class="card card-pad summary-card" id="rcvSummary"></div></div>';
+        bindTabs(); bind(); summary();
+      }
+
+      function rowHtml(it, i) {
+        var inp = function (f, cls, extra) { return '<td><input class="input ' + (cls || '') + '" data-i="' + i + '" data-f="' + f + '" value="' + U.esc(it[f] == null ? '' : it[f]) + '" autocomplete="off"' + (extra || '') + '></td>'; };
+        var units = (st.init.units || []).map(function (u) { return '<option' + (u === it.unit ? ' selected' : '') + '>' + U.esc(u) + '</option>'; }).join('');
+        return '<tr><td class="rcv-n">' + (i + 1) + '</td>' +
+          inp('crop', '', ' list="rcvDlCrop" maxlength="80"') + inp('variety', '', ' list="rcvDlVar" maxlength="120"') +
+          inp('productCode', 'mono', ' list="rcvDlCode" maxlength="40"') + inp('lotNumber', 'mono', ' maxlength="60" autocapitalize="characters" spellcheck="false"') +
+          inp('package', 'num', ' inputmode="decimal"') + inp('quantity', 'num', ' inputmode="decimal"') +
+          '<td><select class="select input" data-i="' + i + '" data-f="unit">' + units + '</select></td>' +
+          inp('netWeight', 'num', ' inputmode="decimal"') + inp('remarks', '', ' maxlength="300"') +
+          '<td class="rcv-act"><button type="button" class="icon-btn sm" data-dup="' + i + '" title="ทำสำเนาแถว" aria-label="ทำสำเนาแถว">' + I('copy') + '</button>' +
+          '<button type="button" class="icon-btn sm" data-rm="' + i + '" title="ลบแถว" aria-label="ลบแถว">' + I('x') + '</button></td></tr>';
+      }
+      function redrawRows(focusI, focusF) {
+        var tb = U.$('#rcvRows', view); if (!tb) return;
+        tb.innerHTML = st.doc.items.map(rowHtml).join('');
+        bindRows(); summary(); saveDraft();
+        if (focusF != null) { var el = U.$('[data-i="' + focusI + '"][data-f="' + focusF + '"]', view); if (el) el.focus(); }
+      }
+
+      function bindRows() {
+        U.$$('#rcvRows [data-f]', view).forEach(function (el) {
+          var i = +el.getAttribute('data-i'), f = el.getAttribute('data-f');
+          var ev = el.tagName === 'SELECT' ? 'change' : 'input';
+          el.addEventListener(ev, function () {
+            if (NUMF[f]) el.value = el.value.replace(/[^\d.,]/g, '');
+            st.doc.items[i][f] = el.value; el.classList.remove('invalid');
+            summary(); saveDraft();
+          });
+          if (f === 'variety') el.addEventListener('change', function () {
+            var m = (st.init.varietyMap || {})[el.value.trim().toLowerCase()], it = st.doc.items[i];
+            if (!m) return;
+            [['crop', m.crop], ['productCode', m.productCode]].forEach(function (x) {
+              if (x[1] && !String(it[x[0]] || '').trim()) { it[x[0]] = x[1]; var o = U.$('[data-i="' + i + '"][data-f="' + x[0] + '"]', view); if (o) o.value = x[1]; }
+            });
+            summary(); saveDraft();
+          });
+          if (el.tagName !== 'SELECT') el.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            if (i + 1 >= st.doc.items.length) { st.doc.items.push(blankItem(st.doc.items[i].unit)); redrawRows(i + 1, f); }
+            else { var nx = U.$('[data-i="' + (i + 1) + '"][data-f="' + f + '"]', view); if (nx) nx.focus(); }
+          });
+        });
+        U.$$('[data-dup]', view).forEach(function (b) {
+          b.onclick = function () { var i = +b.getAttribute('data-dup'); st.doc.items.splice(i + 1, 0, JSON.parse(JSON.stringify(st.doc.items[i]))); redrawRows(i + 1, 'lotNumber'); };
+        });
+        U.$$('[data-rm]', view).forEach(function (b) {
+          b.onclick = function () {
+            var i = +b.getAttribute('data-rm');
+            st.doc.items.splice(i, 1);
+            if (!st.doc.items.length) st.doc.items.push(blankItem());
+            redrawRows();
+          };
+        });
+      }
+
+      function bind() {
+        U.$$('#rcvCo button', view).forEach(function (b) { b.onclick = function () { st.doc.company = b.getAttribute('data-co'); saveDraft(); render(); }; });
+        U.$$('#rcvType button', view).forEach(function (b) { b.onclick = function () { st.doc.receivingType = b.getAttribute('data-t'); saveDraft(); render(); }; });
+        U.$$('[data-h]', view).forEach(function (el) {
+          el.addEventListener('input', function () { st.doc[el.getAttribute('data-h')] = el.value; el.classList.remove('invalid'); summary(); saveDraft(); });
+        });
+        U.$('#rcvAdd', view).onclick = function () { var its = st.doc.items; its.push(blankItem((its[its.length - 1] || {}).unit)); redrawRows(its.length - 1, 'crop'); };
+        bindRows();
+      }
+
+      /** สรุปจำนวนรับเข้า — แยกทีละรายการ (รายการซ้ำก็แสดงแยก) แล้วรวมตามหน่วย */
+      function summary() {
+        var box = U.$('#rcvSummary', view); if (!box) return;
+        var d = st.doc, t = totals(d.items), co = (st.init.companies || []).filter(function (c) { return c.code === d.company; })[0];
+        var lines = d.items.filter(filled).map(function (it, i) {
+          var q = toNum(it.quantity), p = toNum(it.package), w = toNum(it.netWeight);
+          var sub = [it.lotNumber ? 'Lot ' + U.esc(it.lotNumber) : '', it.productCode ? '<span class="mono">' + U.esc(it.productCode) + '</span>' : '',
+            p > 0 ? fmt(p, 0, 3) + ' หีบห่อ' : '', w > 0 ? fmt(w, 3, 3) + ' kg' : ''].filter(Boolean).join(' · ');
+          return '<div class="row rcv-sum-line"><span class="grow"><span class="muted">' + (i + 1) + '.</span> ' + (U.esc([it.crop, it.variety].filter(Boolean).join(' ')) || '<span class="muted">(ยังไม่ระบุ)</span>') +
+            (sub ? '<span class="rcv-sum-sub">' + sub + '</span>' : '') + '</span>' +
+            '<span class="num" style="color:var(--success)">' + (q > 0 ? '+' + fmt(q, 0, 3) + ' ' + U.esc(abbr(it.unit)) : '–') + '</span></div>';
+        }).join('');
+        var qty = t.qty.length ? t.qty.map(function (x) { return fmt(x.value, 0, 3) + ' ' + U.esc(abbr(x.unit)); }).join('<br>') : '–';
+        box.innerHTML = '<h3 class="card-title" style="margin-bottom:8px">สรุปจำนวนรับเข้า</h3>' +
+          (co ? '<div class="row"><span class="muted">บริษัท</span><span>' + U.coLogo(co.code, 16) + ' <b>' + co.code + '</b></span></div>' : '') +
+          '<div class="row"><span class="muted">เลขที่</span><b class="mono">' + (d.receivingNo ? U.esc(d.receivingNo) : '<span class="muted" style="font-weight:500">ออกเลขอัตโนมัติ (RCV-YYMM-0001)</span>') + '</b></div>' +
+          '<div class="row"><span class="muted">ประเภท</span><span>' + (d.receivingType === 'Sample' ? '<span class="pill low nodot">Sample</span>' : 'Regular') + '</span></div>' +
+          '<div class="rcv-sum-h">รายการ</div>' + (lines || '<div class="muted small" style="padding:6px 0">ยังไม่มีรายการ</div>') +
+          '<div class="rcv-sum-h">รวม</div>' +
+          '<div class="row"><span class="muted">Total Items</span><b class="num">' + fmt(t.items, 0, 0) + '</b></div>' +
+          '<div class="row"><span class="muted">Total Packages</span><b class="num">' + fmt(t.packages, 0, 3) + '</b></div>' +
+          '<div class="row"><span class="muted">Total Quantity</span><b class="num" style="text-align:right">' + qty + '</b></div>' +
+          '<div class="row"><span class="muted">Total Net Weight</span><b class="num">' + fmt(t.weight, 3, 3) + ' kg</b></div>' +
+          '<button class="btn primary lg block" id="rcvSave" style="margin-top:12px"' + (t.items ? '' : ' disabled') + '>' + I('check') + ' ' + (d.receivingNo ? 'บันทึกการแก้ไข' : 'บันทึกเอกสาร') + '</button>' +
+          '<div class="rcv-btns"><button class="btn sm" id="rcvPrint"' + (t.items ? '' : ' disabled') + '>' + I('download') + ' พิมพ์ A4</button>' +
+          '<button class="btn sm ghost" id="rcvNew">' + I('plus') + ' เอกสารใหม่</button></div>' +
+          (d.receivingNo && !dirty() ? '<div class="muted small" style="margin-top:8px;display:flex;gap:6px">' + I('checkCircle') + '<span>บันทึกแล้ว · ไม่มีการแก้ไขค้าง</span></div>' :
+            d.receivingNo ? '<div class="muted small" style="margin-top:8px;display:flex;gap:6px;color:var(--warning-700)">' + I('alert') + '<span>มีการแก้ไขที่ยังไม่บันทึก</span></div>' : '') +
+          '<div class="muted small" style="margin-top:10px;display:flex;gap:6px">' + I('info') + '<span>เป็นเอกสารรับของ ไม่ปรับยอดสต๊อก — รับเข้าสต๊อกที่หน้า “รับสินค้าเข้า”</span></div>';
+        U.$('#rcvSave', view).onclick = submit;
+        U.$('#rcvPrint', view).onclick = function () { if (d.receivingNo && dirty()) App.ui.toast('พิมพ์ฉบับที่ยังไม่บันทึก — แสดงข้อมูลบนหน้าจอขณะนี้', 'warn'); printDoc(st.doc); };
+        U.$('#rcvNew', view).onclick = newDoc;
+      }
+
+      function newDoc() {
+        var go = function () { st.doc = blankDoc(st.doc.company); st.requestId = U.uuid(); st.saved = ''; saveDraft(); st.tab = 'form'; render(); };
+        if (!st.doc.items.some(filled) || (st.doc.receivingNo && !dirty())) return go();
+        App.ui.confirm({ title: 'เริ่มเอกสารใหม่', body: 'ล้างข้อมูลที่กรอกไว้บนหน้าจอ' + (st.doc.receivingNo ? ' (การแก้ไขที่ยังไม่บันทึกของ ' + U.esc(st.doc.receivingNo) + ' จะหายไป)' : ' (ยังไม่ได้บันทึก)') + '?', okText: 'ล้างและเริ่มใหม่', okClass: 'danger' })
+          .then(function (ok) { if (ok) go(); });
+      }
+
+      function need(sel, msg) { var el = U.$(sel, view); if (el) { el.focus(); el.classList.add('invalid'); } App.ui.toast(msg, 'warn'); }
+
+      function submit() {
+        if (st.busy) return;
+        var d = st.doc;
+        if (!d.company) return App.ui.toast('กรุณาเลือกบริษัทที่รับเข้าในนาม', 'warn');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d.receivingDate || '')) return need('#rcvDate', 'กรุณาระบุ Receiving Date');
+        if (!String(d.supplier || '').trim()) return need('#rcvSup', 'กรุณาระบุ Supplier');
+        if (!String(d.receivedBy || '').trim()) return need('#rcvBy', 'กรุณาระบุ Received By');
+        var bad = null;
+        d.items.forEach(function (it, i) {
+          if (bad || !filled(it)) return;
+          if (!String(it.crop || '').trim()) bad = ['[data-i="' + i + '"][data-f="crop"]', 'รายการที่ ' + (i + 1) + ': กรุณาระบุ Crop'];
+          else if (!String(it.variety || '').trim()) bad = ['[data-i="' + i + '"][data-f="variety"]', 'รายการที่ ' + (i + 1) + ': กรุณาระบุ Variety'];
+          else ['package', 'quantity', 'netWeight'].forEach(function (f) { var n = toNum(it[f]); if (!bad && n != null && (isNaN(n) || n < 0)) bad = ['[data-i="' + i + '"][data-f="' + f + '"]', 'รายการที่ ' + (i + 1) + ': ตัวเลขไม่ถูกต้อง']; });
+        });
+        if (bad) return need(bad[0], bad[1]);
+        var items = d.items.filter(filled).map(function (it) {
+          var o = {}; FIELDS.forEach(function (f) { o[f] = NUMF[f] ? String(it[f] == null ? '' : it[f]).replace(/,/g, '') : String(it[f] || '').trim(); }); return o;
+        });
+        if (!items.length) return App.ui.toast('กรุณาเพิ่มรายการเมล็ดพันธุ์อย่างน้อย 1 รายการ', 'warn');
+        st.busy = true;
+        var btn = U.$('#rcvSave', view);
+        App.ui.btnBusy(btn, true, 'กำลังบันทึก…');
+        S.operator(d.receivedBy);
+        App.api.call('rcvSave', {
+          token: S.token(), requestId: st.requestId,
+          doc: { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy, items: items }
+        }).then(function (r) {
+          st.busy = false;
+          d.receivingNo = r.receivingNo;
+          d.items = items.length ? items.map(function (x) { return x; }) : d.items;
+          st.saved = JSON.stringify(d); st.list = null; saveDraft();
+          U.vibrate(40);
+          App.ui.toast(r.duplicate ? 'เอกสารนี้ถูกบันทึกไปแล้ว: ' + r.receivingNo : (r.created ? 'บันทึกเอกสาร ' : 'บันทึกการแก้ไข ') + r.receivingNo + ' สำเร็จ', 'ok', 4000);
+          if (alive && st.tab === 'form') render();
+        }).catch(function (e) {
+          st.busy = false;
+          App.ui.btnBusy(btn, false);
+          if (e.code === 'AUTH_REQUIRED') { App.ui.toast(e.message, 'warn'); askPin(); return; }
+          App.ui.toast(e.message, 'err', 7000);
+        });
+      }
+
+      /* ---------------- ประวัติเอกสาร ---------------- */
+      function loadList() {
+        App.api.call('rcvList', { token: S.token() }).then(function (r) { st.list = r.rows || []; st.listErr = null; if (alive && st.tab === 'history') renderHistory(); })
+          .catch(function (e) { st.listErr = e; if (e.code === 'AUTH_REQUIRED') return askPin(); if (alive && st.tab === 'history') renderHistory(); });
+      }
+      function renderHistory() {
+        if (!st.list && !st.listErr) { view.innerHTML = head() + App.ui.loading(8); bindTabs(); loadList(); return; }
+        if (st.listErr && !st.list) { view.innerHTML = head() + App.ui.errorBox(st.listErr); bindTabs(); return; }
+        var cos = (st.init && st.init.companies) || [{ code: 'BSI' }, { code: 'SPK' }, { code: 'OBI' }, { code: 'KSI' }];
+        view.innerHTML = head() + '<div class="card"><div class="toolbar rcv-tools"><input class="input" id="rcvQ" placeholder="ค้นหาเลขที่ / Supplier / Reference / ผู้รับ" value="' + U.esc(st.q) + '">' +
+          '<select class="select input" id="rcvFco"><option value="">ทุกบริษัท</option>' + cos.map(function (c) { return '<option' + (st.fco === c.code ? ' selected' : '') + '>' + c.code + '</option>'; }).join('') + '</select>' +
+          '<button class="btn sm" id="rcvReload">' + I('refresh') + ' รีเฟรช</button></div><div id="rcvList"></div></div>';
+        bindTabs();
+        var q = U.$('#rcvQ', view);
+        q.addEventListener('input', U.debounce(function () { st.q = q.value; drawList(); }, 150));
+        U.$('#rcvFco', view).onchange = function () { st.fco = this.value; drawList(); };
+        U.$('#rcvReload', view).onclick = function () { st.list = null; renderHistory(); };
+        drawList();
+      }
+      function drawList() {
+        var box = U.$('#rcvList', view); if (!box) return;
+        var q = U.norm(st.q);
+        var rows = st.list.filter(function (r) {
+          if (st.fco && r.company !== st.fco) return false;
+          return !q || U.norm([r.receivingNo, r.supplier, r.referenceNo, r.receivedBy, r.companyName].join(' ')).indexOf(q) >= 0;
+        });
+        if (!rows.length) { box.innerHTML = '<div class="empty muted" style="padding:28px;text-align:center">' + (st.list.length ? 'ไม่พบเอกสารที่ตรงกับการค้นหา' : 'ยังไม่มีเอกสาร') + '</div>'; return; }
+        box.innerHTML = '<div class="table-wrap"><table class="t"><thead><tr><th>เลขที่</th><th>วันที่รับ</th><th>บริษัท</th><th>Supplier</th><th>Reference</th><th>ผู้รับ</th><th class="r">รายการ</th><th class="r">หีบห่อ</th><th class="r">Net Wt (kg)</th><th></th></tr></thead><tbody>' +
+          rows.slice(0, 300).map(function (r) {
+            return '<tr><td><a href="javascript:void 0" class="mono" data-open="' + U.esc(r.receivingNo) + '"><b>' + U.esc(r.receivingNo) + '</b></a>' + (r.receivingType === 'Sample' ? ' <span class="pill low nodot">Sample</span>' : '') + '</td>' +
+              '<td>' + U.esc(dmy(r.receivingDate)) + '</td><td>' + (r.company ? U.coLogo(r.company, 16) + ' ' + r.company : '<span class="muted small">' + U.esc(r.companyName || '–') + '</span>') + '</td>' +
+              '<td>' + U.esc(r.supplier) + '</td><td class="mono">' + U.esc(r.referenceNo || '–') + '</td><td>' + U.esc(r.receivedBy) + '</td>' +
+              '<td class="r num">' + fmt(r.totalItems, 0, 0) + '</td><td class="r num">' + fmt(r.totalPackages, 0, 3) + '</td><td class="r num">' + fmt(r.totalNetWeight, 3, 3) + '</td>' +
+              '<td class="rcv-act"><button class="icon-btn sm" data-print="' + U.esc(r.receivingNo) + '" title="พิมพ์" aria-label="พิมพ์">' + I('download') + '</button>' +
+              '<button class="icon-btn sm" data-delete="' + U.esc(r.receivingNo) + '" title="ลบเอกสาร" aria-label="ลบเอกสาร">' + I('trash') + '</button></td></tr>';
+          }).join('') + '</tbody></table></div>' + (rows.length > 300 ? '<div class="muted small" style="padding:8px">แสดง 300 จาก ' + rows.length + ' เอกสาร — ค้นหาเพื่อกรอง</div>' : '');
+        U.$$('[data-open]', box).forEach(function (a) { a.onclick = function () { openDoc(a.getAttribute('data-open')); }; });
+        U.$$('[data-print]', box).forEach(function (b) {
+          b.onclick = function () {
+            var w = window.open('', '_blank');   // เปิดหน้าต่างทันทีตอนคลิก (กัน popup blocker) แล้วค่อยเขียนเอกสาร
+            App.api.call('rcvGet', { token: S.token(), no: b.getAttribute('data-print') }).then(function (d) { printDoc(d, w); })
+              .catch(function (e) { try { w && w.close(); } catch (x) {} App.ui.toast(e.message, 'err'); });
+          };
+        });
+        U.$$('[data-delete]', box).forEach(function (b) { b.onclick = function () { delDoc(b.getAttribute('data-delete')); }; });
+      }
+      function openDoc(no) {
+        var go = function () {
+          App.api.call('rcvGet', { token: S.token(), no: no }).then(function (d) {
+            st.doc = { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy,
+              items: (d.items || []).map(function (it) { var o = {}; FIELDS.forEach(function (f) { o[f] = it[f] == null ? '' : String(it[f]); }); if (!o.unit) o.unit = 'กิโลกรัม'; return o; }) };
+            if (!st.doc.items.length) st.doc.items.push(blankItem());
+            st.saved = JSON.stringify(st.doc); st.requestId = U.uuid(); saveDraft();
+            if (!d.company) App.ui.toast('ชื่อบริษัทในเอกสารนี้ไม่ตรงกับรายการบริษัท — กรุณาเลือกบริษัทก่อนบันทึก', 'warn', 6000);
+            st.tab = 'form'; if (alive) render();
+          }).catch(function (e) { App.ui.toast(e.message, 'err'); });
+        };
+        if (!st.doc.items.some(filled) || !dirty() || st.doc.receivingNo === no) return go();
+        App.ui.confirm({ title: 'เปิดเอกสาร ' + U.esc(no), body: 'ข้อมูลที่กรอกค้างไว้บนหน้าจอ (ยังไม่บันทึก) จะถูกแทนที่', okText: 'เปิดเอกสาร', okClass: 'primary' }).then(function (ok) { if (ok) go(); });
+      }
+      function delDoc(no) {
+        App.ui.confirm({ title: 'ลบเอกสาร ' + U.esc(no), body: 'ลบใบรับเข้า <b class="mono">' + U.esc(no) + '</b> และรายการทั้งหมดออกจากชีต — <b>กู้คืนไม่ได้</b> (บันทึกผู้ลบใน Audit Log)', okText: 'ลบเอกสาร', okClass: 'danger' })
+          .then(function (ok) {
+            if (!ok) return;
+            App.api.call('rcvDelete', { token: S.token(), no: no }).then(function () {
+              App.ui.toast('ลบเอกสาร ' + no + ' แล้ว', 'ok');
+              if (st.doc.receivingNo === no) { st.doc = blankDoc(st.doc.company); st.saved = ''; st.requestId = U.uuid(); saveDraft(); }
+              st.list = null; if (alive) renderHistory();
+            }).catch(function (e) { if (e.code === 'AUTH_REQUIRED') askPin(); App.ui.toast(e.message, 'err', 6000); });
+          });
+      }
+
+      render();
+      if (!can()) askPin();
+      var off = S.on('session', function () { if (alive && !st.busy) render(); });
+      return function () { alive = false; off(); };
+    }
+  };
+
+  /* ---------------- พิมพ์ A4 (ขาว-ดำ · Sarabun · ย่อให้พอดี 1 แผ่นอัตโนมัติ) ---------------- */
+  var PRINT_CSS = [
+    '#printArea{font-family:"Sarabun",sans-serif;color:#000;background:#fff;font-size:var(--fs,10pt);line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact;width:190mm;margin:0 auto}',
+    '.doc{display:flex;flex-direction:column}',
+    '#printArea.single .doc{zoom:var(--zoom,1);width:calc(190mm / var(--zoom,1));min-height:calc(270mm / var(--zoom,1))}',
+    '.p-grow{flex:1 1 auto;min-height:var(--sp)}',
+    '.p-top{display:flex;align-items:center;justify-content:center;gap:4mm;padding-bottom:calc(var(--sp) * .7)}',
+    '.p-top img{width:calc(var(--fs) * 4.2);height:calc(var(--fs) * 4.2);object-fit:contain;filter:grayscale(1) contrast(1.1)}',
+    '.p-company{font-weight:700;font-size:calc(var(--fs) * 1.5);line-height:1.2}',
+    '.p-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4mm;border-top:2px solid #000;border-bottom:.8px solid #000;padding:calc(var(--pad) * 1.6) 1mm;margin-bottom:var(--sp)}',
+    '.p-bar .l{font-size:calc(var(--fs) * .85);color:#444}',
+    '.p-bar .c{font-weight:700;font-size:calc(var(--fs) * 1.55);letter-spacing:1.5px;white-space:nowrap}',
+    '.p-bar .r{text-align:right;font-weight:700;white-space:nowrap}',
+    '.p-bar .r small{display:block;font-weight:500;font-size:calc(var(--fs) * .8);color:#444}',
+    '.p-draft{border:1px dashed #000;padding:.3mm 2mm;font-weight:700;display:inline-block}',
+    '.p-type{display:inline-block;border:1.5px solid #000;padding:0 2mm;margin-left:2.5mm;font-size:calc(var(--fs) * .95);letter-spacing:1px;vertical-align:middle}',
+    'table.p-info{width:100%;border-collapse:collapse;margin-bottom:var(--sp);table-layout:fixed}',
+    '.p-info td{border:.8px solid #888;padding:var(--pad) calc(var(--pad) * 1.8);vertical-align:top;overflow-wrap:anywhere}',
+    '.p-info td.k{background:#ebebeb;font-weight:700;width:17%;white-space:nowrap}',
+    '.p-info td.v{width:33%}',
+    'table.p-items{width:100%;border-collapse:collapse;table-layout:fixed}',
+    '.p-items th{background:#d9d9d9;border:.8px solid #444;font-weight:700;padding:var(--pad) 1mm;text-align:center;vertical-align:middle;line-height:1.2}',
+    '.p-items td{border:.8px solid #777;padding:var(--pad) 1.2mm;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}',
+    '.p-items tbody tr:nth-child(even) td{background:#f3f3f3}',
+    '.p-items .r{text-align:right}.p-items td.q{white-space:nowrap}.p-items .c{text-align:center}',
+    'table.p-sum{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:calc(var(--sp) * .8)}',
+    '.p-sum td{border:.8px solid #777;padding:var(--pad) calc(var(--pad) * 1.6);text-align:center;vertical-align:middle}',
+    '.p-sum tr.k td{background:#ebebeb;font-weight:700;font-size:calc(var(--fs) * .9)}',
+    '.p-sum tr.v td{font-weight:700;font-size:calc(var(--fs) * 1.1)}',
+    '.p-sign{display:grid;grid-template-columns:1fr 1fr;gap:10mm;break-inside:avoid;page-break-inside:avoid}',
+    '.p-sign .box{border:.8px solid #777;padding:calc(var(--pad) * 2) 5mm calc(var(--pad) * 2.2);text-align:center}',
+    '.p-sign .ttl{font-weight:700}.p-sign .line{border-bottom:.8px solid #000;height:var(--sig);margin:0 6mm}',
+    '.p-sign .nm{margin-top:1.2mm}.p-sign .dt{margin-top:calc(var(--pad) * 1.4);color:#333}',
+    '@page{size:A4 portrait;margin:10mm}',
+    'html,body{margin:0;background:#fff}',
+    '@media screen{body{background:#e9e9ec;padding:12px 0}#printArea{padding:10mm;box-sizing:content-box;box-shadow:0 2px 12px rgba(0,0,0,.15)}}',
+    '@media print{#printArea{padding:0}}'
+  ].join('\n');
+
+  function esc(s) { return App.util.esc(s == null ? '' : s); }
+
+  function buildPrintHtml(d) {
+    var t = totals(d.items || []), co = null;
+    (APP_RCV_COMPANIES()).forEach(function (c) { if (c.code === d.company || c.name === d.companyName) co = c; });
+    var name = co ? co.name : (d.companyName || '');
+    var logo = co && App.util.coLogoSrc(co.code) ? new URL(App.util.coLogoSrc(co.code), location.href).href : '';
+    var now = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var printed = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    var cell = function (v, min, max) { var n = toNum(v); return n == null || isNaN(n) ? '' : fmt(n, min, max); };
+    var rows = (d.items || []).filter(filled).map(function (it, i) {
+      var q = toNum(it.quantity);
+      return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(it.crop) + '</td><td>' + esc(it.variety) + '</td><td>' + esc(it.productCode) + '</td><td>' + esc(it.lotNumber) + '</td>' +
+        '<td class="r">' + cell(it.package, 0, 3) + '</td><td class="r q">' + cell(it.quantity, 0, 3) + (q != null && !isNaN(q) ? ' ' + esc(abbr(it.unit)) : '') + '</td>' +
+        '<td class="r">' + cell(it.netWeight, 3, 3) + '</td><td>' + esc(it.remarks) + '</td></tr>';
+    }).join('');
+    var qty = t.qty.length ? t.qty.map(function (x) { return fmt(x.value, 0, 3) + ' ' + esc(abbr(x.unit)); }).join('<br>') : '-';
+    var no = d.receivingNo || '', sp = function (n) { return new Array(n + 1).join('&nbsp;'); };
+    return '<div class="doc"><div class="p-top">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<div><div class="p-company">' + esc(name) + '</div></div></div>' +
+      '<div class="p-bar"><div class="l">Printed ' + esc(printed) + '</div><div class="c">SEED RECEIVING FORM' + (d.receivingType === 'Sample' ? '<span class="p-type">SAMPLE</span>' : '') + '</div>' +
+      '<div class="r">' + (no ? '<small>Receiving No.</small>' + esc(no) : '<span class="p-draft">DRAFT · ยังไม่บันทึก</span>') + '</div></div>' +
+      '<table class="p-info"><tr><td class="k">Receiving No.</td><td class="v"><b>' + esc(no || '-') + '</b></td><td class="k">Receiving Date</td><td class="v">' + esc(dmy(d.receivingDate)) + '</td></tr>' +
+      '<tr><td class="k">Supplier</td><td class="v">' + esc(d.supplier) + '</td><td class="k">Reference No.</td><td class="v">' + esc(d.referenceNo || '-') + '</td></tr>' +
+      '<tr><td class="k">Received By</td><td class="v">' + esc(d.receivedBy) + '</td><td class="k">Receiving Type</td><td class="v">' + (d.receivingType === 'Sample' ? '<b>Sample</b>' : 'Regular / รับเข้าปกติ') + '</td></tr></table>' +
+      '<table class="p-items"><colgroup><col style="width:4.5%"><col style="width:14%"><col style="width:15.5%"><col style="width:11%"><col style="width:13%"><col style="width:8%"><col style="width:13%"><col style="width:10%"><col style="width:11%"></colgroup>' +
+      '<thead><tr><th>No.</th><th>Crop</th><th>Variety</th><th>Product Code</th><th>Lot Number</th><th>Package</th><th>Quantity</th><th>Net Weight (kg)</th><th>Remarks</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<table class="p-sum"><tr class="k"><td>Total Items</td><td>Total Packages</td><td>Total Quantity</td><td>Total Net Weight</td></tr>' +
+      '<tr class="v"><td>' + fmt(t.items, 0, 0) + '</td><td>' + fmt(t.packages, 0, 3) + '</td><td>' + qty + '</td><td>' + fmt(t.weight, 3, 3) + ' kg</td></tr></table>' +
+      '<div class="p-grow"></div><div class="p-sign">' +
+      '<div class="box"><div class="ttl">Received By / ผู้รับสินค้า</div><div class="line"></div><div class="nm">( ' + (esc(d.receivedBy) || sp(40)) + ' )</div><div class="dt">Date ......../......../............</div></div>' +
+      '<div class="box"><div class="ttl">Checked By / ผู้ตรวจสอบ</div><div class="line"></div><div class="nm">( ' + sp(50) + ' )</div><div class="dt">Date ......../......../............</div></div>' +
+      '</div></div>';
+  }
+  function APP_RCV_COMPANIES() {
+    return [{ code: 'BSI', name: 'บริษัท พัลซาร์ อินเตอร์เนชั่นแนล จำกัด' }, { code: 'SPK', name: 'บริษัท สุวรรณ์พิงคาร จำกัด' },
+      { code: 'OBI', name: 'บริษัท ออร์บิ ไบโอไซเอนซ์ จำกัด' }, { code: 'KSI', name: 'บริษัท เค็งโคโซได อินเตอร์เนชั่นแนล จำกัด' }];
+  }
+
+  /* สคริปต์ในหน้าต่างพิมพ์: ลดขนาดตัวอักษร 10.5 → 7pt จนพอดี A4 ถ้ายังเกินจึงย่อทั้งเอกสาร (zoom) — ไม่ตัดข้อมูล แล้วสั่งพิมพ์ */
+  function fitScript() {
+    var pa = document.getElementById('printArea'), doc = pa.querySelector('.doc');
+    var limit = 277 * 96 / 25.4 * 0.98;
+    function set(fs) {
+      var r = Math.max(0, Math.min(1, (fs - 7) / 3.5));
+      pa.style.setProperty('--fs', fs + 'pt'); pa.style.setProperty('--pad', (0.45 + r * 1.15).toFixed(2) + 'mm');
+      pa.style.setProperty('--sp', (2 + r * 3).toFixed(2) + 'mm'); pa.style.setProperty('--sig', (9 + r * 6).toFixed(2) + 'mm');
+    }
+    function run() {
+      var fit = false;
+      for (var fs = 10.5; fs >= 6.999; fs -= 0.25) { set(+fs.toFixed(2)); if (doc.scrollHeight <= limit) { fit = true; break; } }
+      var z = fit ? 1 : Math.floor(Math.min(1, limit / doc.scrollHeight) * 1000) / 1000;
+      pa.style.setProperty('--zoom', z);
+      pa.className = 'single';
+      while (doc.getBoundingClientRect().height > limit && z > 0.15) { z = Math.floor(z * 0.98 * 1000) / 1000; pa.style.setProperty('--zoom', z); }
+      setTimeout(function () { try { window.focus(); window.print(); } catch (e) {} }, 300);
+    }
+    var imgs = [].slice.call(document.images).filter(function (i) { return !i.complete; });
+    var wait = Promise.all(imgs.map(function (i) { return new Promise(function (r) { i.onload = i.onerror = r; }); }));
+    var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    Promise.race([Promise.all([wait, fonts]), new Promise(function (r) { setTimeout(r, 3000); })]).then(run);
+  }
+
+  /** พิมพ์ — w = หน้าต่างที่เปิดไว้แล้วตอนคลิก (ถ้าไม่มีจะเปิดใหม่) */
+  function printDoc(d, w) {
+    w = w || window.open('', '_blank');
+    if (!w) { App.ui.toast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต Pop-up', 'warn', 6000); return; }
+    var T = function (s) { return '<' + s + '>'; };
+    var html = T('!DOCTYPE html') + T('html lang="th"') + T('head') + T('meta charset="utf-8"') + T('meta name="viewport" content="width=device-width, initial-scale=1"') +
+      T('title') + 'Seed Receiving Form ' + esc(d.receivingNo || '') + T('/title') +
+      T('link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet"') +
+      T('style') + PRINT_CSS + T('/style') + T('/head') + T('body') +
+      '<div id="printArea">' + buildPrintHtml(d) + '</div>' +
+      T('script') + '(' + fitScript.toString() + ')();' + T('/script') + T('/body') + T('/html');
+    try { w.document.open(); w.document.write(html); w.document.close(); }
+    catch (e) { App.ui.toast('เปิดหน้าต่างพิมพ์ไม่สำเร็จ', 'err'); }
+  }
+})(window.App);

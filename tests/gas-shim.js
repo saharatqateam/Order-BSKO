@@ -49,6 +49,15 @@
     return new Range(this, r, c, nr || 1, nc || 1);
   };
   Sheet.prototype.getDataRange = function () { return new Range(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); };
+  // ลบแถว (ใช้โดยใบรับเข้า) — เลื่อนช่วงคอลัมน์ข้อความที่อยู่ใต้แถวที่ลบขึ้นตาม
+  Sheet.prototype.deleteRows = function (r, n) {
+    this.data.splice(r - 1, n);
+    this.textCols = this.textCols.filter(function (t) { return !(t.from >= r && t.to <= r + n - 1); })
+      .map(function (t) { return t.from > r + n - 1 ? { col: t.col, from: t.from - n, to: t.to - n } : t; });
+    return this;
+  };
+  Sheet.prototype.deleteRow = function (r) { return this.deleteRows(r, 1); };
+  Sheet.prototype.insertRowsAfter = function () { return this; };
   Sheet.prototype.appendRow = function (arr) { var r = this.getLastRow() + 1, self = this; arr.forEach(function (v, i) { self.put(r, i + 1, v); }); return this; };
   ['setFrozenRows', 'setTabColor', 'setColumnWidth', 'autoResizeColumns', 'hideSheet'].forEach(function (m) { Sheet.prototype[m] = function () { return this; }; });
 
@@ -78,6 +87,12 @@
   Range.prototype.clearContent = function () { return this.setValue(''); };
   Range.prototype.setNumberFormat = function (f) {
     if (f === '@') for (var j = 0; j < this.nc; j++) this.s.textCols.push({ col: this.c + j, from: this.r, to: this.r + this.nr - 1 });
+    return this;
+  };
+  Range.prototype.setNumberFormats = function (fmts) {
+    for (var i = 0; i < this.nr; i++) for (var j = 0; j < this.nc; j++) {
+      if (fmts[i] && fmts[i][j] === '@') this.s.textCols.push({ col: this.c + j, from: this.r + i, to: this.r + i });
+    }
     return this;
   };
   ['setFontWeight', 'setBackground', 'setFontColor', 'setHorizontalAlignment', 'setWrap', 'setBorder', 'setFontSize'].forEach(function (m) {
