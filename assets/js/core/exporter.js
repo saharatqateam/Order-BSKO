@@ -74,7 +74,7 @@
         var el = U.h('<div class="print-report"><h1>' + U.esc(report.title) + '</h1><div class="meta">จัดทำเมื่อ ' + U.esc(report.meta.generatedAt) +
           ' · บริษัท: ' + U.esc(report.meta.companyName) +
           (report.meta.from || report.meta.to ? ' · ช่วงวันที่ ' + U.esc((report.meta.from || '…') + ' ถึง ' + (report.meta.to || '…')) : '') +
-          ' · ' + report.rows.length + ' รายการ · BSKO Inventory</div>' + (report.rows.length ? body : '<p>ไม่มีข้อมูล</p>') + '</div>');
+          ' · ' + report.rows.length + ' รายการ · BSKO Warehouse</div>' + (report.rows.length ? body : '<p>ไม่มีข้อมูล</p>') + '</div>');
         var wide = report.columns.length > 9;
         return html2pdf().set({
           margin: [8, 8, 10, 8],

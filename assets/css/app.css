@@ -1068,3 +1068,7 @@ input[type="date"].input::-webkit-datetime-edit { padding: 0; display: flex; ali
   .gt-media .gt-photos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }.gt-main.noimg .gt-open { display: none; }
 .gt-media .gt-photos a.noimg::after { display: none; }
+
+/* ---- Brand logo (v1.8.5) ---- */
+.brand.brand-img { display: block; padding: 0 4px 14px; text-decoration: none; }
+.brand.brand-img img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 6px 18px rgba(3, 25, 62, .18); }

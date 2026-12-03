@@ -41,7 +41,7 @@
     if (current.id !== null && (current.id !== r.id || JSON.stringify(current.params) !== JSON.stringify(r.params))) App.ui.closeAll();
     current = { id: r.id, params: r.params, nav: nav, cleanup: null };
     highlight(r.id === 'product' ? 'inventory' : r.id);
-    document.title = page.title + ' · BSKO Inventory';
+    document.title = page.title + ' · BSKO Warehouse';
 
     if (!S.snapshot) {
       if (!App.api.url()) { renderOnboarding(); return; }
@@ -70,7 +70,7 @@
   function renderOnboarding() {
     view.innerHTML = '<div style="max-width:560px;margin:48px auto 0"><div class="card card-pad" style="padding:32px">' +
       '<div class="brand-logos lg" style="margin-bottom:18px">' + ['BSI', 'KSI', 'SPK', 'OBI'].map(function (c) { return U.coLogo(c, 40); }).join('') + '</div>' +
-      '<h1 style="margin:0 0 6px;letter-spacing:-.03em">ยินดีต้อนรับสู่ BSKO Inventory</h1>' +
+      '<h1 style="margin:0 0 6px;letter-spacing:-.03em">ยินดีต้อนรับสู่ BSKO Warehouse</h1>' +
       '<div class="muted" style="margin-bottom:22px">เชื่อมต่อกับ Google Apps Script Web App ที่ Deploy แล้ว เพื่อเริ่มใช้งานกับข้อมูลจริงใน Google Sheets</div>' +
       '<div class="field"><label for="obUrl">Web App URL</label><input class="input mono" id="obUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>' +
       '<button class="btn primary lg block" id="obGo" style="margin-top:14px">เชื่อมต่อ</button>' +
