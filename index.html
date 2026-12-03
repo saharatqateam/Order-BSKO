@@ -20,13 +20,46 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/app.css?v=1.9.3">
+  <link rel="stylesheet" href="assets/css/app.css?v=1.9.4">
 </head>
 <body>
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
       <a class="brand brand-img" href="#/dashboard" aria-label="BSKO Warehouse — หน้าภาพรวม">
-        <img src="assets/img/brand/logo-clear.png" alt="BSKO Warehouse" width="400" height="223">
+        <svg class="bsko-logo" viewBox="0 0 184 94" role="img" aria-label="BSKO Warehouse" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="lgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9BD34A"/><stop offset="1" stop-color="#2E9A46"/></linearGradient>
+            <linearGradient id="lgS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F5DA3B"/><stop offset=".55" stop-color="#C9D93E"/><stop offset="1" stop-color="#5DB043"/></linearGradient>
+            <linearGradient id="lgK" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7CC243"/><stop offset="1" stop-color="#2E8B3E"/></linearGradient>
+            <linearGradient id="lgP" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#E8541E"/><stop offset="1" stop-color="#F7A23A"/></linearGradient>
+            <linearGradient id="lgO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7FD3FA"/><stop offset=".5" stop-color="#3FA2EC"/><stop offset="1" stop-color="#1C5FC9"/></linearGradient>
+            <mask id="mO"><circle cx="157" cy="33" r="19.5" fill="none" stroke="#fff" stroke-width="13"/></mask>
+          </defs>
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="12.5">
+            <!-- B + ใบไม้ -->
+            <path d="M12 9V57M12 9H27.5a11 11 0 0 1 0 22H12M12 31H30.5a13 13 0 0 1 0 26H12" stroke="url(#lgB)"/>
+            <!-- S -->
+            <path d="M83 15.5C79.5 10.5 73 8 66.5 8 57.5 8 51 12.5 51 19.5c0 15 33 9 33 25 0 8-7.5 13-17 13-7.5 0-14-3-17.5-8.5" stroke="url(#lgS)"/>
+            <!-- K: ก้าน + ขาล่าง -->
+            <path d="M100 9V57M109 31.5 127 57" stroke="url(#lgK)"/>
+            <!-- K: แขนบนเป็นคน (ส้ม) -->
+            <path d="M104.5 36 125 13" stroke="url(#lgP)"/>
+            <!-- O -->
+            <circle cx="157" cy="33" r="19.5" stroke="url(#lgO)"/>
+          </g>
+          <circle cx="128.5" cy="5.6" r="5.2" fill="#F08A2C"/>
+          <!-- ใบไม้ใน B -->
+          <path d="M5.5 58C5 46 13 38 26 37c1 12-7.5 20.5-20.5 21z" fill="#C7EA7A" stroke="#fff" stroke-width="1.6"/>
+          <path d="M8 55.5 22 41" stroke="#4E9B35" stroke-width="1.4" stroke-linecap="round"/>
+          <!-- ใบไม้ที่ O -->
+          <path d="M131.5 46c.5-8.5 6-13.5 14-13.5-.5 8-6 13-14 13.5z" fill="#8CCB45" stroke="#fff" stroke-width="1.5"/>
+          <path d="M133.5 44 143 35" stroke="#3E8A2E" stroke-width="1.2" stroke-linecap="round"/>
+          <!-- เหลี่ยมเพชรใน O -->
+          <g mask="url(#mO)" stroke="#fff" stroke-opacity=".45" stroke-width="1.1" fill="none">
+            <path d="M157 8 166 22 176 30 168 44 157 58M166 22 150 18 137 26M168 44 152 48 140 42M150 18 152 48M176 30 157 33 140 42M157 33 166 22M157 33 168 44"/>
+          </g>
+          <text x="92" y="89" text-anchor="middle" textLength="176" lengthAdjust="spacingAndGlyphs" font-family="Inter, 'Noto Sans Thai', system-ui, sans-serif" font-weight="800" font-size="22" fill="#18294A" letter-spacing="1.5">WAREHOUSE</text>
+        </svg>
       </a>
       <nav class="nav" id="nav"></nav>
       <div class="sidebar-foot" id="sidebarFoot"></div>
@@ -59,23 +92,23 @@
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="assets/js/config.js?v=1.9.3"></script>
-  <script src="assets/js/core/util.js?v=1.9.3"></script>
-  <script src="assets/js/core/icons.js?v=1.9.3"></script>
-  <script src="assets/js/core/api.js?v=1.9.3"></script>
-  <script src="assets/js/core/store.js?v=1.9.3"></script>
-  <script src="assets/js/core/ui.js?v=1.9.3"></script>
-  <script src="assets/js/core/exporter.js?v=1.9.3"></script>
-  <script src="assets/js/pages/dashboard.js?v=1.9.3"></script>
-  <script src="assets/js/pages/inventory.js?v=1.9.3"></script>
-  <script src="assets/js/pages/product.js?v=1.9.3"></script>
-  <script src="assets/js/pages/movement.js?v=1.9.3"></script>
-  <script src="assets/js/pages/scanner.js?v=1.9.3"></script>
-  <script src="assets/js/pages/transactions.js?v=1.9.3"></script>
-  <script src="assets/js/pages/reports.js?v=1.9.3"></script>
-  <script src="assets/js/pages/germination.js?v=1.9.3"></script>
-  <script src="assets/js/pages/settings.js?v=1.9.3"></script>
-  <script src="assets/js/pages/dispatch.js?v=1.9.3"></script>
-  <script src="assets/js/app.js?v=1.9.3"></script>
+  <script src="assets/js/config.js?v=1.9.4"></script>
+  <script src="assets/js/core/util.js?v=1.9.4"></script>
+  <script src="assets/js/core/icons.js?v=1.9.4"></script>
+  <script src="assets/js/core/api.js?v=1.9.4"></script>
+  <script src="assets/js/core/store.js?v=1.9.4"></script>
+  <script src="assets/js/core/ui.js?v=1.9.4"></script>
+  <script src="assets/js/core/exporter.js?v=1.9.4"></script>
+  <script src="assets/js/pages/dashboard.js?v=1.9.4"></script>
+  <script src="assets/js/pages/inventory.js?v=1.9.4"></script>
+  <script src="assets/js/pages/product.js?v=1.9.4"></script>
+  <script src="assets/js/pages/movement.js?v=1.9.4"></script>
+  <script src="assets/js/pages/scanner.js?v=1.9.4"></script>
+  <script src="assets/js/pages/transactions.js?v=1.9.4"></script>
+  <script src="assets/js/pages/reports.js?v=1.9.4"></script>
+  <script src="assets/js/pages/germination.js?v=1.9.4"></script>
+  <script src="assets/js/pages/settings.js?v=1.9.4"></script>
+  <script src="assets/js/pages/dispatch.js?v=1.9.4"></script>
+  <script src="assets/js/app.js?v=1.9.4"></script>
 </body>
 </html>
