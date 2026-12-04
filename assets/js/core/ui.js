@@ -472,15 +472,17 @@
     return d && d.partner ? d.partner : (t && t.type === 'IN' ? 'SUPPLIER' : 'CUSTOMER');
   };
   UI.partnerKindLabel = function (kind) { return kind === 'SUPPLIER' ? 'ผู้จำหน่าย' : kind === 'CUSTOMER' ? 'ลูกค้า' : 'ลูกค้า / ผู้จำหน่าย'; };
-  /** ช่องค้นหาลูกค้า/ผู้จำหน่าย (รหัส ชื่อ เลขผู้เสียภาษี) — พิมพ์ชื่อที่ไม่มีในฐานข้อมูลได้ (บันทึกเป็นชื่ออย่างเดียว) */
+  /** ช่องค้นหาลูกค้า/ผู้จำหน่าย (รหัส ชื่อ เลขผู้เสียภาษี) — ค้นจากทั้ง 2 ชีตเสมอ (รายละเอียดลูกค้า + รายละเอียดผู้จำหน่าย)
+   *  opts.kind() บอกแค่ชีตที่ควรขึ้นก่อน · พิมพ์ชื่อที่ไม่มีในฐานข้อมูลได้ (บันทึกเป็นชื่ออย่างเดียว) */
   UI.partnerSearch = function (input, drop, opts) {
     var items = [], active = -1, data = null;
     function pool() {
       if (!data) return [];
       var k = opts.kind ? opts.kind() : 'BOTH';
-      var c = data.customers.map(function (x) { x.kind = 'CUSTOMER'; return x; }), s = data.suppliers.map(function (x) { x.kind = 'SUPPLIER'; return x; });
-      return k === 'CUSTOMER' ? c : k === 'SUPPLIER' ? s : c.concat(s);
+      var c = (data.customers || []).map(function (x) { x.kind = 'CUSTOMER'; return x; }), s = (data.suppliers || []).map(function (x) { x.kind = 'SUPPLIER'; return x; });
+      return k === 'SUPPLIER' ? s.concat(c) : c.concat(s);   // ชีตที่ตรงกับเอกสารขึ้นก่อน
     }
+    function pref(x) { var k = opts.kind ? opts.kind() : 'BOTH'; return k === 'BOTH' || x.kind === k ? 0 : 1; }
     function label(x) { return x.code + ' · ' + x.name; }
     function match() {
       var v = input.value.trim().toLowerCase();
@@ -497,13 +499,13 @@
         return words.every(function (w) { return hay.indexOf(w) >= 0; });
       }).sort(function (a, b) {
         var ac = a.code.toLowerCase().indexOf(q) === 0 ? 0 : 1, bc = b.code.toLowerCase().indexOf(q) === 0 ? 0 : 1;
-        return ac - bc || (a.code < b.code ? -1 : 1);
-      }).slice(0, 8);
+        return ac - bc || pref(a) - pref(b) || (a.code < b.code ? -1 : 1);
+      }).slice(0, 10);
       active = items.length ? 0 : -1;
       drop.innerHTML = items.length ? items.map(function (x, i) {
         return '<div class="dd-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '"><span class="pt-code mono">' + U.esc(x.code) + '</span>' +
           '<div class="grow"><div class="t">' + U.esc(x.name) + '</div><div class="muted small pt-addr">' + U.esc(x.address || '–') + '</div></div>' +
-          (opts.kind && opts.kind() === 'BOTH' ? '<span class="pill neutral nodot" style="font-size:11px">' + UI.partnerKindLabel(x.kind) + '</span>' : '') + '</div>';
+          '<span class="pill ' + (x.kind === 'SUPPLIER' ? 'in' : 'neutral') + ' nodot" style="font-size:11px;white-space:nowrap">' + UI.partnerKindLabel(x.kind) + '</span></div>';
       }).join('') : '<div class="dd-empty">ไม่พบ “' + U.esc(input.value.trim()) + '” ในฐานข้อมูล — จะบันทึกเป็นชื่อที่พิมพ์</div>';
       drop.classList.remove('hidden');
     }

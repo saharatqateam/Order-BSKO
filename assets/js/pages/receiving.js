@@ -87,7 +87,7 @@
           '<button type="button" data-t="Sample" class="' + (d.receivingType === 'Sample' ? 'on' : '') + '">Sample · ตัวอย่าง</button></div></div></div>' +
           '<div class="step"><div class="step-n">2</div><div class="step-body"><div class="step-title">ข้อมูลการรับ</div><div class="form-grid c2">' +
           '<div class="field"><label for="rcvDate">Receiving Date <span class="req">*</span></label><input class="input" type="date" id="rcvDate" data-h="receivingDate" value="' + U.esc(d.receivingDate) + '"></div>' +
-          '<div class="field"><label for="rcvSup">Supplier / ผู้จำหน่าย <span class="req">*</span></label><div class="prod-pick"><input class="input" id="rcvSup" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อผู้จำหน่ายเพื่อค้นหา" value="' + U.esc(d.supplier) + '">' +
+          '<div class="field"><label for="rcvSup">Supplier / ผู้จำหน่าย <span class="req">*</span></label><div class="prod-pick"><input class="input" id="rcvSup" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัส ชื่อ หรือเลขผู้เสียภาษีเพื่อค้นหา" value="' + U.esc(d.supplier) + '">' +
           '<div class="dropdown hidden" id="rcvSupDrop"></div></div><div class="hint" id="rcvSupHint"></div></div>' +
           '<div class="field"><label for="rcvRef">Reference No.</label><input class="input mono" id="rcvRef" data-h="referenceNo" maxlength="100" autocomplete="off" placeholder="เช่น PO / Invoice" value="' + U.esc(d.referenceNo) + '"></div>' +
           '<div class="field"><label for="rcvBy">Received By <span class="req">*</span></label><input class="input" id="rcvBy" data-h="receivedBy" list="rcvDlBy" maxlength="100" autocomplete="off" value="' + U.esc(d.receivedBy) + '">' + dl('rcvDlBy', ini.receivers) + '</div>' +
@@ -258,8 +258,8 @@
         var h = U.$('#rcvSupHint', view); if (!h || !st.supBox) return;
         var p = st.supBox.get();
         h.innerHTML = p.partner ? '<span class="mono">' + U.esc(p.partner.code) + '</span> · ' + U.esc([p.partner.address, p.partner.taxId ? 'เลขผู้เสียภาษี ' + p.partner.taxId : ''].filter(Boolean).join(' · ') || 'ไม่มีที่อยู่ในฐานข้อมูล')
-          : p.name ? (st.supBox.ready ? '<span style="color:var(--warning-700)">ไม่พบในฐานข้อมูลผู้จำหน่าย — จะบันทึกเป็นชื่อที่พิมพ์</span>' : '')
-          : (st.supBox.err ? '<span style="color:var(--danger)">' + U.esc(st.supBox.err) + '</span>' : 'ค้นหาจากชีต รายละเอียดผู้จำหน่าย · พิมพ์ชื่อใหม่ได้');
+          : p.name ? (st.supBox.ready ? '<span style="color:var(--warning-700)">ไม่พบในฐานข้อมูลลูกค้า / ผู้จำหน่าย — จะบันทึกเป็นชื่อที่พิมพ์</span>' : '')
+          : (st.supBox.err ? '<span style="color:var(--danger)">' + U.esc(st.supBox.err) + '</span>' : 'ค้นหาจากชีต รายละเอียดผู้จำหน่าย + รายละเอียดลูกค้า · พิมพ์ชื่อใหม่ได้');
       }
 
       function bind() {
@@ -272,7 +272,7 @@
         st.supBox = App.ui.partnerSearch(sup, U.$('#rcvSupDrop', view), {
           kind: function () { return 'SUPPLIER'; },
           onChange: function () { st.doc.supplier = st.supBox ? st.supBox.get().name : sup.value.trim(); sup.classList.remove('invalid'); supplierHint(); summary(); saveDraft(); },
-          onError: function (e) { if (st.supBox) { st.supBox.err = 'โหลดฐานข้อมูลผู้จำหน่ายไม่ได้: ' + e.message; supplierHint(); } }
+          onError: function (e) { if (st.supBox) { st.supBox.err = 'โหลดฐานข้อมูลลูกค้า/ผู้จำหน่ายไม่ได้: ' + e.message; supplierHint(); } }
         });
         supplierHint();
         U.$('#rcvAdd', view).onclick = function () { var its = st.doc.items; its.push(blankItem((its[its.length - 1] || {}).unit)); redrawRows(its.length - 1, 'crop'); };
