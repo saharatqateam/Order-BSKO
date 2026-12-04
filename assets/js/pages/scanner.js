@@ -68,33 +68,68 @@
   }
 
   /* ---------------- Camera engine ---------------- */
+  var CAM_KEY = 'scanCamId';                       // กล้องหลังที่ผู้ใช้เลือกไว้ (จำต่อในเครื่องนี้)
+  var FRONT_RE = /front|facetime|หน้า/i;
+  /**
+   * ค่า zoom ที่เท่ากับเลนส์หลัก 1x
+   *  - iPhone รุ่นกล้องหลายเลนส์ (Triple / Dual Wide): zoom 1.0 = อัลตร้าไวด์ (0.5x ในแอปกล้อง) → เลนส์หลักคือ 2.0
+   *  - Android แบบ logical camera: ต่ำกว่า 1 คืออัลตร้าไวด์อยู่แล้ว → เลนส์หลักคือ 1.0
+   */
+  function lensBase(label, z) {
+    var s = String(label || '').toLowerCase(), min = z.min || 1;
+    if (min < 0.95) return 1;
+    if (/triple|dual wide|สามตัว|สามเลนส์|คู่.*กว้าง|กว้าง.*คู่/.test(s)) return Math.min(2, z.max || 2);
+    return 1;
+  }
   function Engine(elId, onCode) {
     var host = null, video = null, stream = null, track = null, det = null;
     var running = false, paused = false, busy = false, frame = 0, loopId = 0;
     var cams = [], camIdx = -1, last = { code: '', at: 0 }, cand = { code: '', at: 0 };
     var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
-    var caps = {}, zoom = 1, digital = false, torch = false;
+    // zoom = ค่าที่ตั้งกับกล้องจริง · base = ค่าที่เท่ากับเลนส์หลัก 1x (iPhone กล้องหลายเลนส์: 1.0 คือเลนส์อัลตร้าไวด์ 0.5x → base = 2)
+    var caps = {}, zoom = 1, base = 1, digital = false, torch = false;
 
     function stopTracks() { if (stream) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); stream = null; track = null; }
 
     function openCamera() {
       var v = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
-      if (camIdx >= 0 && cams[camIdx]) v.deviceId = { exact: cams[camIdx].deviceId }; else v.facingMode = { ideal: 'environment' };
+      var saved = camIdx < 0 ? U.storage.get(CAM_KEY, '') : '';
+      if (camIdx >= 0 && cams[camIdx]) v.deviceId = { exact: cams[camIdx].deviceId };
+      else if (saved) v.deviceId = { exact: saved };   // กล้องที่ผู้ใช้เลือกไว้ครั้งก่อน
+      else v.facingMode = { ideal: 'environment' };
       return navigator.mediaDevices.getUserMedia({ audio: false, video: v }).catch(function (e) {
-        if (/Overconstrained|Constraint/i.test(e && e.name)) return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment' } });
+        if (v.deviceId || /Overconstrained|Constraint/i.test(e && e.name)) {
+          if (saved) U.storage.del(CAM_KEY);
+          return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+        }
         throw e;
       });
     }
 
+    function setZoomHw(z) {
+      // Safari (iOS 17+) รับแบบ constraint ตรง · Chrome (Android) รับได้ทั้งสองแบบ
+      return track.applyConstraints({ zoom: z }).catch(function () { return track.applyConstraints({ advanced: [{ zoom: z }] }); })
+        .then(function () { try { var s = track.getSettings().zoom; if (s) zoom = s; else zoom = z; } catch (e) { zoom = z; } });
+    }
+
     function tune() {
-      caps = {}; zoom = 1; digital = false; torch = false;
+      caps = {}; zoom = 1; base = 1; digital = false; torch = false;
+      if (video) video.style.transform = '';
       try { caps = (track.getCapabilities && track.getCapabilities()) || {}; } catch (e) {}
       var adv = [];
       if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) adv.push({ focusMode: 'continuous' });
       if (caps.exposureMode && caps.exposureMode.indexOf('continuous') >= 0) adv.push({ exposureMode: 'continuous' });
       if (adv.length) track.applyConstraints({ advanced: adv }).catch(function () {});
-      if (caps.zoom) { try { zoom = (track.getSettings().zoom) || caps.zoom.min || 1; } catch (e) {} }
+      if (!hwZoom()) return Promise.resolve();
+      try { zoom = (track.getSettings().zoom) || caps.zoom.min || 1; } catch (e) {}
+      base = lensBase(track.label || '', caps.zoom);
+      // เริ่มที่เลนส์หลัก 1x เสมอ (ไม่ใช่อัลตร้าไวด์ที่โฟกัสใกล้ไม่ได้และภาพเบลอ)
+      if (Math.abs(zoom - base) > 0.01) return setZoomHw(base).catch(function () {});
+      return Promise.resolve();
     }
+    function hwZoom() { return !!(caps.zoom && caps.zoom.max > (caps.zoom.min || 1)); }
+    /** ระดับซูมที่ผู้ใช้เห็น (เทียบเลนส์หลัก 1x เหมือนแอปกล้อง) */
+    function shown() { return (Math.round(zoom / base * 10) / 10) + 'x'; }
 
     /** พื้นที่ที่จะอ่าน (พิกัดในวิดีโอ) — ใช้กรอบเล็ง ขยายขอบเผื่อเล็กน้อย; คำนึงถึง object-fit: cover และซูมดิจิทัล */
     function roi() {
@@ -174,7 +209,8 @@
           video.srcObject = stream;
           return video.play().catch(function () {});
         }).then(function () {
-          tune();
+          return tune();
+        }).then(function () {
           running = true; paused = false; busy = false; frame = 0;
           loop(++loopId);
         }).catch(function (e) { running = false; stopTracks(); throw friendly(e); });
@@ -188,32 +224,45 @@
       },
       pause: function () { paused = true; try { video && video.pause(); } catch (e) {} },
       resume: function () { last = { code: '', at: 0 }; cand = { code: '', at: 0 }; paused = false; if (video) video.play().catch(function () {}); },
+      /** สลับกล้อง: วนเฉพาะกล้องหลัง (ถ้ามีหลายตัว) และจำกล้องที่เลือกไว้ใช้ครั้งต่อไป · คืนชื่อกล้อง */
       switchCamera: function () {
         return navigator.mediaDevices.enumerateDevices().then(function (list) {
-          cams = (list || []).filter(function (d) { return d.kind === 'videoinput'; });
-          if (cams.length < 2) throw new Error('อุปกรณ์นี้มีกล้องเดียว');
-          camIdx = (camIdx + 1) % cams.length;
-          return api.stop().then(api.start);
+          var all = (list || []).filter(function (d) { return d.kind === 'videoinput'; });
+          var back = all.filter(function (d) { return !FRONT_RE.test(d.label || ''); });
+          cams = back.length >= 2 ? back : all;
+          if (cams.length < 2) throw new Error('อุปกรณ์นี้มีกล้องหลังตัวเดียว');
+          var cur = ''; try { cur = track.getSettings().deviceId || ''; } catch (e) {}
+          var i = -1; cams.forEach(function (d, k) { if (d.deviceId === cur) i = k; });
+          camIdx = (i + 1) % cams.length;
+          U.storage.set(CAM_KEY, cams[camIdx].deviceId);
+          var label = cams[camIdx].label || ('กล้อง ' + (camIdx + 1));
+          return api.stop().then(api.start).then(function () { return label; });
         });
       },
       engine: function () { return det ? det.kind : ''; },
       hasTorch: function () { return !!caps.torch; },
-      /** ระดับซูมถัดไป: 1x → 2x → 3x → 1x (ฮาร์ดแวร์ถ้ามี ไม่งั้นดิจิทัล) */
+      /** ระดับซูมที่แสดง (เทียบเลนส์หลัก เหมือนแอปกล้อง) เช่น "1x" "2x" "0.5x" */
+      zoomLabel: function () { return shown(); },
+      zoomed: function () { return Math.abs(zoom / base - 1) > 0.05; },
+      /** ระดับซูมถัดไป: 1x → 2x → 3x (→ 0.5x ถ้ามีเลนส์มุมกว้างพิเศษ) → 1x · ใช้ซูมของกล้องจริงถ้ามี ไม่งั้นซูมดิจิทัล · คืนข้อความระดับซูมจริง */
       cycleZoom: function () {
-        var hw = caps.zoom && caps.zoom.max > (caps.zoom.min || 1);
-        var max = hw ? Math.min(caps.zoom.max, 5) : 3;
-        var base = hw ? (caps.zoom.min || 1) : 1;
-        var steps = [base, base * 2, base * 3].filter(function (z) { return z <= max + 1e-6; });
-        if (steps.length < 2) steps = [base, max];
-        var i = steps.indexOf(zoom); var z = steps[(i + 1) % steps.length] || base;
-        zoom = z;
-        if (hw) {
+        var steps;
+        if (hwZoom()) {
+          var lo = caps.zoom.min || 1, hi = Math.min(caps.zoom.max, base * 5);
+          steps = [1, 2, 3].map(function (f) { return base * f; }).filter(function (z) { return z <= hi + 1e-6; });
+          if (lo < base - 0.01) steps.push(Math.max(lo, base * 0.5));
+          if (steps.length < 2) steps = [base, hi];
+        } else steps = [1, 2, 3];
+        var i = 0, best = Infinity;
+        steps.forEach(function (z, k) { var d = Math.abs(z - zoom); if (d < best) { best = d; i = k; } });
+        var next = steps[(i + 1) % steps.length];
+        if (hwZoom()) {
           digital = false; video.style.transform = '';
-          return track.applyConstraints({ advanced: [{ zoom: z }] }).then(function () { return Math.round(z / base * 10) / 10; }).catch(function () { return 1; });
+          return setZoomHw(next).then(shown, shown);
         }
-        digital = z > 1;
-        video.style.transform = z > 1 ? 'scale(' + z + ')' : '';
-        return Promise.resolve(z);
+        zoom = next; digital = next > 1;
+        video.style.transform = next > 1 ? 'scale(' + next + ')' : '';
+        return Promise.resolve(shown());
       },
       toggleTorch: function () {
         if (!caps.torch || !track) return Promise.reject(new Error('อุปกรณ์นี้ไม่รองรับไฟฉายผ่านเบราว์เซอร์'));
@@ -276,7 +325,7 @@
         U.$('#scanStatus', view).classList.toggle('hidden', !on);
         setPaused(false);
         if (on) {
-          U.$('#camZoom', view).textContent = '1x';
+          U.$('#camZoom', view).textContent = engine.zoomLabel(); U.$('#camZoom', view).classList.toggle('on', engine.zoomed());
           U.$('#camTorch', view).classList.toggle('hidden', !engine.hasTorch());
           U.$('#camTorch', view).classList.remove('on');
         }
@@ -362,8 +411,8 @@
       U.$('#camStart', view).onclick = start;
       U.$('#scanNext', view).onclick = resume;
       U.$('#camStop', view).onclick = function () { engine.stop().then(function () { setRunning(false); App.ui.btnBusy(U.$('#camStart', view), false); }); };
-      U.$('#camFlip', view).onclick = function () { engine.switchCamera().then(function () { setRunning(true); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
-      U.$('#camZoom', view).onclick = function () { var b = this; engine.cycleZoom().then(function (z) { b.textContent = z + 'x'; b.classList.toggle('on', z > 1); }); };
+      U.$('#camFlip', view).onclick = function () { engine.switchCamera().then(function (name) { setRunning(true); App.ui.toast('ใช้กล้อง: ' + name, 'info'); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+      U.$('#camZoom', view).onclick = function () { var b = this; engine.cycleZoom().then(function (t) { b.textContent = t; b.classList.toggle('on', engine.zoomed()); }); };
       U.$('#camTorch', view).onclick = function () { var b = this; engine.toggleTorch().then(function (on) { b.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
       getDetector().catch(function () {});   // โหลดตัวอ่านล่วงหน้า → กดเปิดกล้องแล้วพร้อมสแกนทันที
 
@@ -403,12 +452,12 @@
           onOpen: function (m) {
             U.unlockAudio();
             engine = Engine('qreader', function (code) { U.beep(); U.vibrate(80); result = code; m.close(code); });
-            U.$('#qZoom', m.el).onclick = function () { var b = this; engine.cycleZoom().then(function (z) { b.textContent = z + 'x'; b.classList.toggle('on', z > 1); }); };
+            U.$('#qZoom', m.el).onclick = function () { var b = this; engine.cycleZoom().then(function (t) { b.textContent = t; b.classList.toggle('on', engine.zoomed()); }); };
             U.$('#qTorch', m.el).onclick = function () { var b = this; engine.toggleTorch().then(function (on) { b.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
             engine.start().then(function () {
               var i = U.$('#qidle', m.el); if (i) i.remove();
               U.$('#qctrls', m.el).classList.remove('hidden');
-              U.$('#qTorch', m.el).classList.toggle('hidden', !engine.hasTorch());
+              U.$('#qTorch', m.el).classList.toggle('hidden', !engine.hasTorch()); U.$('#qZoom', m.el).textContent = engine.zoomLabel();
             }).catch(function (e) {
               var i = U.$('#qidle', m.el); if (i) i.remove();
               var b = U.$('#qerr', m.el); b.innerHTML = I('alert') + '<div>' + U.esc(e.message) + '</div>'; b.classList.remove('hidden');

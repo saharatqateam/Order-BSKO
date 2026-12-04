@@ -288,6 +288,7 @@
       }).join('') : '<div class="dd-empty">ไม่พบสินค้า “' + U.esc(q) + '”</div>';
       if (opts.onCreate) drop.innerHTML += '<div class="dd-item dd-new" data-new="1">' + I('plus') + '<div class="grow"><div class="t">เพิ่มสินค้าใหม่</div><div class="muted small">' +
         (items.length ? 'ไม่ใช่รายการด้านบน? สร้างรหัสสินค้าใหม่' : 'สร้างสินค้ารหัส <span class="mono">' + U.esc(q) + '</span>') + '</div></div></div>';
+      if (opts.onFree) drop.innerHTML += '<div class="dd-item dd-new" data-free="1">' + I('edit') + '<div class="grow"><div class="t">ใช้ชื่อที่พิมพ์ “' + U.esc(q) + '”</div><div class="muted small">' + (opts.freeHint || 'สินค้าที่ไม่มีในรายการ') + '</div></div></div>';
       drop.classList.remove('hidden');
     }
     function pick(i) { var p = items[i]; if (!p) return; drop.classList.add('hidden'); opts.onPick(p); }
@@ -309,7 +310,8 @@
     drop.addEventListener('mousedown', function (e) {
       var it = e.target.closest('.dd-item'); if (!it) return;
       e.preventDefault();
-      if (it.hasAttribute('data-new')) create(); else pick(+it.getAttribute('data-i'));
+      if (it.hasAttribute('data-free')) { drop.classList.add('hidden'); opts.onFree(input.value.trim()); }
+      else if (it.hasAttribute('data-new')) create(); else pick(+it.getAttribute('data-i'));
     });
     document.addEventListener('click', function (e) { if (!drop.contains(e.target) && e.target !== input) drop.classList.add('hidden'); });
     return { refresh: render };

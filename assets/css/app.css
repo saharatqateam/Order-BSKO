@@ -1900,3 +1900,13 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
   .du-t .du-c-st { grid-area: st; }
   .du-t .du-c-act { grid-area: act; text-align: right; }
 }
+/* v1.13.1 — พิมพ์แทนการสแกน + สินค้าที่พิมพ์ชื่อเอง */
+.du-mfind { position: relative; z-index: 5; margin-bottom: 10px; }
+.du-mfind .input { height: 44px; font-size: 15px; }
+.du-mfind > svg.i { top: 12px; }
+.du-mfind .dropdown { z-index: 30; max-height: min(46vh, 340px); overflow: auto; }
+.dd-item[data-free] .t { word-break: break-word; }
+.du-item.free { border-style: dashed; }
+.du-free { display: inline-flex; align-items: center; gap: 4px; color: #B45309; font-weight: 600; }
+.du-free svg.i { width: 13px; height: 13px; }
+.du-unit { height: 30px; padding: 4px 8px; font-size: 13px; width: 128px; border-radius: 8px; }

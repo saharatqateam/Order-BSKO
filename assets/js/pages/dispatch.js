@@ -1615,7 +1615,14 @@
      (บันทึกเพื่อตรวจสอบเท่านั้น ไม่ตัดสต๊อกอัตโนมัติ · ไม่ลบประวัติ ยกเลิกได้พร้อมเหตุผล)
      ===================================================================== */
   /** รายการสินค้า 1 บรรทัดในฟอร์ม (สร้างจากสินค้าที่เลือก/สแกนแล้วเท่านั้น — ไม่มีแถวว่าง) */
-  function useItem(p) { return { code: p.code, name: p.name, unit: p.unit || '', lot: '', qty: '1', at: Date.now() }; }
+  function useItem(p) { return { code: p.code || '', name: p.name, unit: p.unit || '', lot: '', qty: '1', at: Date.now() }; }
+  /** กุญแจจับคู่รายการ: มีรหัส → ใช้รหัส · พิมพ์ชื่อเอง (ไม่มีในรายการสินค้า) → ใช้ชื่อ */
+  function useKey(x) { return x.code ? 'c:' + x.code : 'n:' + String(x.name || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  /** สินค้าที่พิมพ์ชื่อเอง — ไม่สร้างรหัสสินค้า ไม่แตะ Product Master (บันทึกเป็นชื่ออย่างเดียว) */
+  function freeProd(name) {
+    var n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    return n.length >= 2 ? { code: '', name: n, unit: '' } : null;
+  }
   function usagePage(view, params, offs) {
     // สถานะหน้าเก็บไว้ต่อผู้ใช้ — เปลี่ยนคนเข้าสู่ระบบแล้วต้องเริ่มใหม่ (ไม่ให้เห็นข้อมูล/สิทธิ์ของคนก่อน)
     if (D.use && (D.use.uid !== D.user.id || D.use.v !== 2)) D.use = null;
@@ -1653,12 +1660,14 @@
       }).join('') + (st.taskId && !has && !lite ? '<option value="' + esc(st.taskId) + '" selected>' + esc(st.taskId) + '</option>' : '');
     }
     function itemHtml(it, i) {
-      var p = App.store.product(st.company, it.code);
-      return '<div class="du-item' + (it.hot ? ' hot' : '') + '" data-i="' + i + '">' +
+      var p = it.code ? App.store.product(st.company, it.code) : null;
+      return '<div class="du-item' + (it.hot ? ' hot' : '') + (it.code ? '' : ' free') + '" data-i="' + i + '">' +
         '<div class="du-item-m"><div class="du-item-n">' + esc(it.name) + '</div>' +
-        '<div class="du-item-s"><span class="mono">' + esc(it.code) + '</span>' + (p ? '<span>คงเหลือ ' + U.qtyUnit(p.balance, p.unit) + '</span>' : '') + '</div></div>' +
+        (it.code ? '<div class="du-item-s"><span class="mono">' + esc(it.code) + '</span>' + (p ? '<span>คงเหลือ ' + U.qtyUnit(p.balance, p.unit) + '</span>' : '') + '</div>'
+          : '<div class="du-item-s"><span class="du-free">' + I('edit') + ' พิมพ์เอง · ไม่มีในรายการสินค้า</span>' +
+            '<input class="input du-unit" data-f="unit" value="' + esc(it.unit) + '" maxlength="30" placeholder="หน่วย เช่น ชิ้น" aria-label="หน่วยของ ' + esc(it.name) + '" autocomplete="off"></div>') + '</div>' +
         '<label class="du-lot"><span>Lot</span><input class="input mono" data-f="lot" value="' + esc(it.lot) + '" maxlength="60" placeholder="ไม่บังคับ" autocapitalize="characters" autocomplete="off"></label>' +
-        '<div class="du-qty"><span class="du-qty-l">จำนวน' + (it.unit ? ' · ' + esc(it.unit) : '') + '</span>' +
+        '<div class="du-qty"><span class="du-qty-l">จำนวน' + (it.unit && it.code ? ' · ' + esc(it.unit) : '') + '</span>' +
         '<div class="du-step"><button type="button" data-step="-1" aria-label="ลดจำนวน">' + I('minus') + '</button>' +
         '<input class="input num" data-f="qty" value="' + esc(it.qty) + '" inputmode="decimal" aria-label="จำนวน ' + esc(it.name) + '">' +
         '<button type="button" data-step="1" aria-label="เพิ่มจำนวน">' + I('plus') + '</button></div></div>' +
@@ -1720,6 +1729,11 @@
       App.ui.productSearch(find, U.$('#duFindDrop', view), {
         company: function () { return st.company; }, limit: 8,
         onPick: function (p) { find.value = ''; add(p, 'pick'); },
+        onFree: function (v) {
+          var fp = freeProd(v); if (!fp) { App.ui.toast('พิมพ์ชื่อสินค้าอย่างน้อย 2 ตัวอักษร', 'warn'); return; }
+          find.value = ''; add(fp, 'pick');
+        },
+        freeHint: 'ไม่มีในรายการสินค้า — บันทึกเป็นชื่อ (ไม่สร้างรหัสสินค้าใหม่)',
         onEnter: function (v) {
           if (!v) return;
           var r = byCode(v);
@@ -1743,8 +1757,9 @@
       });
       U.$$('.du-item', box).forEach(function (row) {
         var it = st.items[+row.getAttribute('data-i')];
-        ['lot', 'qty'].forEach(function (f) {
+        ['lot', 'qty', 'unit'].forEach(function (f) {
           var el = U.$('[data-f="' + f + '"]', row);
+          if (!el) return;
           el.addEventListener('input', function () {
             if (f === 'lot') el.value = el.value.toUpperCase();
             if (f === 'qty') el.value = el.value.replace(/[^\d.,]/g, '');
@@ -1775,7 +1790,7 @@
     }
     /** เพิ่มสินค้า: มีอยู่แล้ว (Lot ยังว่าง) → +1 · ไม่งั้นเพิ่มบรรทัดใหม่ไว้บนสุด */
     function add(p, how, quiet) {
-      var it = st.items.filter(function (x) { return x.code === p.code && !x.lot; })[0];
+      var k = useKey(p), it = st.items.filter(function (x) { return useKey(x) === k && !x.lot; })[0];
       var res;
       if (it) {
         it.qty = String(Math.round(((Number(String(it.qty).replace(/,/g, '')) || 0) + 1) * 1000) / 1000);
@@ -1799,47 +1814,89 @@
       U.unlockAudio && U.unlockAudio();
       var engine = null, hist = [];
       App.ui.modal({
-        title: 'สแกนสินค้า', subtitle: 'บริษัท <b>' + esc(st.company) + '</b> · สแกนต่อเนื่องได้เลย — ชิ้นเดิมซ้ำ = +1', cls: 'du-cam-modal',
-        body: '<div class="scan-stage du-stage"><div id="duReader"></div><div class="scan-frame"><i></i><div class="scan-line"></div></div><div class="scan-flash" id="duFlash"></div>' +
-          '<div class="scan-ctrls hidden" id="duCtrls"><button class="glass-btn zoom" id="duZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
+        title: 'สแกนสินค้า', subtitle: 'บริษัท <b id="duCamCo">' + esc(st.company) + '</b> · สแกนต่อเนื่องได้เลย — ชิ้นเดิมซ้ำ = +1', cls: 'du-cam-modal',
+        body: '<div class="prod-pick du-find du-mfind">' + I('search') + '<input class="input" id="duMFind" placeholder="หรือพิมพ์รหัส / ชื่อสินค้า / Barcode" autocomplete="off" enterkeyhint="done" inputmode="search" aria-label="พิมพ์ค้นหาสินค้าแทนการสแกน">' +
+          '<div class="dropdown hidden" id="duMFindDrop"></div></div>' +
+          '<div class="scan-stage du-stage"><div id="duReader"></div><div class="scan-frame"><i></i><div class="scan-line"></div></div><div class="scan-flash" id="duFlash"></div>' +
+          '<div class="scan-ctrls hidden" id="duCtrls">' +
+          '<button class="glass-btn hidden" id="duFlip" aria-label="สลับกล้อง" title="สลับกล้อง (เลือกเลนส์)">' + I('flip') + '</button>' +
+          '<button class="glass-btn zoom" id="duZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
           '<button class="glass-btn hidden" id="duTorch" aria-label="ไฟฉาย" title="ไฟฉาย">' + I('torch') + '</button></div>' +
           '<div class="scan-idle" id="duIdle"><div><span class="spinner" style="display:inline-block;width:28px;height:28px"></span><div style="margin-top:10px">กำลังเปิดกล้อง…</div></div></div></div>' +
           '<div class="alert warn hidden" id="duCamErr" style="margin-top:12px"></div>' +
-          '<div class="du-last" id="duLast"><span class="muted">เล็ง Barcode ให้อยู่ในกรอบ — อ่านได้แล้วจะเพิ่มลงรายการทันที</span></div>',
+          '<div class="du-last" id="duLast"><span class="muted">เล็ง Barcode ให้อยู่ในกรอบ — อ่านได้แล้วจะเพิ่มลงรายการทันที · สแกนไม่ติด/ไม่มี Barcode พิมพ์ในช่องด้านบนได้</span></div>',
         foot: '<button class="btn" id="duUndo" disabled>' + I('undo') + ' ย้อนรายการล่าสุด</button><button class="btn primary" data-close>' + I('check') + ' เสร็จสิ้น · <span id="duCnt">' + st.items.length + '</span> รายการ</button>',
         onOpen: function (m) {
           var last = U.$('#duLast', m.el), cnt = U.$('#duCnt', m.el), undo = U.$('#duUndo', m.el);
+          var mf = U.$('#duMFind', m.el), mdrop = U.$('#duMFindDrop', m.el);
           function show(html, cls) { last.className = 'du-last ' + (cls || ''); last.innerHTML = html; }
-          engine = SC.Engine('duReader', function (code) {
-            var r = byCode(code);
-            if (r.err) { U.vibrate && U.vibrate([60, 60, 60]); show(I('alert') + '<div><b>' + esc(r.err) + '</b><small class="mono">' + esc(code) + '</small></div>', 'err'); return; }
-            var res = add(r.p, 'cam', true);
-            hist.push({ code: r.p.code, added: res.added });
+          function bad(msg, code) { U.vibrate && U.vibrate([60, 60, 60]); show(I('alert') + '<div><b>' + esc(msg) + '</b>' + (code ? '<small class="mono">' + esc(code) + '</small>' : '') + '</div>', 'err'); }
+          /** เพิ่มสินค้า (จากกล้อง / พิมพ์เลือก / พิมพ์ชื่อเอง) แล้วแสดงผลล่าสุด */
+          function hit(p, fromCam) {
+            var res = add(p, 'cam', true);
+            hist.push({ key: useKey(p), added: res.added, label: p.code || p.name });
             U.beep(); U.vibrate && U.vibrate(70);
-            var fl = U.$('#duFlash', m.el); if (fl) { fl.classList.add('on'); setTimeout(function () { fl.classList.remove('on'); }, 60); }
-            show(I('checkCircle') + '<div><b>' + esc(r.p.name) + '</b><small><span class="mono">' + esc(r.p.code) + '</span> · ' + (res.added ? 'เพิ่มใหม่' : 'เพิ่มจำนวน') + '</small></div>' +
+            if (fromCam) { var fl = U.$('#duFlash', m.el); if (fl) { fl.classList.add('on'); setTimeout(function () { fl.classList.remove('on'); }, 60); } }
+            var coEl = U.$('#duCamCo', m.el); if (coEl) coEl.textContent = st.company;
+            show(I('checkCircle') + '<div><b>' + esc(p.name) + '</b><small>' + (p.code ? '<span class="mono">' + esc(p.code) + '</span>' : 'พิมพ์เอง · ไม่มีในรายการสินค้า') + ' · ' + (res.added ? 'เพิ่มใหม่' : 'เพิ่มจำนวน') + '</small></div>' +
               '<span class="du-last-q num">' + esc(res.it.qty) + (res.it.unit ? ' <small>' + esc(res.it.unit) + '</small>' : '') + '</span>', 'ok');
             cnt.textContent = st.items.length; undo.disabled = false;
+          }
+          engine = SC.Engine('duReader', function (code) {
+            var r = byCode(code);
+            if (r.err) { bad(r.err, code); return; }
+            hit(r.p, true);
+          });
+          // พิมพ์แทนการสแกน: เลือกจากรายการสินค้า หรือใช้ชื่อที่พิมพ์ (สินค้าไม่มีในรายการ)
+          App.ui.productSearch(mf, mdrop, {
+            company: function () { return st.company; }, limit: 6,
+            onPick: function (p) { mf.value = ''; mf.blur(); hit(p); },
+            onFree: function (v) {
+              var fp = freeProd(v); if (!fp) { bad('พิมพ์ชื่อสินค้าอย่างน้อย 2 ตัวอักษร'); return; }
+              mf.value = ''; mf.blur(); hit(fp);
+            },
+            freeHint: 'ไม่มีในรายการสินค้า — บันทึกเป็นชื่อ (ไม่สร้างรหัสสินค้าใหม่)',
+            onEnter: function (v) {
+              if (!v) return;
+              var r = byCode(v);
+              if (r.err) { bad(r.err + ' — หรือเลือก "ใช้ชื่อที่พิมพ์" จากรายการ', v); mf.select(); return; }
+              mf.value = ''; mdrop.classList.add('hidden'); hit(r.p);
+            }
           });
           undo.onclick = function () {
             var h = hist.pop(); if (!h) return;
-            var it = st.items.filter(function (x) { return x.code === h.code; })[0];
+            var it = st.items.filter(function (x) { return useKey(x) === h.key; })[0];
             if (it) {
               var q = (Number(String(it.qty).replace(/,/g, '')) || 0) - 1;
               if (h.added || q <= 0) st.items.splice(st.items.indexOf(it), 1); else it.qty = String(Math.round(q * 1000) / 1000);
             }
             st.req = null; cnt.textContent = st.items.length; undo.disabled = !hist.length;
-            show(I('undo') + '<div><b>ย้อนการสแกนล่าสุดแล้ว</b><small class="mono">' + esc(h.code) + '</small></div>', '');
+            show(I('undo') + '<div><b>ย้อนรายการล่าสุดแล้ว</b><small>' + esc(h.label) + '</small></div>', '');
           };
-          U.$('#duZoom', m.el).onclick = function () { var b = this; engine.cycleZoom().then(function (z) { b.textContent = z + 'x'; b.classList.toggle('on', z > 1); }); };
-          U.$('#duTorch', m.el).onclick = function () { var b = this; engine.toggleTorch().then(function (on) { b.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+          var zb = U.$('#duZoom', m.el), tb = U.$('#duTorch', m.el), fb = U.$('#duFlip', m.el);
+          function camUi() {
+            zb.textContent = engine.zoomLabel(); zb.classList.toggle('on', engine.zoomed());
+            tb.classList.toggle('hidden', !engine.hasTorch()); tb.classList.remove('on');
+          }
+          zb.onclick = function () { engine.cycleZoom().then(function (t) { zb.textContent = t; zb.classList.toggle('on', engine.zoomed()); }); };
+          tb.onclick = function () { engine.toggleTorch().then(function (on) { tb.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+          fb.onclick = function () {
+            fb.disabled = true;
+            engine.switchCamera().then(function (name) { camUi(); App.ui.toast('ใช้กล้อง: ' + name, 'info'); })
+              .catch(function (e) { App.ui.toast(e.message, 'warn'); })
+              .then(function () { fb.disabled = false; });
+          };
           engine.start().then(function () {
             var i = U.$('#duIdle', m.el); if (i) i.remove();
             U.$('#duCtrls', m.el).classList.remove('hidden');
-            U.$('#duTorch', m.el).classList.toggle('hidden', !engine.hasTorch());
+            camUi();
+            // ปุ่มสลับกล้อง: แสดงเมื่อมีกล้องมากกว่า 1 ตัว (เช่น iPhone เลือกเลนส์เองได้ถ้าภาพยังไม่คม)
+            if (navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(function (l) {
+              fb.classList.toggle('hidden', (l || []).filter(function (d) { return d.kind === 'videoinput'; }).length < 2);
+            }).catch(function () {});
           }).catch(function (e) {
             var i = U.$('#duIdle', m.el); if (i) i.remove();
-            var b = U.$('#duCamErr', m.el); b.innerHTML = I('alert') + '<div>' + esc(e.message) + '<div class="small" style="margin-top:4px">ใช้ช่อง "ยิงเครื่องสแกน / พิมพ์รหัส" แทนได้</div></div>'; b.classList.remove('hidden');
+            var b = U.$('#duCamErr', m.el); b.innerHTML = I('alert') + '<div>' + esc(e.message) + '<div class="small" style="margin-top:4px">พิมพ์รหัส / ชื่อสินค้าในช่องด้านบนแทนได้</div></div>'; b.classList.remove('hidden');
           });
         },
         onClose: function () { if (engine) engine.stop(); if (st.tab === 'form') drawForm(); }
