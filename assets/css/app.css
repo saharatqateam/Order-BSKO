@@ -1753,3 +1753,60 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
   .rcv-f.w-qu { grid-column: span 12; }
   .rcv-f.w-rm { grid-column: span 12; }
 }
+
+/* ---------- งานแพ็กส่วนกลาง: ลูกค้า · ผู้ร่วมทำงาน · บันทึกการใช้สินค้า (v1.12.0) ---------- */
+.dp-avs { display: inline-flex; flex: none; }
+.dp-avs .dp-av { box-shadow: 0 0 0 2px #fff; }
+.dp-avs .dp-av + .dp-av { margin-left: -7px; }
+.dp-who { min-width: 0; }
+.dp-who-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-cust { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; }
+.dp-cust b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-cust .mono { font-size: 12px; flex: none; }
+.dp-cust svg.i { width: 15px; height: 15px; color: var(--secondary); flex: none; }
+.dp-dr-b > .dp-cust { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .6); border: 1px solid var(--border); }
+.dp-card.helped { box-shadow: var(--raise-sm), inset 0 0 0 2px rgba(46, 90, 172, .28); }
+.dp-cust-hint { margin-top: 6px; min-height: 18px; }
+.dp-team-h { display: flex; gap: 12px; align-items: flex-start; }
+.dp-team-h b { display: block; margin-bottom: 2px; }
+.dp-team-h small { color: var(--secondary); line-height: 1.5; }
+.dp-use { display: flex; flex-direction: column; gap: 6px; }
+.dp-use-r { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .6); border: 1px solid var(--border); }
+.dp-use-r.void { opacity: .55; }
+.dp-use-r.void b { text-decoration: line-through; }
+.du-grid { max-width: 900px; }
+.du-task { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .6); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.du-task .dp-prev { -webkit-line-clamp: 3; }
+.du-rows { display: flex; flex-direction: column; gap: 8px; }
+.du-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 150px 130px 36px; gap: 10px; align-items: start; padding: 10px; border-radius: 14px; background: rgba(255, 255, 255, .55); border: 1px solid var(--border); }
+.du-no { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 7px; border-radius: 50%; background: var(--primary-50); color: var(--primary); font-weight: 700; font-size: 12px; }
+.du-p { min-width: 0; }
+.du-p .input.picked { font-weight: 600; }
+.du-ph { margin-top: 4px; min-height: 18px; }
+.du-f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.du-f span { font-size: 11.5px; color: var(--secondary); font-weight: 600; margin-top: -14px; height: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.du-f { padding-top: 14px; margin-top: -14px; }
+.du-q .input { text-align: right; }
+.du-row .icon-btn { margin-top: 4px; }
+.du-add { margin-top: 8px; border-style: dashed; }
+.du-foot { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; }
+.du-foot svg.i { width: 14px; height: 14px; margin-top: 2px; flex: none; }
+#duSave { margin-top: 12px; }
+.du-sum { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.du-sum > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 10px; background: var(--bg); }
+.du-sum span { display: flex; flex-direction: column; min-width: 0; }
+.du-filters { margin-bottom: 14px; }
+.du-tot { margin-bottom: 14px; }
+.du-list { overflow: hidden; }
+.du-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.du-t td { vertical-align: top; }
+.du-t tr.void td { opacity: .55; }
+.du-t tr.void td b { text-decoration: line-through; }
+.du-t .c { width: 34px; text-align: center; }
+.du-t button.link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+@media (max-width: 640px) {
+  .du-row { grid-template-columns: 26px minmax(0, 1fr) 36px; }
+  .du-row .du-f { grid-column: 2 / 3; }
+  .du-row .du-p { grid-column: 2 / 3; }
+  .du-row .icon-btn { grid-column: 3; grid-row: 1; }
+}

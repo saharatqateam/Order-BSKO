@@ -536,7 +536,7 @@
       },
       ready: false
     };
-    UI.partners().then(function (d) { data = d; api.ready = true; if (document.activeElement === input) render(); changed(); })
+    (opts.load ? opts.load() : UI.partners()).then(function (d) { data = d; api.ready = true; if (document.activeElement === input) render(); changed(); })
       .catch(function (e) { if (opts.onError) opts.onError(e); });
     return api;
   };

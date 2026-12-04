@@ -95,18 +95,20 @@
     });
     // งานตัวอย่าง (สร้างผ่าน API จริง เพื่อให้ประวัติครบ)
     var admin = { id: 'E002', name: 'หัวหน้างาน', role: 'supervisor' };
-    var mk = function (co, text, assignee, prio, due) {
-      return S.createTask_(admin, { company: co, rawText: text, assigneeId: assignee, priority: prio || 'ปกติ', dueDate: due || '' }).taskId;
+    var mk = function (co, text, cust, prio, due) {
+      return S.createTask_(admin, { company: co, rawText: text, customerCode: cust[0], customerName: cust[1], priority: prio || 'ปกติ', dueDate: due || '' }).taskId;
     };
     var today = S.today_();
-    mk('BSI', 'คุณสมศรี ใจดี 081-234-5678\nเมล็ดพันธุ์แตงกวา OM14-60 ขนาด 100 กรัม × 5 ซอง\nส่ง: 99/1 ม.3 ต.บ้านใหม่ อ.เมือง จ.เชียงใหม่ 50000', '__pool__', 'ด่วน', today);
-    mk('KSI', 'ร้านเกษตรรุ่งเรือง\nข้าวโพดหวาน 84 × 20 ถุง\nพริก #2 × 10 ซอง\nเก็บเงินปลายทาง', 'E003');
-    var t3 = mk('SPK', 'ลูกค้า LINE: @farm.dee\nแตงโม Black Beauty 50 กรัม × 3\nห่อกันกระแทก', 'E003', 'ด่วนมาก');
-    var t4 = mk('OBI', 'คุณประยุทธ\nปุ๋ยชีวภาพ OBI-Max 1 กก. × 2\nส่ง Kerry', 'E004');
-    var t5 = mk('BSI', 'Order #5521 — ผักชี 320-06013036 × 15 ซอง', 'E004', 'ปกติ', S.daysAgo_(1));
+    mk('BSI', 'คุณสมศรี ใจดี 081-234-5678\nเมล็ดพันธุ์แตงกวา OM14-60 ขนาด 100 กรัม × 5 ซอง\nส่ง: 99/1 ม.3 ต.บ้านใหม่ อ.เมือง จ.เชียงใหม่ 50000', ['', 'คุณสมศรี ใจดี'], 'ด่วน', today);
+    mk('KSI', 'ร้านเกษตรรุ่งเรือง\nข้าวโพดหวาน 84 × 20 ถุง\nพริก #2 × 10 ซอง\nเก็บเงินปลายทาง', ['C-BETA', 'Beta Agro Trading']);
+    var t3 = mk('SPK', 'ลูกค้า LINE: @farm.dee\nแตงโม Black Beauty 50 กรัม × 3\nห่อกันกระแทก', ['C-ALPHA', 'Alpha Seeds Co., Ltd.'], 'ด่วนมาก');
+    var t4 = mk('OBI', 'คุณประยุทธ\nปุ๋ยชีวภาพ OBI-Max 1 กก. × 2\nส่ง Kerry', ['', 'คุณประยุทธ']);
+    var t5 = mk('BSI', 'Order #5521 — ผักชี 320-06013036 × 15 ซอง', ['C-GAMMA', 'Gamma Farm Export Pte.'], 'ปกติ', S.daysAgo_(1));
     var p3 = { id: 'E003', name: 'พนักงานแพ็ก 1', role: 'packer' }, p4 = { id: 'E004', name: 'พนักงานแพ็ก 2', role: 'packer' };
     S.acceptTask_(p3, { taskId: t3 });
     S.updateStatus_(p3, { taskId: t3, status: S.ST.PREPARING });
+    S.updateStatus_(p4, { taskId: t3, status: S.ST.CHECKING });   // งานส่วนกลาง: อีกคนช่วยทำต่อได้
+    S.addUsage_(p3, { company: 'SPK', taskId: t3, items: [{ code: 'SPK-WM-BB50', name: 'แตงโม Black Beauty 50 กรัม', lot: 'L2611', qty: 3, unit: 'ซอง' }], note: 'หยิบจากชั้น A2' });
     S.acceptTask_(p4, { taskId: t4 });
     S.updateStatus_(p4, { taskId: t4, status: S.ST.PROBLEM, note: 'สินค้าในคลังไม่พอ เหลือ 1 ถุง' });
     S.acceptTask_(p4, { taskId: t5 });
@@ -122,7 +124,7 @@
     }).then(function (src) {
       var names = Object.keys(env);
       var exportList = ['api', 'doPost', 'SPREADSHEET_ID', 'SCHEMA', 'DEFAULT_SETTINGS', 'ST', 'createTask_', 'acceptTask_', 'updateStatus_',
-        'approveException_', 'today_', 'daysAgo_'];
+        'approveException_', 'addUsage_', 'today_', 'daysAgo_'];
       // eslint-disable-next-line no-new-func
       var factory = new Function(names.join(','), src + '\n;return {' + exportList.map(function (k) { return k + ':' + k; }).join(',') + '};');
       scope = factory.apply(null, names.map(function (k) { return env[k]; }));

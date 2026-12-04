@@ -16,6 +16,7 @@
     { id: 'reports', label: 'รายงาน', en: 'Reports', th: 'รายงาน', icon: 'report', group: 'ประวัติและรายงาน' },
     { id: 'dispatch-tasks', label: 'รายการงานแพ็ก', en: 'Packing tasks', th: 'งานแพ็ก', icon: 'clipboard', page: 'dispatchTasks', badge: true, group: 'งานแพ็กสินค้า' },
     { id: 'dispatch', label: 'สั่งงานแพ็ก', en: 'Assign task', th: 'ส่งงาน', icon: 'send', page: 'dispatchSend', mgr: true, group: 'งานแพ็กสินค้า' },
+    { id: 'dispatch-usage', label: 'บันทึกการใช้สินค้า', en: 'Product usage log', th: 'ใช้สินค้า', icon: 'note', page: 'dispatchUsage', group: 'งานแพ็กสินค้า' },
     { id: 'dispatch-board', label: 'ติดตามงาน', en: 'Task board', th: 'ภาพรวมงาน', icon: 'chart', page: 'dispatchBoard', mgr: true, badge: true, group: 'งานแพ็กสินค้า' },
     { id: 'germination', label: 'ผลตรวจความงอก', en: 'Germination test', th: 'ความงอก', icon: 'sprout', group: 'คุณภาพเมล็ดพันธุ์' },
     { id: 'settings', label: 'ตั้งค่า', en: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'], group: 'ระบบ' }

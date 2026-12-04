@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.03-bsko3';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.04-bsko4';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -54,12 +54,20 @@ const POOL_LABEL = 'ทุกคน';
 /** บริษัทในเครือ — ทุกงานต้องระบุว่าเป็นออเดอร์ของบริษัทใด */
 const COMPANIES = ['BSI', 'SPK', 'KSI', 'OBI'];
 const ROLE_LABEL = { admin: 'ผู้ดูแล', supervisor: 'หัวหน้างาน', packer: 'พนักงานแพ็ก' };
+/** ฐานข้อมูลลูกค้า / ผู้จำหน่าย (ชีตเดียวกับ BSKO Warehouse · อ่านอย่างเดียว) — ใช้เลือกลูกค้าตอนสั่งงานแพ็ก */
+const PARTNER_SPREADSHEET_ID = '1l5qMppMhd2rgIoq9_-NfnKSWboRxskHDYMRIBsaQH1g';
+const PARTNER_SHEETS = { CUSTOMER: 'รายละเอียดลูกค้า', SUPPLIER: 'รายละเอียดผู้จำหน่าย' };
+/** งานแพ็กเป็นงานส่วนกลาง: ไม่ระบุผู้รับผิดชอบ ทุกคนช่วยกันทำ — ผู้ร่วมทำงานนับจากประวัติการกระทำเหล่านี้ */
+const HELP_ACTIONS = { 'รับงาน': 1, 'เริ่มงาน': 1, 'เปลี่ยนสถานะ': 1, 'แนบรูป': 1, 'บันทึกการใช้สินค้า': 1 };
+/** บันทึกการใช้สินค้า — พนักงานแพ็กบันทึกสินค้าที่นำมาแพ็ก ให้ผู้ตัดสต๊อกตรวจย้อนหลัง (ไม่ลบ/ไม่แก้แถวเดิม · ยกเลิกได้พร้อมเหตุผล) */
+const USAGE_ST = { PENDING: 'รอตรวจ', CHECKED: 'ตรวจแล้ว', VOID: 'ยกเลิก' };
+const USAGE_MAX_ITEMS = 50;
 
 const SCHEMA = {
   Tasks: ['TaskId', 'CreatedAt', 'CreatedById', 'CreatedByName', 'AssigneeId', 'AssigneeName', 'RawText',
     'Priority', 'DueDate', 'Note', 'Status', 'StatusUpdatedAt', 'StatusUpdatedBy', 'AcceptedAt', 'PackedAt',
     'ProblemNote', 'ShippingStatus', 'ShippedAt', 'ShippedBy', 'ExceptionReason', 'ExceptionBy', 'ExceptionAt',
-    'CancelReason', 'PhotoFolderId', 'UpdatedAt', 'Version', 'Company'],
+    'CancelReason', 'PhotoFolderId', 'UpdatedAt', 'Version', 'Company', 'CustomerCode', 'CustomerName'],
   Employees: ['EmployeeId', 'Name', 'Role', 'PIN', 'Active', 'Email', 'LineUserId', 'LastLoginAt'],
   Task_Photos: ['PhotoId', 'TaskId', 'Category', 'FileId', 'ThumbFileId', 'FileUrl', 'UploadedById',
     'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt'],
@@ -69,6 +77,10 @@ const SCHEMA = {
   // ไฟล์/รูปที่ผู้สั่งงานแนบมากับออเดอร์ ให้พนักงานแพ็กเปิดดู
   Task_Files: ['FileRowId', 'TaskId', 'FileId', 'ThumbFileId', 'Name', 'MimeType', 'Size', 'FileUrl',
     'UploadedById', 'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt'],
+  // สินค้าที่พนักงานนำมาแพ็ก (1 แถว = 1 รายการสินค้า · BatchId = บันทึกครั้งเดียวกัน)
+  Usage_Log: ['UsageId', 'BatchId', 'CreatedAt', 'EmployeeId', 'EmployeeName', 'Company', 'TaskId', 'CustomerName',
+    'ProductCode', 'ProductName', 'Lot', 'Qty', 'Unit', 'Note', 'Status', 'CheckedBy', 'CheckedAt', 'CheckNote',
+    'VoidBy', 'VoidAt', 'VoidReason'],
   // ข้อผิดพลาดจากหน้าเว็บ (ช่วยหาสาเหตุเมื่อเปิดระบบไม่ได้)
   Client_Log: ['Timestamp', 'Version', 'Stage', 'Message', 'Detail', 'UserAgent']
 };
@@ -170,7 +182,12 @@ const ACTIONS = {
   uploadAttachment: uploadAttachment_,
   deleteAttachment: deleteAttachment_,
   getAttachment: getAttachment_,
-  pollEvents: pollEvents_
+  pollEvents: pollEvents_,
+  partners: partners_,
+  addUsage: addUsage_,
+  listUsage: listUsage_,
+  checkUsage: checkUsage_,
+  voidUsage: voidUsage_
 };
 
 /* ============================== Diagnostics ============================== */
@@ -344,12 +361,13 @@ function append_(name, obj) {
   const r = sh.getLastRow() + 1;
   sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
   delete MEMO_['tb:' + name];
+  if (name === 'Task_Status_Log') delete MEMO_.helpers;
   bumpRev_(name);
   if (name === 'Task_Status_Log') { try { CacheService.getScriptCache().put('logLast', String(r), 600); } catch (e) {} }
 }
 
 /* ---------- รุ่นข้อมูล (revision): เปลี่ยนทุกครั้งที่มีการบันทึกงาน/รูป/ไฟล์ → ใช้เป็นคีย์ cache ของข้อมูลที่อ่านบ่อย ---------- */
-const REV_SHEETS = { Tasks: 1, Task_Photos: 1, Task_Files: 1, Task_Status_Log: 1 };
+const REV_SHEETS = { Tasks: 1, Task_Photos: 1, Task_Files: 1, Task_Status_Log: 1, Usage_Log: 1 };
 function rev_() {
   if (MEMO_.rev) return MEMO_.rev;
   const cache = CacheService.getScriptCache();
@@ -602,13 +620,13 @@ function auth_(token) {
 
 function isMgr_(user) { return user.role === ROLE.ADMIN || user.role === ROLE.SUP; }
 function requireMgr_(user) { if (!isMgr_(user)) throw err_('เฉพาะผู้ดูแลหรือหัวหน้างานเท่านั้น'); }
-/** ทุกคนมองเห็นออเดอร์ทั้งหมดได้ (อ่านอย่างเดียว) — การแก้ไข/อัปเดตสถานะยังจำกัดเฉพาะผู้รับงาน */
+/** งานส่วนกลาง: ทุกคนเห็นทุกงาน และช่วยกันทำ/แนบรูปได้ทุกงานที่เริ่มแล้วและยังไม่เสร็จ */
 function canSee_(user, r) { return true; }
 function canUpload_(user, r) {
   const st = s_(r.Status);
   if (st === ST.CANCELLED) return false;
   if (isMgr_(user)) return true;
-  return s_(r.AssigneeId) === user.id && st !== ST.WAITING && st !== ST.PACKED;
+  return st !== ST.WAITING && st !== ST.PACKED;
 }
 
 /* ============================== Data shaping ============================== */
@@ -654,11 +672,32 @@ function taskOut_(r, ctx, full) {
     exceptionReason: s_(r.ExceptionReason), exceptionBy: s_(r.ExceptionBy), exceptionAt: s_(r.ExceptionAt),
     cancelReason: s_(r.CancelReason), updatedAt: s_(r.UpdatedAt), version: Number(r.Version) || 1,
     photoCounts: counts, missing: missing, overdue: isOverdue_(r, ctx.today),
-    attachCount: (ctx.files && ctx.files[r.TaskId]) || 0
+    attachCount: (ctx.files && ctx.files[r.TaskId]) || 0,
+    customerCode: s_(r.CustomerCode), customerName: s_(r.CustomerName),
+    helpers: helpersOf_(r, ctx.helpers)
   };
 }
 
-function ctx_() { return { counts: photoIndex_(), files: fileIndex_(), required: requiredCats_(), today: today_() }; }
+/** ผู้ร่วมทำงานต่องาน (จากประวัติ) — taskId → [{id, name}] เรียงตามลำดับที่เข้ามาช่วย */
+function helperIndex_() {
+  if (MEMO_.helpers) return MEMO_.helpers;
+  const idx = {};
+  table_('Task_Status_Log').rows.forEach(function (l) {
+    if (!l.TaskId || !HELP_ACTIONS[s_(l.Action)] || !s_(l.ActorId)) return;
+    const list = idx[l.TaskId] || (idx[l.TaskId] = []);
+    if (!list.some(function (x) { return x.id === s_(l.ActorId); })) list.push({ id: s_(l.ActorId), name: s_(l.ActorName) });
+  });
+  return (MEMO_.helpers = idx);
+}
+function helpersOf_(r, idx) {
+  const list = ((idx && idx[r.TaskId]) || []).slice();
+  // งานเดิมที่เคยระบุผู้รับผิดชอบ → นับเป็นผู้ร่วมทำงานด้วย
+  const aid = s_(r.AssigneeId);
+  if (aid && !list.some(function (x) { return x.id === aid; })) list.unshift({ id: aid, name: s_(r.AssigneeName) });
+  return list;
+}
+
+function ctx_() { return { counts: photoIndex_(), files: fileIndex_(), helpers: helperIndex_(), required: requiredCats_(), today: today_() }; }
 
 function findTask_(t, id) {
   const r = t.rows.filter(function (x) { return s_(x.TaskId) === String(id || ''); })[0];
@@ -793,15 +832,20 @@ function listBoard_(f) {
     const d = s_(r.CreatedAt).slice(0, 10);
     if (from && d < from) return false;
     if (to && d > to) return false;
-    if (f.assigneeId === POOL_ID) { if (s_(r.AssigneeId)) return false; }
-    else if (f.assigneeId && s_(r.AssigneeId) !== f.assigneeId) return false;
     if (f.shipping && (s_(r.ShippingStatus) || SHIP.NO) !== f.shipping) return false;
     if (q) {
-      const hay = [r.RawText, r.Note, r.AssigneeName, r.CreatedByName, r.ProblemNote, r.Status, r.Company].map(s_).join('\n').toLowerCase();
+      const hay = [r.RawText, r.Note, r.AssigneeName, r.CreatedByName, r.ProblemNote, r.Status, r.Company, r.CustomerName, r.CustomerCode]
+        .map(s_).join('\n').toLowerCase() + '\n' + helpersOf_(r, ctx.helpers).map(function (h) { return h.name; }).join('\n').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
-  }).map(function (r) { return taskOut_(r, ctx, false); });
+  }).map(function (r) { return taskOut_(r, ctx, false); })
+    // ตัวกรองพนักงาน = งานที่คนนั้นร่วมทำ · POOL_ID = งานที่ยังไม่มีใครเริ่ม
+    .filter(function (o) {
+      if (f.assigneeId === POOL_ID) return !o.helpers.length;
+      if (f.assigneeId) return o.helpers.some(function (h) { return h.id === f.assigneeId; });
+      return true;
+    });
 
   // สรุปแยกบริษัท (ไม่ขึ้นกับบริษัทที่เลือก เพื่อให้เห็นภาพรวมทุกบริษัทเสมอ)
   const byCompany = COMPANIES.map(function (c) { return { code: c, total: 0, open: 0, problem: 0, packed: 0 }; });
@@ -818,13 +862,14 @@ function listBoard_(f) {
   const byEmp = {};
   base.forEach(function (o) {
     if (o.status === ST.CANCELLED) { sum.cancelled++; return; }
-    const key = o.assigneeId || POOL_ID;
-    const e = byEmp[key] || (byEmp[key] = {
-      id: key, name: o.assigneeId ? o.assigneeName : 'รอคนรับ (ทุกคน)', total: 0, waiting: 0, inprogress: 0, packed: 0, problem: 0, overdue: 0
-    });
-    sum.total++; e.total++;
-    ['waiting', 'inprogress', 'packed', 'problem', 'overdue'].forEach(function (k) {
-      if (matchStatus_(o, k)) { sum[k]++; e[k]++; }
+    sum.total++;
+    ['waiting', 'inprogress', 'packed', 'problem', 'overdue'].forEach(function (k) { if (matchStatus_(o, k)) sum[k]++; });
+    // การมีส่วนร่วมรายบุคคล: 1 งานนับให้ทุกคนที่ช่วยกันทำ
+    const people = o.helpers.length ? o.helpers : [{ id: POOL_ID, name: 'ยังไม่มีคนเริ่ม' }];
+    people.forEach(function (h) {
+      const e = byEmp[h.id] || (byEmp[h.id] = { id: h.id, name: h.name, total: 0, waiting: 0, inprogress: 0, packed: 0, problem: 0, overdue: 0 });
+      e.total++;
+      ['waiting', 'inprogress', 'packed', 'problem', 'overdue'].forEach(function (k) { if (matchStatus_(o, k)) e[k]++; });
     });
   });
 
@@ -867,13 +912,12 @@ function getTaskFresh_(user, p) {
       return {
         id: s_(x.PhotoId), category: s_(x.Category), uploadedById: s_(x.UploadedById),
         uploadedByName: s_(x.UploadedByName), uploadedAt: s_(x.UploadedAt),
-        canDelete: st !== ST.CANCELLED && (isMgr_(user) ||
-          (mine && s_(r.AssigneeId) === user.id && st !== ST.PACKED))
+        canDelete: st !== ST.CANCELLED && (isMgr_(user) || (mine && st !== ST.PACKED))
       };
     });
   const counts = {};
   photos.forEach(function (x) { counts[x.category] = (counts[x.category] || 0) + 1; });
-  const c = { counts: {}, required: requiredCats_(), today: today_() };
+  const c = { counts: {}, required: requiredCats_(), today: today_(), helpers: helperIndex_() };
   c.counts[r.TaskId] = counts;
   const log = table_('Task_Status_Log').rows
     .filter(function (x) { return s_(x.TaskId) === s_(r.TaskId); })
@@ -888,6 +932,7 @@ function getTaskFresh_(user, p) {
   // รูปย่อแนบใน getTask_ จาก cache (ไม่อ่าน Drive) — ที่เหลือหน้าเว็บค่อยขอผ่าน getThumbs
   return {
     task: taskOut_(r, c, true), photos: photos, files: files, log: log,
+    usage: usageRows_().filter(function (u) { return s_(u.TaskId) === s_(r.TaskId); }).map(function (u) { return usageOut_(u, user); }),
     canUpload: canUpload_(user, r), canAttach: isMgr_(user) && s_(r.Status) !== ST.CANCELLED, thumbs: {}
   };
 }
@@ -1015,11 +1060,20 @@ function cleanCompany_(v) {
   return v;
 }
 
+/** ลูกค้าของงาน (เลือกจากชีตลูกค้า/ผู้จำหน่าย หรือพิมพ์ชื่อเอง) */
+function cleanCustomer_(p) {
+  const name = String(p.customerName == null ? '' : p.customerName).replace(/\s+/g, ' ').trim().slice(0, 200);
+  const code = name ? String(p.customerCode == null ? '' : p.customerCode).replace(/\s+/g, '').trim().slice(0, 40) : '';
+  return { code: code, name: name };
+}
+
 function createTask_(user, p) {
   requireMgr_(user);
   const text = checkText_(p.rawText);
   const company = cleanCompany_(p.company);
-  const assignee = pickAssignee_(p.assigneeId);
+  // งานส่วนกลางเสมอ: ไม่ระบุผู้รับผิดชอบ ทุกคนช่วยกันรับผิดชอบ
+  const assignee = pickAssignee_('');
+  const customer = cleanCustomer_(p);
   const priority = cleanPriority_(p.priority), due = cleanDue_(p.dueDate);
   let created = false;
   // ตรวจคำขอซ้ำภายใน lock — กดส่งซ้ำ / เน็ตหลุดแล้วส่งใหม่ จะไม่เกิดงานซ้ำ
@@ -1028,44 +1082,45 @@ function createTask_(user, p) {
       const id = newId_('T');
       const now = now_();
       ensureHeader_('Tasks', 'Company');
+      ensureHeader_('Tasks', 'CustomerCode');
+      ensureHeader_('Tasks', 'CustomerName');
       append_('Tasks', {
         TaskId: id, Company: company, CreatedAt: now, CreatedById: user.id, CreatedByName: user.name,
-        AssigneeId: assignee.id, AssigneeName: assignee.pool ? '' : assignee.name, RawText: text,
+        AssigneeId: '', AssigneeName: '', RawText: text,
+        CustomerCode: customer.code, CustomerName: customer.name,
         Priority: priority, DueDate: due, Note: String(p.note || '').trim(),
         Status: ST.WAITING, StatusUpdatedAt: now, StatusUpdatedBy: user.name,
         ShippingStatus: SHIP.NO, UpdatedAt: now, Version: 1
       });
-      log_(id, user, 'สร้างงาน', '', ST.WAITING, assignee, '');
+      log_(id, user, 'สร้างงาน', '', ST.WAITING, assignee, customer.name ? 'ลูกค้า: ' + customer.name + (customer.code ? ' (' + customer.code + ')' : '') : '');
       created = true;
       return { taskId: id, assigneeName: assignee.name };
     });
   });
   if (created) {
-    notify_(notifyTargets_(assignee), '[' + company + '] ' + (assignee.pool ? 'งานแพ็กใหม่ (ใครรับก่อนได้งาน) จาก ' : 'งานแพ็กใหม่จาก ') + user.name,
-      (priority !== 'ปกติ' ? '[' + priority + '] ' : '') + text.slice(0, 400));
+    notify_(notifyTargets_(assignee), '[' + company + '] งานแพ็กใหม่ (ช่วยกันรับผิดชอบ) จาก ' + user.name,
+      (priority !== 'ปกติ' ? '[' + priority + '] ' : '') + (customer.name ? 'ลูกค้า: ' + customer.name + '\n' : '') + text.slice(0, 400));
   }
   return res;
 }
 
 /**
- * รับงาน — คนกดรับมีได้เพียงคนเดียว (ตรวจภายใน lock)
- * งานที่ส่งให้ทุกคน: ใครกดก่อนได้งาน | งานที่ระบุชื่อ: เฉพาะคนนั้น
+ * เริ่มงาน — งานส่วนกลาง ใครเริ่มก็ได้ และคนอื่นช่วยกันทำต่อได้ทันที (ไม่ผูกงานกับคนใดคนหนึ่ง)
+ * มีคนเริ่มไปแล้ว → คืนรายละเอียดงานล่าสุด (ไม่ถือเป็นข้อผิดพลาด) · ตรวจสถานะภายใน lock กันเริ่มซ้ำ
  */
 function acceptTask_(user, p) {
-  let from = '';
-  mutateTask_(user, { taskId: p.taskId }, function (r) {
-    from = s_(r.Status);
-    const owner = s_(r.AssigneeId);
-    if (from !== ST.WAITING) {
-      throw err_(owner === user.id ? 'คุณรับงานนี้ไปแล้ว'
-        : 'งานนี้ถูก ' + (s_(r.AssigneeName) || 'ผู้อื่น') + ' รับไปแล้ว', 'TAKEN');
-    }
-    if (owner && owner !== user.id) throw err_('งานนี้มอบหมายให้ ' + s_(r.AssigneeName) + ' เท่านั้น', 'TAKEN');
-    const now = now_();
-    r.AssigneeId = user.id; r.AssigneeName = user.name;
-    r.Status = ST.ACCEPTED; r.AcceptedAt = now; r.StatusUpdatedAt = now; r.StatusUpdatedBy = user.name;
-    log_(r.TaskId, user, 'รับงาน', from, ST.ACCEPTED, user, owner ? '' : 'รับจากงานส่วนกลาง');
-  });
+  try {
+    mutateTask_(user, { taskId: p.taskId }, function (r) {
+      const from = s_(r.Status);
+      if (from === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
+      if (from !== ST.WAITING) throw err_('งานนี้เริ่มแล้ว', 'STARTED');
+      const now = now_();
+      r.Status = ST.ACCEPTED; r.AcceptedAt = now; r.StatusUpdatedAt = now; r.StatusUpdatedBy = user.name;
+      log_(r.TaskId, user, 'เริ่มงาน', from, ST.ACCEPTED, null, '');
+    });
+  } catch (e) {
+    if (e.code !== 'STARTED') throw e;
+  }
   return getTask_(user, p);
 }
 
@@ -1079,8 +1134,7 @@ function updateStatus_(user, p) {
     const from = s_(r.Status);
     if (from === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
     if (!isMgr_(user)) {
-      if (s_(r.AssigneeId) !== user.id) throw err_('งานนี้ไม่ได้มอบหมายให้คุณ');
-      if (from === ST.WAITING) throw err_('กรุณากด "รับงาน" ก่อน');
+      if (from === ST.WAITING) throw err_('กรุณากด "เริ่มงาน" ก่อน');
       if (from === ST.PACKED) throw err_('งานแพ็กเสร็จแล้ว หากต้องแก้ไขกรุณาแจ้งหัวหน้างาน');
     }
     if (from === to) throw err_('สถานะเป็น "' + to + '" อยู่แล้ว');
@@ -1106,8 +1160,8 @@ function updateStatus_(user, p) {
     log_(r.TaskId, user, 'เปลี่ยนสถานะ', from, to, null, note);
     if (to === ST.PROBLEM || to === ST.PACKED) {
       notifyMgr = {
-        subject: (to === ST.PROBLEM ? '⚠️ งานพบปัญหา' : '✅ แพ็กเสร็จแล้ว') + ' — ' + s_(r.AssigneeName),
-        body: (note ? 'รายละเอียด: ' + note + '\n\n' : '') + s_(r.RawText).slice(0, 300)
+        subject: (to === ST.PROBLEM ? '⚠️ งานพบปัญหา' : '✅ แพ็กเสร็จแล้ว') + ' — ' + user.name,
+        body: (s_(r.CustomerName) ? 'ลูกค้า: ' + s_(r.CustomerName) + '\n' : '') + (note ? 'รายละเอียด: ' + note + '\n\n' : '') + s_(r.RawText).slice(0, 300)
       };
     }
   });
@@ -1118,8 +1172,16 @@ function updateStatus_(user, p) {
 function editTask_(user, p) {
   requireMgr_(user);
   if (p.company !== undefined) withLock_(function () { ensureHeader_('Tasks', 'Company'); });
+  if (p.customerName !== undefined) withLock_(function () { ensureHeader_('Tasks', 'CustomerCode'); ensureHeader_('Tasks', 'CustomerName'); });
   mutateTask_(user, p, function (r) {
     const changes = [];
+    if (p.customerName !== undefined) {
+      const c = cleanCustomer_(p);
+      if (c.name !== s_(r.CustomerName) || c.code !== s_(r.CustomerCode)) {
+        changes.push('ลูกค้า: ' + (s_(r.CustomerName) || '-') + ' → ' + (c.name || '-') + (c.code ? ' (' + c.code + ')' : ''));
+        r.CustomerName = c.name; r.CustomerCode = c.code;
+      }
+    }
     if (p.company !== undefined) {
       const v = cleanCompany_(p.company);
       if (v !== s_(r.Company)) { changes.push('บริษัท: ' + (s_(r.Company) || '-') + ' → ' + v); r.Company = v; }
@@ -1239,9 +1301,9 @@ function uploadPhotoOnce_(user, p) {
   const thumb = parseDataUrl_(p.thumb, 'thumb_' + base + '.jpg');
 
   // ตรวจสิทธิ์ก่อนสร้างโฟลเดอร์ แล้วใช้โฟลเดอร์งานเดียวกับไฟล์แนบ (ชื่อโฟลเดอร์รูปแบบเดียวกัน)
-  if (!canUpload_(user, findTask_(table_('Tasks'), p.taskId))) throw err_('ไม่สามารถแนบรูปได้ (ต้องรับงานก่อน และงานต้องยังไม่แพ็กเสร็จ)');
+  if (!canUpload_(user, findTask_(table_('Tasks'), p.taskId))) throw err_('ไม่สามารถแนบรูปได้ (ต้องเริ่มงานก่อน และงานต้องยังไม่แพ็กเสร็จ)');
   const tf = taskFolder_(p.taskId);
-  if (!canUpload_(user, tf.row)) throw err_('ไม่สามารถแนบรูปได้ (ต้องรับงานก่อน และงานต้องยังไม่แพ็กเสร็จ)');
+  if (!canUpload_(user, tf.row)) throw err_('ไม่สามารถแนบรูปได้ (ต้องเริ่มงานก่อน และงานต้องยังไม่แพ็กเสร็จ)');
   const info = { taskId: s_(tf.row.TaskId) };
   const folder = tf.folder;
   const f1 = folder.createFile(full);
@@ -1269,8 +1331,7 @@ function deletePhoto_(user, p) {
     if (!ph || truthy_(ph.Deleted)) throw err_('ไม่พบรูปนี้ หรือถูกลบไปแล้ว');
     const r = findTask_(table_('Tasks'), ph.TaskId);
     const st = s_(r.Status);
-    const allowed = st !== ST.CANCELLED && (isMgr_(user) ||
-      (s_(ph.UploadedById) === user.id && s_(r.AssigneeId) === user.id && st !== ST.PACKED));
+    const allowed = st !== ST.CANCELLED && (isMgr_(user) || (s_(ph.UploadedById) === user.id && st !== ST.PACKED));
     if (!allowed) throw err_('คุณไม่มีสิทธิ์ลบรูปนี้');
     ph.Deleted = 'TRUE'; ph.DeletedBy = user.name; ph.DeletedAt = now_();
     save_(pt, ph);
@@ -1396,6 +1457,258 @@ function pollEvents_(user, p) {
   return out;
 }
 
+/* ============================== ลูกค้า / ผู้จำหน่าย ============================== */
+/* อ่านชีตแบบบล็อก (A รหัส · B ชื่อ · C หัวข้อ · D… ค่า) — ตรรกะเดียวกับ BSKO Warehouse (backend/Transactions.gs) */
+
+const PARTNER_MAX_COLS_ = 8;
+function partnerFieldOf_(label) {
+  const l = String(label || '').replace(/[:：]/g, '').trim().toLowerCase();
+  if (!l) return null;
+  if (l.indexOf('ที่อยู่') >= 0 || l.indexOf('address') >= 0) return 'address';
+  if (l.indexOf('โทร') >= 0 || l.indexOf('tel') >= 0 || l.indexOf('phone') >= 0 || l.indexOf('มือถือ') >= 0) return 'phone';
+  if (l.indexOf('ภาษี') >= 0 || l.indexOf('tax') >= 0) return 'taxId';
+  if (l.indexOf('สาขา') >= 0 || l.indexOf('branch') >= 0) return 'branch';
+  return 'note';
+}
+function partnerCleanPhone_(v) {
+  v = String(v || '').trim();
+  if (!v || /^#/.test(v)) return '';
+  if (/^-?\d+(\.\d+)?E[+-]?\d+$/i.test(v)) return '';
+  return v.replace(/^[-=]+/, '').trim();
+}
+function partnerCleanTax_(v) {
+  const d = String(v || '').replace(/[\s\-]/g, '');
+  if (/^\d{12}$/.test(d)) return '0' + d;
+  return /^\d{13}$/.test(d) ? d : String(v || '').trim();
+}
+const PARTNER_JUNK_RE_ = (function () {
+  const tail = 'การชำระเงิน'; let re = '';
+  for (let i = tail.length - 1; i >= 0; i--) re = '(?:' + tail.charAt(i) + re + ')?';
+  return new RegExp('เงื่อนไข' + re, 'g');
+})();
+function partnerCleanAddress_(v) {
+  return String(v || '').replace(PARTNER_JUNK_RE_, ' ')
+    .replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '');
+}
+function parsePartnerBlocks_(rows) {
+  const out = [], seen = {}; let cur = null, last = null;
+  rows.forEach(function (r) {
+    const code = s_(r[0]).trim(), name = s_(r[1]).trim(), label = s_(r[2]).trim();
+    if (/^รหัส/.test(code) || /^code$/i.test(code)) { cur = null; last = null; return; }
+    const vals = [];
+    for (let c = 3; c < r.length; c++) {
+      const v = s_(r[c]).trim();
+      if (v && !/^#(ERROR|REF|N\/A|VALUE|NAME|DIV)/i.test(v)) vals.push(v);
+    }
+    if (code) {
+      const k = code.toUpperCase();
+      if (seen[k]) cur = seen[k];
+      else { cur = { code: code, name: name, address: '', phone: '', taxId: '', branch: '', note: '' }; out.push(cur); seen[k] = cur; }
+      last = null;
+    } else if (cur && name && !cur.name) cur.name = name;
+    if (!cur) return;
+    const f = partnerFieldOf_(label) || last;
+    if (!f) return;
+    if (label) last = f;
+    vals.forEach(function (v) {
+      let g = f;
+      if (/@/.test(v) || (f === 'taxId' && !/^[\d\s\-]+$/.test(v))) g = 'note';
+      if (g === 'phone') v = partnerCleanPhone_(v);
+      if (!v) return;
+      cur[g] = cur[g] ? cur[g] + (g === 'address' ? ' ' : ', ') + v : v;
+    });
+  });
+  return out.filter(function (x) { return x.code && x.name; }).map(function (x) {
+    x.name = x.name.replace(/\s+/g, ' ').replace(/[,\s]+$/, '').trim();
+    x.address = partnerCleanAddress_(x.address);
+    x.taxId = partnerCleanTax_(x.taxId);
+    Object.keys(x).forEach(function (k) { x[k] = String(x[k]).replace(/\s+/g, ' ').trim().substr(0, k === 'address' ? 300 : 160); });
+    return x;
+  });
+}
+/** รายชื่อลูกค้า + ผู้จำหน่าย (ทั้ง 2 ชีต) สำหรับช่องเลือกลูกค้าตอนสั่งงาน — เฉพาะหัวหน้างาน/ผู้ดูแล · cache 6 ชม. */
+function partners_(user, p) {
+  requireMgr_(user);
+  const key = 'partners_v2';
+  if (!p.force) { const hit = cacheGet_(key); if (hit) return hit; }
+  let book;
+  try { book = SpreadsheetApp.openById(PARTNER_SPREADSHEET_ID); }
+  catch (e) { throw err_('เปิดชีตรายละเอียดลูกค้า / ผู้จำหน่ายไม่ได้: ' + (e && e.message || e)); }
+  const read = function (name) {
+    const sh = book.getSheetByName(name);
+    if (!sh || sh.getLastRow() < 1) return [];
+    const rg = sh.getRange(1, 1, sh.getLastRow(), Math.min(PARTNER_MAX_COLS_, Math.max(4, sh.getLastColumn())));
+    return parsePartnerBlocks_(rg.getDisplayValues ? rg.getDisplayValues() : rg.getValues());
+  };
+  const out = { customers: read(PARTNER_SHEETS.CUSTOMER), suppliers: read(PARTNER_SHEETS.SUPPLIER), loadedAt: now_() };
+  cachePut_(key, out, 21600);
+  return out;
+}
+
+/* ============================== บันทึกการใช้สินค้า ============================== */
+
+function usageRows_() {
+  if (!hasSheet_('Usage_Log')) return [];
+  return table_('Usage_Log').rows.filter(function (u) { return u.UsageId; });
+}
+function usageOut_(u, user) {
+  const st = s_(u.Status) || USAGE_ST.PENDING;
+  const own = s_(u.EmployeeId) === user.id;
+  return {
+    id: s_(u.UsageId), batchId: s_(u.BatchId), at: s_(u.CreatedAt), empId: s_(u.EmployeeId), empName: s_(u.EmployeeName),
+    company: s_(u.Company), taskId: s_(u.TaskId), customer: s_(u.CustomerName),
+    code: s_(u.ProductCode), name: s_(u.ProductName), lot: s_(u.Lot), qty: Number(u.Qty) || 0, unit: s_(u.Unit), note: s_(u.Note),
+    status: st, checkedBy: s_(u.CheckedBy), checkedAt: s_(u.CheckedAt), checkNote: s_(u.CheckNote),
+    voidBy: s_(u.VoidBy), voidAt: s_(u.VoidAt), voidReason: s_(u.VoidReason),
+    // ยกเลิกได้เฉพาะรายการที่ยังไม่ตรวจ: เจ้าของรายการภายในวันเดียวกัน หรือหัวหน้างาน
+    canVoid: st === USAGE_ST.PENDING && (isMgr_(user) || (own && s_(u.CreatedAt).slice(0, 10) === today_()))
+  };
+}
+function cleanQty_(v) {
+  const n = Number(String(v == null ? '' : v).replace(/,/g, ''));
+  if (!isFinite(n) || n <= 0) throw err_('จำนวนต้องมากกว่า 0');
+  if (n > 1e7) throw err_('จำนวนมากเกินไป');
+  return Math.round(n * 1000) / 1000;
+}
+
+/** บันทึกสินค้าที่นำมาแพ็ก (หลายรายการต่อครั้ง) — ทุกคนที่เข้าสู่ระบบบันทึกได้ · requestId กันบันทึกซ้ำ */
+function addUsage_(user, p) {
+  const company = cleanCompany_(p.company);
+  const raw = Array.isArray(p.items) ? p.items : [];
+  if (!raw.length) throw err_('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ');
+  if (raw.length > USAGE_MAX_ITEMS) throw err_('บันทึกได้ครั้งละไม่เกิน ' + USAGE_MAX_ITEMS + ' รายการ');
+  const items = raw.map(function (it, i) {
+    const code = String(it && it.code || '').trim().slice(0, 60);
+    const name = String(it && it.name || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!code && !name) throw err_('รายการที่ ' + (i + 1) + ': กรุณาเลือกสินค้า');
+    let qty;
+    try { qty = cleanQty_(it.qty); } catch (e) { throw err_('รายการที่ ' + (i + 1) + ': ' + e.message); }
+    return { code: code, name: name || code, lot: String(it.lot || '').trim().toUpperCase().slice(0, 60), qty: qty, unit: String(it.unit || '').trim().slice(0, 30) };
+  });
+  const note = String(p.note || '').trim().slice(0, 500);
+  const taskId = String(p.taskId || '').trim();
+  return withLock_(function () {
+    return once_(user, p, function () {
+      let customer = '';
+      if (taskId) {
+        const r = findTask_(table_('Tasks'), taskId);
+        if (s_(r.Status) === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
+        customer = s_(r.CustomerName);
+      }
+      ensureSheet_('Usage_Log');
+      const batch = newId_('U'), now = now_();
+      const rows = items.map(function (it, i) {
+        return {
+          UsageId: batch + '-' + (i + 1), BatchId: batch, CreatedAt: now, EmployeeId: user.id, EmployeeName: user.name,
+          Company: company, TaskId: taskId, CustomerName: customer, ProductCode: it.code, ProductName: it.name,
+          Lot: it.lot, Qty: it.qty, Unit: it.unit, Note: note, Status: USAGE_ST.PENDING
+        };
+      });
+      appendMany_('Usage_Log', rows);
+      if (taskId) {
+        log_(taskId, user, 'บันทึกการใช้สินค้า', '', '', null, items.map(function (it) {
+          return (it.code ? it.code + ' ' : '') + it.name + (it.lot ? ' · Lot ' + it.lot : '') + ' × ' + it.qty + (it.unit ? ' ' + it.unit : '');
+        }).join('\n'));
+      }
+      return { batchId: batch, count: rows.length };
+    });
+  });
+}
+
+/** เขียนหลายแถวในครั้งเดียว */
+function appendMany_(name, objs) {
+  if (!objs.length) return;
+  const sh = sheet_(name);
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const rows = objs.map(function (o) { return headers.map(function (h) { return toCell_(o[h]); }); });
+  const r = sh.getLastRow() + 1;
+  sh.getRange(r, 1, rows.length, headers.length).setNumberFormat('@').setValues(rows);
+  delete MEMO_['tb:' + name];
+  bumpRev_(name);
+}
+
+/** ประวัติการใช้สินค้า — ทุกคนดูได้ (ตรวจสอบย้อนหลัง) · ตัวกรอง: ช่วงวันที่ บริษัท สถานะ พนักงาน งาน คำค้น */
+function listUsage_(user, f) {
+  f = f || {};
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(f.dateFrom || '') ? f.dateFrom : daysAgo_(6);
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(f.dateTo || '') ? f.dateTo : today_();
+  const company = COMPANIES.indexOf(f.company) >= 0 ? f.company : '';
+  const q = String(f.q || '').trim().toLowerCase();
+  const list = usageRows_().filter(function (u) {
+    const d = s_(u.CreatedAt).slice(0, 10);
+    if (!f.taskId && (d < from || d > to)) return false;
+    if (f.taskId && s_(u.TaskId) !== f.taskId) return false;
+    if (company && s_(u.Company) !== company) return false;
+    if (f.employeeId && s_(u.EmployeeId) !== f.employeeId) return false;
+    if (f.status && (s_(u.Status) || USAGE_ST.PENDING) !== f.status) return false;
+    if (q) {
+      const hay = [u.ProductCode, u.ProductName, u.Lot, u.EmployeeName, u.CustomerName, u.TaskId, u.Note, u.BatchId].map(s_).join('\n').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }).map(function (u) { return usageOut_(u, user); })
+    .sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : (a.id < b.id ? -1 : 1); });
+  // สรุปยอดรวมต่อสินค้า (ไม่นับรายการที่ยกเลิก)
+  const tot = {};
+  list.forEach(function (u) {
+    if (u.status === USAGE_ST.VOID) return;
+    const k = u.company + '|' + u.code + '|' + u.unit;
+    const t = tot[k] || (tot[k] = { company: u.company, code: u.code, name: u.name, unit: u.unit, qty: 0, lines: 0, pending: 0 });
+    t.qty = Math.round((t.qty + u.qty) * 1000) / 1000; t.lines++;
+    if (u.status === USAGE_ST.PENDING) t.pending++;
+  });
+  const people = {};
+  usageRows_().forEach(function (u) { if (s_(u.EmployeeId)) people[s_(u.EmployeeId)] = s_(u.EmployeeName); });
+  return {
+    dateFrom: from, dateTo: to, matched: list.length, rows: list.slice(0, 1000),
+    totals: Object.keys(tot).map(function (k) { return tot[k]; }).sort(function (a, b) { return a.code < b.code ? -1 : 1; }),
+    employees: Object.keys(people).map(function (id) { return { id: id, name: people[id] }; }),
+    statuses: USAGE_ST, canCheck: isMgr_(user)
+  };
+}
+
+/** ผู้ตัดสต๊อก (หัวหน้างาน/ผู้ดูแล) ทำเครื่องหมาย "ตรวจแล้ว" หรือยกเลิกการตรวจ — บันทึกชื่อและเวลาทุกครั้ง */
+function checkUsage_(user, p) {
+  requireMgr_(user);
+  const ids = (Array.isArray(p.ids) ? p.ids : []).map(String).slice(0, 1000);
+  if (!ids.length) throw err_('กรุณาเลือกรายการ');
+  const undo = !!p.undo;
+  const note = String(p.note || '').trim().slice(0, 300);
+  return withLock_(function () {
+    ensureSheet_('Usage_Log');
+    const t = table_('Usage_Log');
+    const want = {}; ids.forEach(function (id) { want[id] = 1; });
+    let n = 0;
+    t.rows.forEach(function (u) {
+      if (!want[s_(u.UsageId)]) return;
+      const st = s_(u.Status) || USAGE_ST.PENDING;
+      if (undo ? st !== USAGE_ST.CHECKED : st !== USAGE_ST.PENDING) return;
+      if (undo) { u.Status = USAGE_ST.PENDING; u.CheckNote = 'ยกเลิกการตรวจโดย ' + user.name + ' ' + now_() + (s_(u.CheckedBy) ? ' (เดิม: ' + s_(u.CheckedBy) + ' ' + s_(u.CheckedAt) + ')' : ''); u.CheckedBy = ''; u.CheckedAt = ''; }
+      else { u.Status = USAGE_ST.CHECKED; u.CheckedBy = user.name; u.CheckedAt = now_(); u.CheckNote = note; }
+      save_(t, u); n++;
+    });
+    if (!n) throw err_(undo ? 'ไม่มีรายการที่ตรวจแล้วในที่เลือก' : 'ไม่มีรายการที่รอตรวจในที่เลือก');
+    return { count: n };
+  });
+}
+
+/** ยกเลิกรายการ (ไม่ลบแถว) — ต้องระบุเหตุผล */
+function voidUsage_(user, p) {
+  const reason = String(p.reason || '').trim().slice(0, 300);
+  if (!reason) throw err_('กรุณาระบุเหตุผลการยกเลิก');
+  return withLock_(function () {
+    ensureSheet_('Usage_Log');
+    const t = table_('Usage_Log');
+    const u = t.rows.filter(function (x) { return s_(x.UsageId) === String(p.id || ''); })[0];
+    if (!u) throw err_('ไม่พบรายการนี้');
+    if (!usageOut_(u, user).canVoid) throw err_((s_(u.Status) || USAGE_ST.PENDING) !== USAGE_ST.PENDING ? 'รายการนี้' + s_(u.Status) + ' — ยกเลิกไม่ได้' : 'ยกเลิกได้เฉพาะรายการของคุณที่บันทึกวันนี้ (หรือให้หัวหน้างานยกเลิก)');
+    u.Status = USAGE_ST.VOID; u.VoidBy = user.name; u.VoidAt = now_(); u.VoidReason = reason;
+    save_(t, u);
+    if (s_(u.TaskId)) log_(s_(u.TaskId), user, 'ยกเลิกบันทึกการใช้สินค้า', '', '', null, s_(u.ProductCode) + ' ' + s_(u.ProductName) + ' × ' + s_(u.Qty) + ' ' + s_(u.Unit) + '\nเหตุผล: ' + reason);
+    return usageOut_(u, user);
+  });
+}
+
 /* ============================== Dashboard summary ============================== */
 
 /**
@@ -1420,6 +1733,9 @@ function summary_() {
   COMPANIES.forEach(function (c) { by[c] = blank(); });
   const load = {}; let pool = 0;
   const cutoff30 = daysAgo_(30);
+  const helpers = helperIndex_();
+  const names = {};
+  activeEmployees_().forEach(function (e) { names[e.id] = e.name; });
 
   table_('Tasks').rows.forEach(function (r) {
     if (!r.TaskId) return;
@@ -1449,9 +1765,10 @@ function summary_() {
       if (mins !== null && mins < 24 * 60) o.packMin.push(mins);
     });
     if (!done) {
-      const id = s_(r.AssigneeId);
-      if (!id) pool++;
-      else load[id] = (load[id] || 0) + 1;
+      // งานส่วนกลาง: ยังไม่มีคนเริ่ม = รอคนเริ่ม · งานที่เริ่มแล้วนับให้ทุกคนที่ร่วมทำ
+      const hs = helpersOf_(r, helpers);
+      if (st === ST.WAITING || !hs.length) pool++;
+      else hs.forEach(function (h) { load[h.id] = (load[h.id] || 0) + 1; if (!names[h.id]) names[h.id] = h.name; });
     }
   });
 
@@ -1463,8 +1780,6 @@ function summary_() {
   const fin = function (o) { o.packMinutes = median(o.packMin); o.packSample = o.packMin.length; delete o.packMin; return o; };
   fin(all); COMPANIES.forEach(function (c) { fin(by[c]); });
 
-  const names = {};
-  activeEmployees_().forEach(function (e) { names[e.id] = e.name; });
   const workload = Object.keys(load).map(function (id) { return { name: names[id] || 'ไม่ทราบชื่อ', open: load[id] }; })
     .sort(function (a, b) { return b.open - a.open; }).slice(0, 8);
 
