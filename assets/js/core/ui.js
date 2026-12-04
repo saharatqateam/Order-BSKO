@@ -6,13 +6,28 @@
   var UI = App.ui = {};
 
   /* ---------------- Toast ---------------- */
+  /** ผู้ใช้ตั้งค่าเครื่องให้ลดการเคลื่อนไหว → ปิดหน้าต่าง/แจ้งเตือนทันที ไม่รอแอนิเมชัน */
+  UI.reducedMotion = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
   UI.toast = function (msg, type, ms) {
     type = type || 'info';
     var ic = { ok: 'check', err: 'x', warn: 'alert', info: 'info' }[type];
     var el = U.h('<div class="toast ' + type + '" role="status"><span class="ti">' + I(ic) + '</span><div>' + U.esc(msg) + '</div></div>');
     U.$('#toasts').appendChild(el);
-    setTimeout(function () { el.style.transition = 'opacity .3s, transform .3s'; el.style.opacity = '0'; el.style.transform = 'translateY(-6px)'; }, ms || 3200);
-    setTimeout(function () { el.remove(); }, (ms || 3200) + 350);
+    var t = setTimeout(dismiss, ms || 3200), done = false;
+    // ออก: จางออก → ยุบความสูง (toast อื่นเลื่อนตามนุ่ม ๆ) → ลบ
+    function dismiss() {
+      if (done) return; done = true; clearTimeout(t);
+      if (UI.reducedMotion()) { el.remove(); return; }
+      el.classList.add('out');
+      setTimeout(function () {
+        el.style.height = el.offsetHeight + 'px';
+        el.classList.add('gone');
+        void el.offsetHeight;
+        el.style.height = '0px'; el.style.paddingTop = el.style.paddingBottom = '0px'; el.style.marginTop = '-8px';
+      }, 170);
+      setTimeout(function () { el.remove(); }, 420);
+    }
+    el.addEventListener('click', dismiss);   // แตะเพื่อปิด
   };
 
   /* ---------------- Modal ---------------- */
@@ -31,7 +46,14 @@
       if (closed) return; closed = true;
       var oi = openModals.indexOf(close); if (oi >= 0) openModals.splice(oi, 1);
       document.removeEventListener('keydown', onKey);
-      ov.remove();
+      // ปิดแบบมีแอนิเมชันสั้น ๆ (sheet เลื่อนลง / ย่อจางออก) — ตัดสิทธิ์โต้ตอบทันที แล้วลบเมื่อจบ
+      if (UI.reducedMotion()) ov.remove();
+      else {
+        ov.classList.add('out'); ov.setAttribute('aria-hidden', 'true'); ov.inert = true;
+        var gone = false, rm = function () { if (!gone) { gone = true; ov.remove(); } };
+        ov.addEventListener('animationend', function (e) { if (e.target === ov) rm(); });
+        setTimeout(rm, 260);
+      }
       if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) {}
       opts.onClose && opts.onClose(val);
     }
