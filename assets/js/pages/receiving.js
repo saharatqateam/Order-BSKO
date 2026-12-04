@@ -314,7 +314,7 @@
       }
 
       function newDoc() {
-        var go = function () { st.doc = blankDoc(st.doc.company); st.requestId = U.uuid(); st.saved = ''; saveDraft(); st.tab = 'form'; render(); };
+        var go = function () { st.doc = blankDoc(st.doc.company); st.requestId = U.uuid(); st.saved = ''; st.editKey = null; saveDraft(); st.tab = 'form'; render(); };
         if (!st.doc.items.some(filled) || (st.doc.receivingNo && !dirty())) return go();
         App.ui.confirm({ title: 'เริ่มเอกสารใหม่', body: 'ล้างข้อมูลที่กรอกไว้บนหน้าจอ' + (st.doc.receivingNo ? ' (การแก้ไขที่ยังไม่บันทึกของ ' + U.esc(st.doc.receivingNo) + ' จะหายไป)' : ' (ยังไม่ได้บันทึก)') + '?', okText: 'ล้างและเริ่มใหม่', okClass: 'danger' })
           .then(function (ok) { if (ok) go(); });
@@ -351,9 +351,22 @@
         var btn = U.$('#rcvSave', view);
         App.ui.btnBusy(btn, true, 'กำลังบันทึก…');
         S.operator(d.receivedBy);
-        App.api.call('rcvSave', {
-          token: S.token(), requestId: st.requestId,
-          doc: { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy, items: items }
+        var ek = st.editKey && st.editKey.no === d.receivingNo ? st.editKey.key : '';
+        var send = function (pin) {
+          var body = {
+            token: S.token(), requestId: st.requestId, editKey: ek,
+            doc: { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy, items: items }
+          };
+          if (pin) { body.pin = pin; body.clientId = S.getClientId(); }
+          return App.api.call('rcvSave', body);
+        };
+        send().catch(function (e) {
+          // แก้ไขเอกสารเดิมแต่กุญแจแก้ไขหมดอายุ / ยังไม่ได้กรอก PIN → ขอ PIN แล้วบันทึกพร้อม PIN (ตรวจที่ Backend)
+          if (e.code !== 'PIN_REQUIRED') throw e;
+          return App.ui.pin('บันทึกการแก้ไข ' + d.receivingNo, { title: 'กรอก PIN เพื่อบันทึกการแก้ไข', submit: send }).then(function (r) {
+            if (r) return r;
+            var c = new Error('ยกเลิกการบันทึกการแก้ไข'); c.code = 'CANCELLED'; throw c;
+          });
         }).then(function (r) {
           st.busy = false;
           d.receivingNo = r.receivingNo;
@@ -366,7 +379,7 @@
           st.busy = false;
           App.ui.btnBusy(btn, false);
           if (e.code === 'AUTH_REQUIRED') { App.ui.toast(e.message, 'warn'); askPin(); return; }
-          App.ui.toast(e.message, 'err', 7000);
+          App.ui.toast(e.message, e.code === 'CANCELLED' ? 'warn' : 'err', e.code === 'CANCELLED' ? 3000 : 7000);
         });
       }
 
@@ -404,6 +417,7 @@
               '<td>' + U.esc(r.supplier) + '</td><td class="mono">' + U.esc(r.referenceNo || '–') + '</td><td>' + U.esc(r.receivedBy) + '</td>' +
               '<td class="r num">' + fmt(r.totalItems, 0, 0) + '</td><td class="r num">' + fmt(r.totalPackages, 0, 3) + '</td><td class="r num">' + fmt(r.totalNetWeight, 3, 3) + '</td>' +
               '<td class="rcv-act"><button class="icon-btn sm" data-print="' + U.esc(r.receivingNo) + '" title="พิมพ์" aria-label="พิมพ์">' + I('download') + '</button>' +
+              '<button class="icon-btn sm" data-edit="' + U.esc(r.receivingNo) + '" title="แก้ไขเอกสาร (ต้องกรอก PIN)" aria-label="แก้ไขเอกสาร">' + I('edit') + '</button>' +
               '<button class="icon-btn sm" data-delete="' + U.esc(r.receivingNo) + '" title="ลบเอกสาร" aria-label="ลบเอกสาร">' + I('trash') + '</button></td></tr>';
           }).join('') + '</tbody></table></div>' + (rows.length > 300 ? '<div class="muted small" style="padding:8px">แสดง 300 จาก ' + rows.length + ' เอกสาร — ค้นหาเพื่อกรอง</div>' : '');
         U.$$('[data-open]', box).forEach(function (a) { a.onclick = function () { openDoc(a.getAttribute('data-open')); }; });
@@ -415,9 +429,17 @@
           };
         });
         U.$$('[data-delete]', box).forEach(function (b) { b.onclick = function () { delDoc(b.getAttribute('data-delete')); }; });
+        U.$$('[data-edit]', box).forEach(function (b) { b.onclick = function () { openDoc(b.getAttribute('data-edit')); }; });
       }
+      /** เปิดเอกสารเพื่อแก้ไข — ต้องกรอก PIN (ตรวจที่ Backend) ได้กุญแจแก้ไขเฉพาะเลขที่นี้ */
       function openDoc(no) {
         var go = function () {
+          App.ui.pin('แก้ไขเอกสาร ' + no, {
+            title: 'กรอก PIN เพื่อแก้ไขเอกสาร',
+            submit: function (pin) { return App.api.call('rcvEditKey', { token: S.token(), no: no, pin: pin, clientId: S.getClientId() }); }
+          }).then(function (r) { if (r && r.editKey) { st.editKey = { no: no, key: r.editKey }; load(); } });
+        };
+        var load = function () {
           App.api.call('rcvGet', { token: S.token(), no: no }).then(function (d) {
             st.doc = { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy,
               items: (d.items || []).map(function (it) { var o = {}; FIELDS.forEach(function (f) { o[f] = it[f] == null ? '' : String(it[f]); }); if (!o.unit) o.unit = 'กิโลกรัม'; return o; }) };
@@ -427,18 +449,25 @@
             st.tab = 'form'; if (alive) render();
           }).catch(function (e) { App.ui.toast(e.message, 'err'); });
         };
-        if (!st.doc.items.some(filled) || !dirty() || st.doc.receivingNo === no) return go();
+        // เอกสารเดียวกับที่เปิดแก้ไขอยู่แล้ว → กลับไปหน้าแก้ไข (ไม่ทับงานที่ยังไม่บันทึก)
+        if (st.doc.receivingNo === no && st.editKey && st.editKey.no === no) { st.tab = 'form'; render(); return; }
+        if (!st.doc.items.some(filled) || !dirty()) return go();
         App.ui.confirm({ title: 'เปิดเอกสาร ' + U.esc(no), body: 'ข้อมูลที่กรอกค้างไว้บนหน้าจอ (ยังไม่บันทึก) จะถูกแทนที่', okText: 'เปิดเอกสาร', okClass: 'primary' }).then(function (ok) { if (ok) go(); });
       }
+      /** ลบเอกสาร — ยืนยัน แล้วกรอก PIN (ตรวจที่ Backend ทุกครั้ง) */
       function delDoc(no) {
-        App.ui.confirm({ title: 'ลบเอกสาร ' + U.esc(no), body: 'ลบใบรับเข้า <b class="mono">' + U.esc(no) + '</b> และรายการทั้งหมดออกจากชีต — <b>กู้คืนไม่ได้</b> (บันทึกผู้ลบใน Audit Log)', okText: 'ลบเอกสาร', okClass: 'danger' })
+        App.ui.confirm({ title: 'ลบเอกสาร ' + U.esc(no), body: 'ลบใบรับเข้า <b class="mono">' + U.esc(no) + '</b> และรายการทั้งหมดออกจากชีต — <b>กู้คืนไม่ได้</b> (บันทึกผู้ลบใน Audit Log) · ขั้นต่อไปต้องกรอก PIN', okText: 'ลบเอกสาร', okClass: 'danger' })
           .then(function (ok) {
             if (!ok) return;
-            App.api.call('rcvDelete', { token: S.token(), no: no }).then(function () {
+            return App.ui.pin('ลบเอกสาร ' + no, {
+              title: 'กรอก PIN เพื่อลบเอกสาร',
+              submit: function (pin) { return App.api.call('rcvDelete', { token: S.token(), no: no, pin: pin, clientId: S.getClientId() }); }
+            }).then(function (r) {
+              if (!r) return;
               App.ui.toast('ลบเอกสาร ' + no + ' แล้ว', 'ok');
-              if (st.doc.receivingNo === no) { st.doc = blankDoc(st.doc.company); st.saved = ''; st.requestId = U.uuid(); saveDraft(); }
+              if (st.doc.receivingNo === no) { st.doc = blankDoc(st.doc.company); st.saved = ''; st.requestId = U.uuid(); st.editKey = null; saveDraft(); }
               st.list = null; if (alive) renderHistory();
-            }).catch(function (e) { if (e.code === 'AUTH_REQUIRED') askPin(); App.ui.toast(e.message, 'err', 6000); });
+            });
           });
       }
 
@@ -498,7 +527,10 @@
     '@page{size:A4 portrait;margin:5mm}',
     'html,body{margin:0;background:#fff}',
     '@media screen{body{background:#e9e9ec;padding:12px 0}#printArea{padding:5mm;box-sizing:content-box;box-shadow:0 2px 12px rgba(0,0,0,.15)}}',
-    '@media print{#printArea{padding:0}}'
+    '@media print{#printArea{padding:0}.p-tools{display:none!important}}',
+    '.p-tools{position:sticky;top:0;left:0;z-index:10;display:flex;gap:8px;align-items:center;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));margin:-12px 0 12px;background:rgba(255,255,255,.96);border-bottom:1px solid #d4d4d8;font-family:"Sarabun",system-ui,sans-serif;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}',
+    '.p-tools button{font:inherit;font-size:16px;font-weight:600;border-radius:12px;padding:10px 16px;border:1px solid #d4d4d8;background:#fff;color:#111;cursor:pointer;min-height:44px}',
+    '.p-tools .pri{background:#1e3a8a;border-color:#1e3a8a;color:#fff;margin-left:auto}'
   ].join('\n');
 
   function esc(s) { return App.util.esc(s == null ? '' : s); }
@@ -579,6 +611,16 @@
     Promise.race([Promise.all([wait, fonts]), new Promise(function (r) { setTimeout(r, 3000); })]).then(run);
   }
 
+  /* แถบเครื่องมือในหน้าต่างพิมพ์ (ไม่ถูกพิมพ์): "กลับ" ปิดหน้าต่างนี้ ถ้าปิดไม่ได้ (มือถือ / แอปบนหน้าจอโฮม) จะพากลับหน้าเดิมของระบบ */
+  function toolScript(back) {
+    function goBack() {
+      try { if (window.opener && !window.opener.closed) window.opener.focus(); } catch (e) {}
+      try { window.close(); } catch (e) {}
+      setTimeout(function () { if (!window.closed) location.replace(back); }, 300);
+    }
+    document.getElementById('pBack').onclick = goBack;
+    document.getElementById('pPrint').onclick = function () { try { window.print(); } catch (e) {} };
+  }
   /** พิมพ์ — w = หน้าต่างที่เปิดไว้แล้วตอนคลิก (ถ้าไม่มีจะเปิดใหม่) */
   function printDoc(d, w) {
     w = w || window.open('', '_blank');
@@ -588,7 +630,9 @@
       T('title') + 'Seed Receiving Form ' + esc(d.receivingNo || '') + T('/title') +
       T('link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet"') +
       T('style') + PRINT_CSS + T('/style') + T('/head') + T('body') +
+      '<div class="p-tools"><button type="button" id="pBack">&larr; กลับ</button><button type="button" class="pri" id="pPrint">พิมพ์ / บันทึก PDF</button></div>' +
       '<div id="printArea">' + buildPrintHtml(d) + '</div>' +
+      T('script') + '(' + toolScript.toString() + ')(' + JSON.stringify(location.href.split('?')[0].replace(/#.*$/, '') + '#/receiving') + ');' + T('/script') +
       T('script') + '(' + fitScript.toString() + ')();' + T('/script') + T('/body') + T('/html');
     try { w.document.open(); w.document.write(html); w.document.close(); }
     catch (e) { App.ui.toast('เปิดหน้าต่างพิมพ์ไม่สำเร็จ', 'err'); }

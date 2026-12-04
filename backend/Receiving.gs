@@ -212,6 +212,12 @@ function apiRcvSave_(p) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.receivingDate)) throw appError_('BAD_REQUEST', 'กรุณาระบุ Receiving Date');
   if (!h.supplier) throw appError_('BAD_REQUEST', 'กรุณาระบุ Supplier');
   if (!h.receivedBy) throw appError_('BAD_REQUEST', 'กรุณาระบุ Received By');
+  // แก้ไขเอกสารเดิม: ต้องยืนยัน PIN ซ้ำ (กุญแจแก้ไขจาก rcvEditKey ของเลขที่นี้ หรือส่ง PIN มาพร้อมคำขอ)
+  var editBy = s.role;
+  if (h.receivingNo) {
+    if (String(p.pin == null ? '' : p.pin).trim()) editBy = rcvConfirmPin_(p);
+    else if (!rcvEditKeyOk_(p.editKey, h.receivingNo, s.client)) throw appError_('PIN_REQUIRED', 'การแก้ไขเอกสาร ' + h.receivingNo + ' ต้องยืนยัน PIN — กรุณากรอก PIN');
+  }
 
   var items = (d.items || []).map(function (it) {
     it = it || {};
@@ -281,7 +287,7 @@ function apiRcvSave_(p) {
       .setValues(rows);
     SpreadsheetApp.flush();
     if (reqKey && isNew) cache_().put(reqKey, h.receivingNo, 21600);
-    audit_(isNew ? 'RCV_CREATE' : 'RCV_UPDATE', s.role, s.client, h.receivingNo + ' · ' + co.code + ' · ' + items.length + ' รายการ · โดย ' + h.receivedBy);
+    audit_(isNew ? 'RCV_CREATE' : 'RCV_UPDATE', isNew ? s.role : editBy, s.client, h.receivingNo + ' · ' + co.code + ' · ' + items.length + ' รายการ · โดย ' + h.receivedBy);
     return { receivingNo: h.receivingNo, updatedAt: now, created: isNew };
   });
 }
@@ -289,6 +295,7 @@ function apiRcvSave_(p) {
 /** ลบเอกสาร (ส่วนหัว + รายการทั้งหมด) — กู้คืนไม่ได้ บันทึกลง Audit */
 function apiRcvDelete_(p) {
   var s = requirePermission_(p, 'stock.in');
+  var role = rcvConfirmPin_(p);   // ลบต้องกรอก PIN ซ้ำทุกครั้ง (ตรวจที่ Backend · นับครั้งผิด/ล็อกเหมือนเข้าสู่ระบบ)
   var no = rcvStr_(p.no);
   if (!no) throw appError_('BAD_REQUEST', 'ไม่พบเลขที่เอกสาร');
   return withLock_(function () {
@@ -302,7 +309,41 @@ function apiRcvDelete_(p) {
     hs.deleteRow(idx + 2);
     rcvDeleteItems_(is, no);
     SpreadsheetApp.flush();
-    audit_('RCV_DELETE', s.role, s.client, no);
+    audit_('RCV_DELETE', role, s.client, no + ' · ยืนยัน PIN');
     return { deleted: no };
   });
+}
+
+/* ---------------- ยืนยัน PIN ซ้ำสำหรับแก้ไข / ลบ ---------------- */
+var RCV_EDIT_MIN_ = 30;   // กุญแจแก้ไขใช้ได้ 30 นาที เฉพาะเอกสารเลขที่นั้น และเครื่องเดิม
+
+/** ตรวจ PIN (Backend เท่านั้น · นับครั้งผิด + ล็อก · ไม่บันทึก PIN ลง Log) → role ที่มีสิทธิ์รับสินค้าเข้า */
+function rcvConfirmPin_(p) {
+  if (!String(p.pin == null ? '' : p.pin).trim()) throw appError_('PIN_REQUIRED', 'กรุณากรอก PIN เพื่อยืนยัน');
+  var role = checkPinAttempt_(p);
+  if ((PERMISSIONS[role] || []).indexOf('stock.in') < 0) throw appError_('FORBIDDEN', 'PIN นี้ไม่มีสิทธิ์แก้ไข/ลบใบรับเข้า');
+  return role;
+}
+
+function rcvEditKeyOk_(key, no, client) {
+  key = rcvStr_(key);
+  if (!/^[a-f0-9]{64}$/.test(key)) return false;
+  var raw = cache_().get('rcvedit_' + key);
+  if (!raw) return false;
+  try { var g = JSON.parse(raw); return g.no === no && g.client === client; } catch (e) { return false; }
+}
+
+/** ปุ่ม "แก้ไข": {token, no, pin, clientId} → {editKey, minutes} — กรอก PIN ถูกต้องจึงเปิดแก้ไขเอกสารนั้นได้ */
+function apiRcvEditKey_(p) {
+  var s = requirePermission_(p, 'stock.in');
+  var no = rcvStr_(p.no);
+  if (!no) throw appError_('BAD_REQUEST', 'ไม่พบเลขที่เอกสาร');
+  var role = rcvConfirmPin_(p);
+  var hs = rcvSheet_(RCV_SHEET_HEADER_, RCV_HEADER_COLS_), last = hs.getLastRow();
+  var nos = last > 1 ? hs.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return rcvStr_(r[0]); }) : [];
+  if (nos.indexOf(no) < 0) throw appError_('NOT_FOUND', 'ไม่พบเอกสาร ' + no + ' ในระบบ');
+  var key = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  cache_().put('rcvedit_' + key, JSON.stringify({ no: no, client: s.client }), RCV_EDIT_MIN_ * 60);
+  audit_('RCV_EDIT_UNLOCK', role, s.client, no);
+  return { editKey: key, minutes: RCV_EDIT_MIN_ };
 }

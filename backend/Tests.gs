@@ -490,20 +490,32 @@ function runAcceptanceSuite_(masterData, staffPin) {
       var g = call('rcvGet', { token: token, no: a.data.receivingNo }).data;
       assert(g.company === 'BSI' && g.companyName === 'บริษัท พัลซาร์ อินเตอร์เนชั่นแนล จำกัด' && g.items.length === 2 && g.totalPackages === 3 && g.totalNetWeight === 2, 'ข้อมูลเอกสารไม่ถูกต้อง');
       assert(g.items[1].quantity === 500 && g.items[1].unit === 'กรัม', 'หน่วยรายการไม่ถูกต้อง');
-      var u = call('rcvSave', { token: token, requestId: rid(), doc: doc({ receivingNo: a.data.receivingNo, items: [it({ lotNumber: 'L9' })] }) });
+      // แก้ไขเอกสารเดิมต้องยืนยัน PIN: ไม่มีกุญแจ → PIN_REQUIRED · PIN ผิด → PIN_INVALID · กุญแจของเลขที่อื่นใช้ไม่ได้
+      var upd = doc({ receivingNo: a.data.receivingNo, items: [it({ lotNumber: 'L9' })] });
+      expectErr(call('rcvSave', { token: token, requestId: rid(), doc: upd }), 'PIN_REQUIRED');
+      expectErr(call('rcvEditKey', { token: token, no: a.data.receivingNo, pin: '0000', clientId: testClient }), 'PIN_INVALID');
+      expectErr(call('rcvEditKey', { no: a.data.receivingNo, pin: staffPin, clientId: testClient }), 'AUTH_REQUIRED');
+      var kb = call('rcvEditKey', { token: token, no: b.data.receivingNo, pin: staffPin, clientId: testClient });
+      assert(kb.ok && /^[a-f0-9]{64}$/.test(kb.data.editKey), kb.error ? kb.error.message : 'ไม่ได้กุญแจแก้ไข');
+      expectErr(call('rcvSave', { token: token, requestId: rid(), editKey: kb.data.editKey, doc: upd }), 'PIN_REQUIRED');
+      var ka = call('rcvEditKey', { token: token, no: a.data.receivingNo, pin: staffPin, clientId: testClient }).data.editKey;
+      var u = call('rcvSave', { token: token, requestId: rid(), editKey: ka, doc: upd });
       assert(u.ok && !u.data.created && u.data.receivingNo === a.data.receivingNo, 'แก้ไขเอกสารไม่สำเร็จ');
       var g2 = call('rcvGet', { token: token, no: a.data.receivingNo }).data;
       assert(g2.items.length === 1 && g2.items[0].lotNumber === 'L9' && call('rcvGet', { token: token, no: b.data.receivingNo }).data.items.length === 2, 'แก้ไขแล้วรายการไม่ถูกแทนที่ / กระทบเอกสารอื่น');
       var list = call('rcvList', { token: token }).data.rows;
       assert(list.some(function (x) { return x.receivingNo === b.data.receivingNo && x.company === 'OBI' && x.receivingType === 'Sample'; }), 'ประวัติไม่แสดงเอกสาร');
-      assert(call('rcvDelete', { token: token, no: b.data.receivingNo }).ok, 'ลบไม่สำเร็จ');
+      expectErr(call('rcvDelete', { token: token, no: b.data.receivingNo }), 'PIN_REQUIRED');
+      expectErr(call('rcvDelete', { token: token, no: b.data.receivingNo, pin: '0000', clientId: testClient }), 'PIN_INVALID');
+      cache_().removeAll(['pinfail_' + testClient, 'pinfail_global']);
+      assert(call('rcvDelete', { token: token, no: b.data.receivingNo, pin: staffPin, clientId: testClient }).ok, 'ลบไม่สำเร็จ');
       expectErr(call('rcvGet', { token: token, no: b.data.receivingNo }), 'NOT_FOUND');
       assert(call('rcvGet', { token: token, no: a.data.receivingNo }).data.items.length === 1, 'ลบแล้วกระทบเอกสารอื่น');
       var audit = readRows_(CONFIG.SHEETS.AUDIT).filter(function (x) { return String(x[1]).indexOf('RCV_') === 0; });
       assert(audit.length >= 4 && audit.every(function (x) { return String(x[4]).indexOf(staffPin) < 0; }), 'Audit Log ไม่ครบ / มี PIN');
       var ini = call('rcvInit', { token: token }).data;
       assert(ini.varietyMap['ทดสอบ a'] && ini.varietyMap['ทดสอบ a'].crop === 'แตงกวา' && ini.suppliers.indexOf('Supplier T') >= 0, 'rcvInit ไม่มีรายการแนะนำ');
-      return a.data.receivingNo + ' สร้าง/ส่งซ้ำ/แก้ไข/ลบ · ต้องมี PIN · ตรวจข้อมูล · Audit';
+      return a.data.receivingNo + ' สร้าง/ส่งซ้ำ/แก้ไข/ลบ · ต้องมี PIN · แก้ไข/ลบต้องกรอก PIN ซ้ำ · ตรวจข้อมูล · Audit';
     } finally {
       RCV_SS_ = keepSs;
     }
