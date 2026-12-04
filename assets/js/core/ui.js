@@ -97,19 +97,22 @@
         title: opt.title || 'ยืนยันสิทธิ์ผู้ทำรายการ',
         subtitle: U.esc(reason || 'กรอก PIN เพื่อเข้าสู่โหมด Authorized Staff'),
         body: '<div class="pin-dots" id="pinDots">' + '<span></span>'.repeat(4) + '</div>' +
-          '<div class="pin-msg muted" id="pinMsg">PIN 4 หลัก</div>' +
+          '<div class="pin-msg muted" id="pinMsg">' + U.esc(opt.hint || 'PIN 4 หลัก') + '</div>' +
           '<input class="sr-only" id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="PIN">' +
           '<div class="pin-pad">' + keys.map(function (k) {
             if (k === 'clear') return '<button class="fn" data-k="clear">ล้าง</button>';
             if (k === 'del') return '<button class="fn" data-k="del" aria-label="ลบ">' + I('chevronLeft') + '</button>';
             return '<button data-k="' + k + '">' + k + '</button>';
-          }).join('') + '</div>',
+          }).join('') + '</div>' + (opt.manual ? '<button class="btn primary lg block pin-ok" id="pinOk" disabled>' + I('check') + ' ยืนยัน</button>' : ''),
         onOpen: function (mm) {
           var input = mm.el.querySelector('#pinInput');
           setTimeout(function () { if (window.matchMedia('(pointer:fine)').matches) input.focus(); }, 50);
           // ส่งตรวจอัตโนมัติเมื่อกรอกครบ ≥4 หลักแล้วหยุดพิมพ์ (รองรับ Admin PIN ที่ยาวกว่า 4 หลัก)
           var timer = null;
-          function schedule() { clearTimeout(timer); if (pin.length >= 4) timer = setTimeout(submit, pin.length === 4 ? 550 : 900); }
+          // opt.manual: PIN ความยาวไม่แน่นอน (เช่น PIN พนักงาน) → ไม่ส่งอัตโนมัติ ต้องกด "ยืนยัน" (กันเสียสิทธิ์กรอกผิดเพราะยังพิมพ์ไม่ครบ)
+          var ok = mm.el.querySelector('#pinOk');
+          if (ok) ok.onclick = function () { if (pin.length >= 4) submit(); };
+          function schedule() { clearTimeout(timer); if (ok) { ok.disabled = pin.length < 4; return; } if (pin.length >= 4) timer = setTimeout(submit, pin.length === 4 ? 550 : 900); }
           input.addEventListener('input', function () { pin = input.value.replace(/\D/g, '').slice(0, 12); input.value = pin; render(); schedule(); });
           input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && pin.length >= 4) { clearTimeout(timer); submit(); } });
           mm.el.querySelector('.pin-pad').addEventListener('click', function (e) {

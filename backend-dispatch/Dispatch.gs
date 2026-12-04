@@ -565,10 +565,13 @@ function loginList_() {
     .map(function (r) { const e = empOut_(r); return { id: e.id, name: e.name, roleLabel: ROLE_LABEL[e.role] }; });
 }
 
-function login_(p) {
-  const id = String(p.employeeId || '');
-  const pin = String(p.pin || '').trim();
-  if (!id || !pin) throw err_('กรุณาเลือกชื่อและกรอก PIN');
+/**
+ * ตรวจ PIN ของพนักงาน (Backend เท่านั้น) — นับครั้งที่ผิดต่อคน + รวมทั้งระบบ แล้วพัก 15 นาที · คืนแถวพนักงาน
+ * ใช้ทั้งตอนเข้าสู่ระบบ และตอนยืนยันการทำรายการสำคัญ (เช่น ลบบันทึกการใช้สินค้า) · PIN ไม่ถูกบันทึกลงที่ใด
+ */
+function checkEmpPin_(id, pin) {
+  id = String(id || ''); pin = String(pin == null ? '' : pin).trim();
+  if (!id || !pin) throw err_('กรุณากรอก PIN', 'PIN_REQUIRED');
   const cache = CacheService.getScriptCache();
   const fk = 'fail_' + id;
   const fails = Number(cache.get(fk) || 0);
@@ -602,9 +605,18 @@ function login_(p) {
     throw err_(left > 0 ? 'PIN ไม่ถูกต้อง (เหลือ ' + left + ' ครั้ง)' : 'กรอก PIN ผิดครบ 5 ครั้ง กรุณารอ 15 นาทีแล้วลองใหม่', left > 0 ? 'PIN_INVALID' : 'PIN_LOCKED');
   }
   cache.remove(fk);
+  return { t: t, r: r };
+}
+
+function login_(p) {
+  const id = String(p.employeeId || '');
+  const pin = String(p.pin || '').trim();
+  if (!id || !pin) throw err_('กรุณาเลือกชื่อและกรอก PIN');
+  const x = checkEmpPin_(id, pin);
+  const cache = CacheService.getScriptCache();
   const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   cache.put('sess_' + token, id, SESSION_SECONDS);
-  setCell_(t, r, 'LastLoginAt', now_());
+  setCell_(x.t, x.r, 'LastLoginAt', now_());
   return { token: token };
 }
 
@@ -1575,8 +1587,8 @@ function usageOut_(u, user) {
     code: s_(u.ProductCode), name: s_(u.ProductName), lot: s_(u.Lot), qty: Number(u.Qty) || 0, unit: s_(u.Unit), note: s_(u.Note),
     status: st, checkedBy: s_(u.CheckedBy), checkedAt: s_(u.CheckedAt), checkNote: s_(u.CheckNote),
     voidBy: s_(u.VoidBy), voidAt: s_(u.VoidAt), voidReason: s_(u.VoidReason),
-    // ยกเลิกได้เฉพาะรายการที่ยังไม่ตรวจ: เจ้าของรายการภายในวันเดียวกัน หรือผู้ตัดสต๊อก
-    canVoid: st === USAGE_ST.PENDING && (isMgr_(user) || (own && s_(u.CreatedAt).slice(0, 10) === today_()))
+    // ลบ (= ยกเลิก เก็บประวัติไว้): ผู้ตัดสต๊อกลบได้ทุกรายการที่ยังไม่ถูกลบ · เจ้าของรายการลบได้เฉพาะที่ยังไม่ตรวจและบันทึกวันนี้
+    canVoid: st !== USAGE_ST.VOID && (isMgr_(user) || (st === USAGE_ST.PENDING && own && s_(u.CreatedAt).slice(0, 10) === today_()))
   };
 }
 function cleanQty_(v) {
@@ -1707,19 +1719,22 @@ function checkUsage_(user, p) {
   });
 }
 
-/** ยกเลิกรายการ (ไม่ลบแถว) — ต้องระบุเหตุผล */
+/** ลบรายการ = ยกเลิก (ไม่ลบแถว · เก็บผู้ลบ เวลา เหตุผล) — ต้องระบุเหตุผล และกรอก PIN ของผู้ลบเอง (ตรวจที่ Backend) */
 function voidUsage_(user, p) {
   const reason = String(p.reason || '').trim().slice(0, 300);
-  if (!reason) throw err_('กรุณาระบุเหตุผลการยกเลิก');
+  if (!reason) throw err_('กรุณาระบุเหตุผลการลบ');
+  checkEmpPin_(user.id, p.pin);
   return withLock_(function () {
     ensureSheet_('Usage_Log');
     const t = table_('Usage_Log');
     const u = t.rows.filter(function (x) { return s_(x.UsageId) === String(p.id || ''); })[0];
     if (!u) throw err_('ไม่พบรายการนี้');
-    if (!usageOut_(u, user).canVoid) throw err_((s_(u.Status) || USAGE_ST.PENDING) !== USAGE_ST.PENDING ? 'รายการนี้' + s_(u.Status) + ' — ยกเลิกไม่ได้' : 'ยกเลิกได้เฉพาะรายการของคุณที่บันทึกวันนี้ (หรือให้พนักงานสต๊อกสินค้ายกเลิก)');
-    u.Status = USAGE_ST.VOID; u.VoidBy = user.name; u.VoidAt = now_(); u.VoidReason = reason;
+    const st = s_(u.Status) || USAGE_ST.PENDING;
+    if (!usageOut_(u, user).canVoid) throw err_(st === USAGE_ST.VOID ? 'รายการนี้ถูกลบไปแล้ว' : st !== USAGE_ST.PENDING ? 'รายการนี้' + st + ' — ให้พนักงานสต๊อกสินค้าเป็นผู้ลบ' : 'ลบได้เฉพาะรายการของคุณที่บันทึกวันนี้ (หรือให้พนักงานสต๊อกสินค้าลบ)');
+    const was = st === USAGE_ST.CHECKED ? ' (เดิมตรวจแล้วโดย ' + s_(u.CheckedBy) + ' ' + s_(u.CheckedAt) + ')' : '';
+    u.Status = USAGE_ST.VOID; u.VoidBy = user.name; u.VoidAt = now_(); u.VoidReason = reason + was;
     save_(t, u);
-    if (s_(u.TaskId)) log_(s_(u.TaskId), user, 'ยกเลิกบันทึกการใช้สินค้า', '', '', null, s_(u.ProductCode) + ' ' + s_(u.ProductName) + ' × ' + s_(u.Qty) + ' ' + s_(u.Unit) + '\nเหตุผล: ' + reason);
+    if (s_(u.TaskId)) log_(s_(u.TaskId), user, 'ลบบันทึกการใช้สินค้า', '', '', null, s_(u.ProductCode) + ' ' + s_(u.ProductName) + ' × ' + s_(u.Qty) + ' ' + s_(u.Unit) + '\nเหตุผล: ' + reason);
     return usageOut_(u, user);
   });
 }

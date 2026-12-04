@@ -1996,3 +1996,30 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .scan-line { display: none; }
 }
+
+/* ===== v1.14.1 · PIN ยืนยันแบบกดปุ่ม + ประวัติการใช้สินค้าแบบกระชับ ===== */
+.pin-ok { margin-top: 14px; }
+.du-s-sub, .du-c-sub { display: none; }
+.du-del svg.i { width: 15px; height: 15px; }
+.du-t .du-c-prod b, .du-st .du-s-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+@media (max-width: 760px) {
+  /* สรุปยอดตามสินค้า: 2 บรรทัดต่อสินค้า */
+  .du-st thead { display: none; }
+  .du-st, .du-st tbody { display: block; }
+  .du-st tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name qty' 'sub sub'; gap: 2px 12px; padding: 9px 14px; border-bottom: 1px solid var(--border); }
+  .du-st td { display: block; padding: 0; border: 0; }
+  .du-st .du-s-co, .du-st .du-s-code, .du-st .du-s-n, .du-st .du-s-p { display: none; }
+  .du-st .du-s-name { grid-area: name; font-weight: 600; line-height: 1.35; }
+  .du-st .du-s-qty { grid-area: qty; text-align: right; }
+  .du-st .du-s-sub { grid-area: sub; display: block; font-size: 12px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ประวัติ: ชื่อ (≤2 บรรทัด) · รายละเอียด 1 บรรทัด · สถานะ + ปุ่มลบ */
+  .du-t tr { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'sel prod qty' 'sel sub sub' 'sel st act'; gap: 3px 10px; padding: 10px 14px; }
+  .du-t .du-c-at, .du-t .du-c-emp, .du-t .du-c-lot, .du-t .du-c-task, .du-t .du-c-code, .du-t .du-c-note { display: none; }
+  .du-t .du-c-prod b { line-height: 1.35; }
+  .du-t .du-c-sub { grid-area: sub; display: block; font-size: 12px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .du-t .du-c-st { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .du-t .du-c-st .small { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .du-t .du-c-act { align-self: center; }
+  .du-t .du-del { height: 30px; padding: 0 10px; }
+}

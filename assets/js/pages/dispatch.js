@@ -1221,7 +1221,7 @@
           '<span class="num nowrap"><b>' + U.num(u.qty) + '</b> ' + esc(u.unit) + '</span>' + usagePill(u.status) + '</div>';
       }).join('') + '</div>' : '<p class="muted small">ยังไม่มีบันทึก — บันทึกสินค้าที่หยิบมาแพ็ก ให้ผู้ตัดสต๊อกตรวจย้อนหลังได้</p>') + '</section>';
   }
-  function usagePill(s) { return '<span class="pill nodot ' + (s === 'ตรวจแล้ว' ? 'in' : s === 'ยกเลิก' ? 'out' : 'low') + '">' + esc(s) + '</span>'; }
+  function usagePill(s) { return '<span class="pill nodot ' + (s === 'ตรวจแล้ว' ? 'in' : s === 'ยกเลิก' ? 'out' : 'low') + '">' + esc(s === 'ยกเลิก' ? 'ลบแล้ว' : s) + '</span>'; }
   function filesHtml(d) {
     var files = d.files || [];
     if (!files.length && !d.canAttach) return '';
@@ -1961,7 +1961,7 @@
         '<label class="dp-date"><span>ตั้งแต่</span><input class="input" type="date" id="duFrom" value="' + esc(f.dateFrom) + '"></label>' +
         '<label class="dp-date"><span>ถึง</span><input class="input" type="date" id="duTo" value="' + esc(f.dateTo) + '"></label>' +
         '<select class="select input" id="duFCo"><option value="">ทุกบริษัท</option>' + D.cfg.companies.map(function (c) { return '<option' + (c === f.company ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
-        '<select class="select input" id="duFSt"><option value="">ทุกสถานะ</option>' + ['รอตรวจ', 'ตรวจแล้ว', 'ยกเลิก'].map(function (s) { return '<option' + (s === f.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
+        '<select class="select input" id="duFSt"><option value="">ทุกสถานะ</option>' + ['รอตรวจ', 'ตรวจแล้ว', 'ยกเลิก'].map(function (s) { return '<option value="' + s + '"' + (s === f.status ? ' selected' : '') + '>' + (s === 'ยกเลิก' ? 'ลบแล้ว' : s) + '</option>'; }).join('') + '</select>' +
         '<select class="select input" id="duFEmp"><option value="">พนักงานทุกคน</option>' + ((d && d.employees) || []).map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === f.employeeId ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>' +
         '<div id="duList">' + (d ? histHtml(d) : App.ui.loading(5)) + '</div>';
       var deb = U.debounce(function () { f.q = U.$('#duQ', view).value; loadHist(); }, 380);
@@ -1973,9 +1973,10 @@
     }
     function histHtml(d) {
       var selN = Object.keys(st.sel).length;
-      var tot = d.totals.length ? '<section class="card card-pad du-tot"><div class="dp-sec-t"><h3>สรุปยอดตามสินค้า</h3><span class="muted small">' + esc(fmtDT(d.dateFrom, false)) + ' – ' + esc(fmtDT(d.dateTo, false)) + ' · ไม่รวมรายการที่ยกเลิก</span></div>' +
-        '<div class="table-wrap"><table class="t"><thead><tr><th>บริษัท</th><th>รหัส</th><th>สินค้า</th><th class="r">รวม</th><th class="r">บันทึก</th><th class="r">รอตรวจ</th></tr></thead><tbody>' +
-        d.totals.map(function (t) { return '<tr><td>' + U.coBadge(t.company) + '</td><td class="mono">' + esc(t.code) + '</td><td>' + esc(t.name) + '</td><td class="r num nowrap"><b>' + U.num(t.qty) + '</b> ' + esc(t.unit) + '</td><td class="r num">' + t.lines + '</td><td class="r num">' + (t.pending ? '<b class="t-warn">' + t.pending + '</b>' : '0') + '</td></tr>'; }).join('') +
+      var tot = d.totals.length ? '<section class="card card-pad du-tot"><div class="dp-sec-t"><h3>สรุปยอดตามสินค้า</h3><span class="muted small">' + esc(fmtDT(d.dateFrom, false)) + ' – ' + esc(fmtDT(d.dateTo, false)) + ' · ไม่รวมรายการที่ลบ</span></div>' +
+        '<div class="table-wrap"><table class="t du-st"><thead><tr><th>บริษัท</th><th>รหัส</th><th>สินค้า</th><th class="r">รวม</th><th class="r">บันทึก</th><th class="r">รอตรวจ</th></tr></thead><tbody>' +
+        d.totals.map(function (t) { return '<tr><td class="du-s-co">' + U.coBadge(t.company) + '</td><td class="mono du-s-code">' + esc(t.code) + '</td><td class="du-s-name" title="' + esc(t.name) + '">' + esc(t.name) + '</td><td class="r num nowrap du-s-qty"><b>' + U.num(t.qty) + '</b> ' + esc(t.unit) + '</td><td class="r num du-s-n">' + t.lines + '</td><td class="r num du-s-p">' + (t.pending ? '<b class="t-warn">' + t.pending + '</b>' : '0') + '</td>' +
+          '<td class="du-s-sub">' + esc(t.company) + ' · <span class="mono">' + esc(t.code || '–') + '</span> · ' + t.lines + ' บันทึก' + (t.pending ? ' · <b class="t-warn">รอตรวจ ' + t.pending + '</b>' : '') + '</td></tr>'; }).join('') +
         '</tbody></table></div></section>' : '';
       var bar = d.canCheck ? '<div class="du-bar"><span class="muted small">' + (selN ? 'เลือก ' + selN + ' รายการ' : 'ผู้ตัดสต๊อก: เลือกรายการที่ตรวจกับการตัดสต๊อกแล้ว') + '</span>' +
         '<button class="btn sm primary" id="duCheck"' + (selN ? '' : ' disabled') + '>' + I('checkCircle') + ' ทำเครื่องหมายตรวจแล้ว</button></div>' : '';
@@ -1985,10 +1986,11 @@
           return '<tr class="' + (u.status === 'ยกเลิก' ? 'void' : '') + '">' + (d.canCheck ? '<td class="c du-c-sel">' + (u.status === 'รอตรวจ' ? '<input type="checkbox" data-sel="' + esc(u.id) + '"' + (st.sel[u.id] ? ' checked' : '') + '>' : '') + '</td>' : '') +
             '<td class="nowrap du-c-at">' + esc(fmtDT(u.at)) + '</td><td class="du-c-emp">' + esc(u.empName) + '</td>' +
             '<td class="du-c-task">' + U.coBadge(u.company) + (u.taskId ? ' <button class="link" data-task="' + esc(u.taskId) + '">' + esc(u.customer || 'เปิดงาน') + '</button>' : ' <span class="muted">–</span>') + '</td>' +
-            '<td class="du-c-prod"><b>' + esc(u.name) + '</b><div class="muted small mono">' + esc(u.code) + '</div>' + (u.note ? '<div class="muted small">' + esc(u.note) + '</div>' : '') + '</td>' +
+            '<td class="du-c-prod" title="' + esc(u.name) + '"><b>' + esc(u.name) + '</b><div class="muted small mono du-c-code">' + esc(u.code) + '</div>' + (u.note ? '<div class="muted small du-c-note">' + esc(u.note) + '</div>' : '') + '</td>' +
+            '<td class="du-c-sub">' + esc(fmtDT(u.at)) + ' · ' + esc(u.empName) + (u.lot ? ' · Lot ' + esc(u.lot) : '') + (u.customer ? ' · ' + esc(u.customer) : '') + (u.note ? ' · ' + esc(u.note) : '') + '</td>' +
             '<td class="mono du-c-lot">' + esc(u.lot || '–') + '</td><td class="r num nowrap du-c-qty"><b>' + U.num(u.qty) + '</b> ' + esc(u.unit) + '</td>' +
             '<td class="du-c-st">' + usagePill(u.status) + (u.status === 'ตรวจแล้ว' ? '<div class="muted small">' + esc(u.checkedBy) + ' · ' + esc(fmtDT(u.checkedAt)) + '</div>' : u.status === 'ยกเลิก' ? '<div class="muted small">' + esc(u.voidBy) + ': ' + esc(u.voidReason) + '</div>' : '') + '</td>' +
-            '<td class="nowrap du-c-act">' + (u.canVoid ? '<button class="btn sm ghost" data-void="' + esc(u.id) + '">' + I('ban') + ' ยกเลิก</button>' : '') +
+            '<td class="nowrap du-c-act">' + (u.canVoid ? '<button class="btn sm ghost du-del" data-void="' + esc(u.id) + '" title="ลบ (ต้องกรอก PIN · เก็บประวัติไว้)">' + I('trash') + ' ลบ</button>' : '') +
             (d.canCheck && u.status === 'ตรวจแล้ว' ? '<button class="btn sm ghost" data-uncheck="' + esc(u.id) + '" title="ยกเลิกการตรวจ">' + I('undo') + '</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' + (d.matched > d.rows.length ? '<p class="muted small" style="padding:10px 14px">แสดง ' + d.rows.length + ' จาก ' + d.matched + ' รายการ — ใช้ตัวกรองเพื่อดูเพิ่ม</p>' : '')
         : App.ui.empty('ไม่มีบันทึกในช่วงที่เลือก', 'ลองเปลี่ยนช่วงวันที่หรือตัวกรอง', 'inbox');
@@ -2014,8 +2016,17 @@
       if (un) return App.ui.confirm({ title: 'ยกเลิกการตรวจรายการนี้?', body: '<div class="muted">สถานะจะกลับเป็น "รอตรวจ" (บันทึกชื่อผู้ยกเลิกไว้)</div>', okText: 'ยกเลิกการตรวจ' })
         .then(function (y) { if (y) D.call('checkUsage', { ids: [un.getAttribute('data-uncheck')], undo: true }).then(function () { App.ui.toast('ยกเลิกการตรวจแล้ว', 'ok'); loadHist(); }, function (er) { App.ui.toast(er.message, 'err'); }); });
       var vd = e.target.closest('[data-void]');
-      if (vd) return askText('ยกเลิกรายการนี้', 'เหตุผล', { required: true, sub: 'รายการยังอยู่ในประวัติ แต่ไม่นับรวมยอด', okText: 'ยกเลิกรายการ', cls: 'danger' })
-        .then(function (r) { if (r !== null) D.call('voidUsage', { id: vd.getAttribute('data-void'), reason: r }).then(function () { App.ui.toast('ยกเลิกรายการแล้ว', 'ok'); loadHist(); }, function (er) { App.ui.toast(er.message, 'err'); }); });
+      if (vd) {
+        var vid = vd.getAttribute('data-void'), vu = (st.data && st.data.rows || []).filter(function (x) { return x.id === vid; })[0] || {};
+        return askText('ลบรายการนี้', 'เหตุผลที่ลบ', { required: true, sub: esc((vu.name || '') + (vu.qty ? ' × ' + U.num(vu.qty) + ' ' + (vu.unit || '') : '')) + ' — ระบบเก็บประวัติไว้ (ไม่นับรวมยอด) · ขั้นต่อไปต้องกรอก PIN', okText: 'ถัดไป', cls: 'danger' })
+          .then(function (r) {
+            if (r === null) return;
+            return App.ui.pin('ลบ: ' + (vu.name || vid), {
+              title: 'กรอก PIN ของคุณเพื่อลบ', hint: 'PIN ของ ' + D.user.name, manual: true,
+              submit: function (pin) { return D.call('voidUsage', { id: vid, reason: r, pin: pin }); }
+            }).then(function (res) { if (res) { App.ui.toast('ลบรายการแล้ว (เก็บประวัติไว้)', 'ok'); loadHist(); } });
+          });
+      }
     });
     draw();
     if (!st.data) loadHist();
