@@ -292,6 +292,21 @@ function runAcceptanceSuite_(masterData, staffPin) {
     assert(pr.data.customers.length > 0 && pr.data.suppliers.length > 0, 'อ่านรายชื่อลูกค้า/ผู้จำหน่ายไม่ได้');
     var c0 = pr.data.customers[0];
     assert(c0.code && c0.name && c0.address, 'ข้อมูลลูกค้าไม่ครบ: ' + JSON.stringify(c0));
+    assert(!pr.data.customers.concat(pr.data.suppliers).some(function (x) { return /^รหัส/.test(x.code); }), 'หัวตารางซ้ำถูกอ่านเป็นคู่ค้า');
+    // รูปแบบข้อมูลที่พบในชีตจริง (ทดสอบตัวอ่านโดยตรง ไม่ขึ้นกับข้อมูลในชีต)
+    var pb = parsePartnerBlocks_([
+      ['รหัส', 'คำนำหน้า+ชื่อ', '', '', ''],
+      ['X1', 'Test Co., Ltd.,', 'ที่อยู่:', 'Road 1,', ''], ['', '', '', 'City', ''], ['', '', '', '', '10110'],
+      ['', '', 'โทร. :', '#ERROR!', ''], ['', '', 'เลขที่ประจำตัวผู้เสียภาษี', '135500000002', ''], ['', '', '', 'a@b.co', ''],
+      ['รหัส', 'คำนำหน้า+ชื่อ', '', '', ''],
+      ['X2', 'Two', 'ที่อยู่', 'Bangkokเงื่อนไขการชำร 10200', ''], ['', '', 'เบอร์โทรศัพท์', '-9.63E+11', ''], ['', '', 'สาขา', 'สำนักงานใหญ่', ''],
+      ['X3', 'Three', 'ที่อยู่', '', ''], ['', '', 'เบอร์โทรศัพท์', '-317882466', '']
+    ]);
+    assert(pb.length === 3, 'จำนวนคู่ค้าไม่ถูกต้อง: ' + pb.length);
+    assert(pb[0].name === 'Test Co., Ltd.' && pb[0].address === 'Road 1, City 10110' && pb[0].phone === '' && pb[0].taxId === '0135500000002' && pb[0].note === 'a@b.co',
+      'อ่านบล็อกแรกไม่ถูกต้อง: ' + JSON.stringify(pb[0]));
+    assert(pb[1].address === 'Bangkok 10200' && pb[1].phone === '' && pb[1].branch === 'สำนักงานใหญ่', 'ทำความสะอาดที่อยู่/เบอร์ไม่ถูกต้อง: ' + JSON.stringify(pb[1]));
+    assert(pb[2].phone === '317882466', 'เบอร์โทรติดลบไม่ถูกแก้: ' + pb[2].phone);
     return 'รับเข้า RI6812-001 จากผู้จำหน่าย, ตัด IV6812005 ให้ลูกค้า, ปฏิเสธเอกสารผิดประเภท/ไม่มีเลข, สรุปตามวัตถุประสงค์, ลูกค้า ' +
       pr.data.customers.length + ' / ผู้จำหน่าย ' + pr.data.suppliers.length + ' ราย';
   });

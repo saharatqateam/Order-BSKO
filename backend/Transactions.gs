@@ -727,50 +727,98 @@ function apiStockConvert_(p) {
 }
 
 /* ================== ลูกค้า / ผู้จำหน่าย ==================
- * อ่านจาก Google Sheet "รายละเอียดลูกค้า - ผู้จำหน่าย" (อ่านอย่างเดียว) ชีตเป็นบล็อก:
- *   คอลัมน์ A = รหัส (เฉพาะแถวแรกของบล็อก) · B = ชื่อ · C = หัวข้อ (ที่อยู่ / โทร / เลขผู้เสียภาษี / สาขา) · D = ค่า
- *   แถวที่หัวข้อว่าง = บรรทัดต่อของหัวข้อก่อนหน้า (เช่น ที่อยู่หลายบรรทัด)
+ * อ่านจาก Google Sheet "รายละเอียดลูกค้า - ผู้จำหน่าย" (อ่านอย่างเดียว) ทั้ง 2 แท็บ ชีตเป็นบล็อก:
+ *   A = รหัส (แถวแรกของบล็อก) · B = ชื่อ · C = หัวข้อ (ที่อยู่ / โทร / เลขผู้เสียภาษี / สาขา / หมายเหตุ) · D, E, … = ค่า
+ *   แถวที่หัวข้อว่าง = บรรทัดต่อของหัวข้อก่อนหน้า (ที่อยู่หลายบรรทัด · รหัสไปรษณีย์บางแถวอยู่คอลัมน์ E)
+ * ทำความสะอาดข้อมูลที่พบในชีตจริง: แถวหัวตารางซ้ำกลางชีต · เลขผู้เสียภาษี 12 หลัก (0 นำหน้าหาย) ·
+ *   เบอร์โทรที่ชีตแปลงเป็นสูตร/ตัวเลข (#ERROR!, 9.63E+11, -317882466) · ข้อความ "เงื่อนไขการชำระเงิน" ที่ติดมาในที่อยู่ ·
+ *   จุลภาคท้ายชื่อ
  * ต้องยืนยัน PIN ก่อน (ข้อมูลคู่ค้าไม่เปิดให้ผู้ชมทั่วไป)
  */
+var PARTNER_MAX_COLS_ = 8;
+
+function partnerFieldOf_(label) {
+  var l = String(label || '').replace(/[:：]/g, '').trim().toLowerCase();
+  if (!l) return null;
+  if (l.indexOf('ที่อยู่') >= 0 || l.indexOf('address') >= 0) return 'address';
+  if (l.indexOf('โทร') >= 0 || l.indexOf('tel') >= 0 || l.indexOf('phone') >= 0 || l.indexOf('มือถือ') >= 0) return 'phone';
+  if (l.indexOf('ภาษี') >= 0 || l.indexOf('tax') >= 0) return 'taxId';
+  if (l.indexOf('สาขา') >= 0 || l.indexOf('branch') >= 0) return 'branch';
+  return 'note';
+}
+
+function partnerCleanPhone_(v) {
+  v = String(v || '').trim();
+  if (!v || /^#/.test(v)) return '';                         // #ERROR! / #N/A
+  if (/^-?\d+(\.\d+)?E[+-]?\d+$/i.test(v)) return '';        // 9.63E+11 — ตัวเลขถูกปัดจนไม่ใช่เบอร์เดิม
+  return v.replace(/^[-=]+/, '').trim();                       // -317882466 → 317882466
+}
+
+function partnerCleanTax_(v) {
+  var d = String(v || '').replace(/[\s\-]/g, '');
+  if (/^\d{12}$/.test(d)) return '0' + d;                     // 0 นำหน้าหายเพราะชีตเก็บเป็นตัวเลข
+  return /^\d{13}$/.test(d) ? d : String(v || '').trim();
+}
+
+var PARTNER_JUNK_RE_ = (function () {
+  // "เงื่อนไขการชำระเงิน" และแบบถูกตัดท้าย (เงื่อนไขกา / เงื่อนไขการชำร …)
+  var tail = 'การชำระเงิน', re = '';
+  for (var i = tail.length - 1; i >= 0; i--) re = '(?:' + tail.charAt(i) + re + ')?';
+  return new RegExp('เงื่อนไข' + re, 'g');
+})();
+
+function partnerCleanAddress_(v) {
+  return String(v || '')
+    .replace(PARTNER_JUNK_RE_, ' ')                             // ข้อความหัวข้อเงื่อนไขการชำระเงินที่ติดมาในช่องที่อยู่
+    .replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '');
+}
+
 function parsePartnerBlocks_(rows) {
-  var out = [], cur = null, last = null;
-  var fieldOf = function (label) {
-    var l = label.toLowerCase();
-    if (!l) return null;
-    if (l.indexOf('ที่อยู่') >= 0 || l.indexOf('address') >= 0) return 'address';
-    if (l.indexOf('โทร') >= 0 || l.indexOf('tel') >= 0 || l.indexOf('phone') >= 0) return 'phone';
-    if (l.indexOf('ภาษี') >= 0 || l.indexOf('tax') >= 0) return 'taxId';
-    if (l.indexOf('สาขา') >= 0 || l.indexOf('branch') >= 0) return 'branch';
-    return 'note';
-  };
-  rows.forEach(function (r, i) {
-    var code = str_(r[0]), name = str_(r[1]), label = str_(r[2]), value = str_(r[3]);
-    if (i === 0 && /รหัส/.test(code)) return;               // หัวตาราง
-    if (code) { cur = { code: code, name: name, address: '', phone: '', taxId: '', branch: '', note: '' }; out.push(cur); last = null; }
-    else if (cur && name && !cur.name) cur.name = name;
+  var out = [], cur = null, last = null, seen = {};
+  rows.forEach(function (r) {
+    var code = str_(r[0]), name = str_(r[1]), label = str_(r[2]);
+    if (/^รหัส/.test(code) || /^code$/i.test(code)) { cur = null; last = null; return; }   // หัวตาราง (มีซ้ำกลางชีต)
+    var vals = [];
+    for (var c = 3; c < r.length; c++) {
+      var v = str_(r[c]);
+      if (v && !/^#(ERROR|REF|N\/A|VALUE|NAME|DIV)/i.test(v)) vals.push(v);
+    }
+    if (code) {
+      if (seen[code.toUpperCase()]) { cur = seen[code.toUpperCase()]; }   // รหัสซ้ำ = ต่อข้อมูลเดิม
+      else { cur = { code: code, name: name, address: '', phone: '', taxId: '', branch: '', note: '' }; out.push(cur); seen[code.toUpperCase()] = cur; }
+      last = null;
+    } else if (cur && name && !cur.name) cur.name = name;
     if (!cur) return;
-    if (/^#(ERROR|REF|N\/A|VALUE)/i.test(value)) value = '';
-    var f = fieldOf(label.replace(/[:：]/g, '').trim()) || last;
+    var f = partnerFieldOf_(label) || last;
     if (!f) return;
     if (label) last = f;
-    if (value) cur[f] = cur[f] ? cur[f] + (f === 'address' ? ' ' : ', ') + value : value;
+    vals.forEach(function (v) {
+      var g = f;
+      if (/@/.test(v) || (f === 'taxId' && !/^[\d\s\-]+$/.test(v))) g = 'note';   // อีเมล / ข้อความที่ไม่ใช่เลขผู้เสียภาษี
+      if (g === 'phone') v = partnerCleanPhone_(v);
+      if (!v) return;
+      cur[g] = cur[g] ? cur[g] + (g === 'address' ? ' ' : ', ') + v : v;
+    });
   });
   return out.filter(function (x) { return x.code && x.name; }).map(function (x) {
-    Object.keys(x).forEach(function (k) { x[k] = x[k].replace(/\s+/g, ' ').trim().substr(0, k === 'address' ? 300 : 160); });
+    x.name = x.name.replace(/\s+/g, ' ').replace(/[,\s]+$/, '').trim();
+    x.address = partnerCleanAddress_(x.address);
+    x.taxId = partnerCleanTax_(x.taxId);
+    Object.keys(x).forEach(function (k) { x[k] = String(x[k]).replace(/\s+/g, ' ').trim().substr(0, k === 'address' ? 300 : 160); });
     return x;
   });
 }
 
 function loadPartners_(force) {
-  var ck = 'partners_v1';
+  var ck = 'partners_v2';
   if (!force) { var hit = cacheGetJson_(ck); if (hit) return hit; }
   var book = SpreadsheetApp.openById(CONFIG.PARTNER_SPREADSHEET_ID);
   var read = function (name) {
     var sh = book.getSheetByName(name);
     if (!sh || sh.getLastRow() < 1) return [];
-    var nc = Math.min(4, sh.getLastColumn());
-    var vals = sh.getRange(1, 1, sh.getLastRow(), nc).getDisplayValues ? sh.getRange(1, 1, sh.getLastRow(), nc).getDisplayValues() : sh.getRange(1, 1, sh.getLastRow(), nc).getValues();
-    return parsePartnerBlocks_(vals);
+    var nc = Math.min(PARTNER_MAX_COLS_, Math.max(4, sh.getLastColumn()));
+    var rg = sh.getRange(1, 1, sh.getLastRow(), nc);
+    return parsePartnerBlocks_(rg.getDisplayValues ? rg.getDisplayValues() : rg.getValues());
   };
   var data = { customers: read(CONFIG.PARTNER_SHEETS.CUSTOMER), suppliers: read(CONFIG.PARTNER_SHEETS.SUPPLIER), loadedAt: new Date().toISOString() };
   cachePutJson_(ck, data, 21600);
