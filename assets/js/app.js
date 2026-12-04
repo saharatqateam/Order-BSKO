@@ -17,7 +17,7 @@
     { id: 'dispatch-tasks', label: 'รายการงานแพ็ก', en: 'Packing tasks', th: 'งานแพ็ก', icon: 'clipboard', page: 'dispatchTasks', badge: true, group: 'งานแพ็กสินค้า' },
     { id: 'dispatch', label: 'สั่งงานแพ็ก', en: 'Assign task', th: 'ส่งงาน', icon: 'send', page: 'dispatchSend', mgr: true, group: 'งานแพ็กสินค้า' },
     { id: 'dispatch-usage', label: 'บันทึกการใช้สินค้า', en: 'Product usage log', th: 'ใช้สินค้า', icon: 'note', page: 'dispatchUsage', group: 'งานแพ็กสินค้า' },
-    { id: 'dispatch-board', label: 'ติดตามงาน', en: 'Task board', th: 'ภาพรวมงาน', icon: 'chart', page: 'dispatchBoard', mgr: true, badge: true, group: 'งานแพ็กสินค้า' },
+    { id: 'dispatch-board', label: 'ติดตามงาน', en: 'Task board', th: 'ภาพรวมงาน', icon: 'chart', page: 'dispatchBoard', mgr: 'office', badge: true, group: 'งานแพ็กสินค้า' },
     { id: 'germination', label: 'ผลตรวจความงอก', en: 'Germination test', th: 'ความงอก', icon: 'sprout', group: 'คุณภาพเมล็ดพันธุ์' },
     { id: 'settings', label: 'ตั้งค่า', en: 'Settings', th: 'ตั้งค่า', icon: 'settings', rerender: ['data'], group: 'ระบบ' }
   ];
@@ -112,7 +112,7 @@
         g = n.group;
         html += '<div class="nav-group' + (g ? '' : ' top') + '">' + (g ? '<div class="nav-label">' + U.esc(g) + '</div>' : '');
       }
-      html += '<a href="#/' + n.id + '" data-nav="' + n.id + '" title="' + U.esc(n.en || n.label) + '"' + (n.mgr ? ' data-mgr' : '') + '>' + I(n.icon) + '<span>' + n.label + '</span>' +
+      html += '<a href="#/' + n.id + '" data-nav="' + n.id + '" title="' + U.esc(n.en || n.label) + '"' + (n.mgr === 'office' ? ' data-office' : n.mgr ? ' data-mgr' : '') + '>' + I(n.icon) + '<span>' + n.label + '</span>' +
         (n.lock ? '<span class="lock" data-lock>' + I('lock') + '</span>' : '') +
         (n.badge ? '<span class="nav-badge hidden" data-badge="' + n.id + '"></span>' : '') + '</a>';
     });

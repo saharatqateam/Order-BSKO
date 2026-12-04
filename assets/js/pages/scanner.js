@@ -422,6 +422,9 @@
       });
     },
 
+    /** ตัวอ่านกล้อง (ใช้ซ้ำในหน้าอื่น เช่น บันทึกการใช้สินค้า แบบสแกนต่อเนื่อง) */
+    Engine: Engine,
+    preload: function () { return getDetector().catch(function () {}); },
     /** ลงทะเบียน Barcode: product หรือ barcode อาจเป็น null (จะถามเพิ่ม) */
     _test: { PASSES: PASSES, drawPass: drawPass, getDetector: getDetector },   // ใช้ทดสอบการอ่านมุมเอียง
     registerFlow: function (product, barcode, done) {

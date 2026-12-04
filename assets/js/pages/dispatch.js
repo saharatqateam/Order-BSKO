@@ -75,7 +75,13 @@
   };
 
   /* ---------------- session & data ---------------- */
-  function isMgr() { return !!D.user && D.user.role !== 'packer'; }
+  // สิทธิ์ตามตำแหน่ง (หลังบ้านเป็นผู้ตัดสินจริง — หน้าเว็บใช้ซ่อน/แสดงปุ่มเท่านั้น)
+  var SEND_ROLES = { admin: 1, supervisor: 1, stock: 1 };
+  /** ผู้สั่งงาน + ผู้ตัดสต๊อก: ผู้ดูแล / พนักงานสต๊อกสินค้า */
+  function isMgr() { return !!D.user && (D.user.can ? !!D.user.can.send : !!SEND_ROLES[D.user.role]); }
+  /** เห็นภาพรวมงานทั้งหมด + ตรวจคุณภาพ: ผู้สั่งงาน + ควบคุมคุณภาพ */
+  function isOffice() { return !!D.user && (D.user.can ? !!D.user.can.office : D.user.role !== 'packer'); }
+  D.isOffice = isOffice;
   D.isMgr = isMgr;
   function ST() { return D.cfg.statuses; }
   /* งานส่วนกลาง: ไม่มีผู้รับผิดชอบรายคน — ใครก็เริ่มงานได้ และทุกคนช่วยกันทำต่อ/แนบรูปได้ */
@@ -133,7 +139,7 @@
     if (!s || !s.b || !s.b.user || !D.token || s.url !== snapUrl()) return false;
     try { applyBoot(s.b, true); loadDet(); return true; } catch (e) { U.storage.del('dpSnap'); return false; }
   }
-  /** โหลดค่าตั้งต้น + งานของฉัน + ภาพรวม (หัวหน้า) ในครั้งเดียว */
+  /** โหลดค่าตั้งต้น + งานของฉัน + ภาพรวม (ผู้สั่งงาน/QC) ในครั้งเดียว */
   D.boot = function (force) {
     if (!D.token) return Promise.resolve(null);
     if (D.booting && !force) return D.booting;
@@ -158,7 +164,7 @@
       D.board = d; D.boardAt = Date.now(); updateBadges(); saveSnap(); D.emit('board');
     });
   };
-  D.refreshAll = function () { return isMgr() ? D.boot(true) : D.loadMine(); };
+  D.refreshAll = function () { return isOffice() ? D.boot(true) : D.loadMine(); };
 
   /** ตัวเลขสรุปสำหรับหน้า Dashboard — ไม่ต้องเข้าสู่ระบบ (เซิร์ฟเวอร์ส่งเฉพาะจำนวน) · แสดงจากเครื่องก่อน แล้วโหลดใหม่เบื้องหลัง */
   var sumP = null;
@@ -190,7 +196,10 @@
   }
 
   /* ---------------- sidebar badges & role ---------------- */
-  function applyRole() { document.body.classList.toggle('dp-packer', !!D.user && !isMgr()); }
+  function applyRole() {
+    document.body.classList.toggle('dp-packer', !!D.user && !isOffice());
+    document.body.classList.toggle('dp-nosend', !!D.user && !isMgr());
+  }
   function setBadge(id, n, danger) {
     U.$$('[data-badge="' + id + '"]').forEach(function (b) {
       b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n); b.classList.toggle('danger', !!danger);
@@ -200,7 +209,7 @@
   function updateBadges() {
     var waiting = D.cfg ? D.mine.filter(canAccept).length : 0;
     setBadge('dispatch-tasks', waiting, false);
-    setBadge('dispatch-board', isMgr() && D.board ? D.board.summary.problem : 0, true);
+    setBadge('dispatch-board', isOffice() && D.board ? D.board.summary.problem : 0, true);
   }
   D.updateBadges = updateBadges;
 
@@ -236,7 +245,7 @@
     D.polling = true;
     var first0 = !D.pollRow;
     // มีการเปลี่ยนแปลง → เซิร์ฟเวอร์ส่งรายการล่าสุดมาในคำขอเดียวกัน (ไม่ต้องโหลดซ้ำ)
-    D.call('pollEvents', { sinceRow: D.pollRow, withData: !first0, filters: isMgr() ? boardFilters() : null }).then(function (r) {
+    D.call('pollEvents', { sinceRow: D.pollRow, withData: !first0, filters: isOffice() ? boardFilters() : null }).then(function (r) {
       var first = !D.pollRow;
       D.pollRow = r.lastRow;
       if (first || !r.changed) return;
@@ -521,9 +530,10 @@
           return cleanup;
         }
         if (!D.timer) D.boot().catch(noop);   // ข้อมูลจากเครื่อง → โหลดล่าสุดเบื้องหลัง
-        if (mgrOnly && !isMgr()) {
-          view.innerHTML = head(title, '') + '<div class="card">' + App.ui.empty('เฉพาะหัวหน้างานหรือผู้ดูแล',
-            'บัญชี ' + esc(D.user.name) + ' เป็นพนักงานแพ็ก — ดูงานของคุณที่หน้า <a href="#/dispatch-tasks" class="link">งานแพ็ก</a>', 'lock') + '</div>';
+        // mgrOnly: true = ผู้สั่งงาน (ผู้ดูแล/พนักงานสต๊อกสินค้า) · 'office' = + ควบคุมคุณภาพ
+        if (mgrOnly && !(mgrOnly === 'office' ? isOffice() : isMgr())) {
+          view.innerHTML = head(title, '') + '<div class="card">' + App.ui.empty(mgrOnly === 'office' ? 'เฉพาะผู้ดูแล พนักงานสต๊อกสินค้า และควบคุมคุณภาพ' : 'เฉพาะผู้ดูแลและพนักงานสต๊อกสินค้า',
+            'บัญชี ' + esc(D.user.name) + ' เป็น' + esc(D.user.roleLabel || 'พนักงานแพ็ก') + ' — ดูงานทั้งหมดที่หน้า <a href="#/dispatch-tasks" class="link">รายการงานแพ็ก</a>', 'lock') + '</div>';
           bindHead(view);
           return cleanup;
         }
@@ -536,7 +546,7 @@
   }
 
   /* =====================================================================
-     ส่งงาน (หัวหน้างาน / ผู้ดูแล)
+     ส่งงาน (ผู้ดูแล / พนักงานสต๊อกสินค้า)
      ===================================================================== */
   function sendPage(view, params, offs) {
     var st = D.send || (D.send = { company: '', priority: 'ปกติ', files: [], req: null, cust: '' });
@@ -637,7 +647,7 @@
     ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
     ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function () { drop.classList.remove('over'); }); });
     drop.addEventListener('drop', function (e) { e.preventDefault(); addFiles(Array.prototype.slice.call(e.dataTransfer.files || [])); });
-    view.addEventListener('paste', function (e) {
+    scoped(view, offs).addEventListener('paste', function (e) {
       var files = Array.prototype.slice.call((e.clipboardData && e.clipboardData.files) || []);
       if (!files.length) return;
       e.preventDefault(); addFiles(files);
@@ -694,7 +704,7 @@
   }
 
   /* =====================================================================
-     ภาพรวมงาน (หัวหน้างาน / ผู้ดูแล)
+     ภาพรวมงาน (ผู้ดูแล / พนักงานสต๊อกสินค้า / ควบคุมคุณภาพ)
      ===================================================================== */
   var KPI = [['', 'งานทั้งหมด', 'total', 'var(--secondary)', 'inbox'], ['waiting', 'รอรับงาน', 'waiting', 'var(--dp-wait)', 'clock'], ['inprogress', 'กำลังดำเนินการ', 'inprogress', 'var(--warning)', 'box'],
     ['packed', 'แพ็กเสร็จแล้ว', 'packed', 'var(--success)', 'checkCircle'], ['problem', 'พบปัญหา', 'problem', 'var(--danger)', 'alert'], ['overdue', 'เกินกำหนด', 'overdue', 'var(--danger)', 'calendar']];
@@ -792,7 +802,7 @@
       var b = this; App.ui.btnBusy(b, true);
       D.boot(true).catch(function (e) { App.ui.toast(e.message, 'err'); }).then(function () { App.ui.btnBusy(b, false); });
     };
-    view.addEventListener('click', function (e) {
+    scoped(view, offs).addEventListener('click', function (e) {
       var k = e.target.closest('[data-kpi]');
       if (k) { f.status = k.getAttribute('data-kpi'); U.$('#dpFSt', view).value = f.status; return reload(); }
       var co = e.target.closest('[data-co]');
@@ -802,14 +812,18 @@
       var o = e.target.closest('[data-open]');
       if (o) D.open(o.getAttribute('data-open'));
     });
-    bindRowKeys(view);
+    bindRowKeys(view, offs);
     draw();
     if (Date.now() - D.boardAt > 20000) reload();
     offs.push(D.on('board', draw), D.on('data', draw));
     offs.push(BS.on('company', function () { reload(); }));
   }
-  function bindRowKeys(view) {
-    view.addEventListener('keydown', function (e) {
+  /** ผูก event กับกล่องหน้า (#view ใช้ร่วมทุกหน้า) แล้วถอดออกเมื่อออกจากหน้า — กันตัวจัดการค้างของหน้าก่อนทำงานซ้อน */
+  function scoped(el, offs) {
+    return { addEventListener: function (ev, fn) { el.addEventListener(ev, fn); offs.push(function () { el.removeEventListener(ev, fn); }); } };
+  }
+  function bindRowKeys(view, offs) {
+    scoped(view, offs).addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-open]')) D.open(e.target.getAttribute('data-open'));
     });
   }
@@ -875,7 +889,7 @@
       return '<button class="btn ' + (q.kind === 'photo' ? 'warn' : q.kind === 'open' ? '' : 'primary') + ' block dp-accept" data-quick="' + esc(t.id) + '" data-kind="' + q.kind + '"' +
         (q.status ? ' data-st="' + esc(q.status) + '"' : '') + '>' + I(q.icon) + ' ' + esc(q.label) + '</button>';
     }
-    view.addEventListener('click', function (e) {
+    scoped(view, offs).addEventListener('click', function (e) {
       var tb = e.target.closest('[data-tab]');
       if (tb) { D.tab = tb.getAttribute('data-tab'); return draw(); }
       var qb = e.target.closest('[data-quick]');
@@ -897,7 +911,7 @@
       var b = this; App.ui.btnBusy(b, true);
       D.refreshAll().catch(function (e) { App.ui.toast(e.message, 'err'); }).then(function () { App.ui.btnBusy(b, false); });
     };
-    bindRowKeys(view);
+    bindRowKeys(view, offs);
     draw();
     if (Date.now() - D.mineAt > 20000) D.loadMine().catch(noop);
     offs.push(D.on('mine', draw), D.on('data', draw), BS.on('company', draw));
@@ -1075,7 +1089,7 @@
   function skeleton(t) {
     if (!dr) return;
     dr.d = null;
-    dr.el.innerHTML = '<header class="dp-dr-h" style="--coc:' + (t ? U.coColor(t.company) : 'var(--border)') + '"><div class="dp-tags">' + (t ? coTag(t.company) + tags(t, isMgr()) : '<span class="skel" style="width:140px;height:22px"></span>') + '</div>' +
+    dr.el.innerHTML = '<header class="dp-dr-h" style="--coc:' + (t ? U.coColor(t.company) : 'var(--border)') + '"><div class="dp-tags">' + (t ? coTag(t.company) + tags(t, isOffice()) : '<span class="skel" style="width:140px;height:22px"></span>') + '</div>' +
       '<button class="icon-btn" data-act="close" aria-label="ปิด">' + I('x') + '</button></header>' +
       '<div class="dp-dr-b">' + (t ? stepper(t, []) : '') +
       '<div class="dp-order"><div class="dp-order-h"><span>ข้อความจาก LINE</span></div>' + (t ? '<pre class="dp-pre">' + esc(t.rawText) + (t.truncated ? '…' : '') + '</pre>' : App.ui.loading(3)) + '</div>' +
@@ -1122,19 +1136,19 @@
   }
   function renderDetail() {
     if (!dr || !dr.d) return;
-    var d = dr.d, t = d.task, st = ST(), mine = canWork(t), mgr = isMgr();
+    var d = dr.d, t = d.task, st = ST(), mine = canWork(t), mgr = isMgr(), office = isOffice();
     var prevB = U.$('.dp-dr-b', dr.el), scroll = prevB ? prevB.scrollTop : 0;
     var banners = [];
     if (canAccept(t)) banners.push('<div class="dp-banner info">' + I('users') + '<span>งานส่วนกลาง — ทุกคนช่วยกันรับผิดชอบ กด "เริ่มงาน" แล้วเพื่อน ๆ ช่วยทำต่อ แนบรูป และบันทึกสินค้าที่ใช้ได้ทุกคน</span></div>');
     if (t.status === st.CANCELLED) banners.push('<div class="dp-banner idle">' + I('ban') + '<span>งานนี้ถูกยกเลิก' + (t.cancelReason ? ' — ' + esc(t.cancelReason) : '') + '</span></div>');
     if (t.status === st.PROBLEM && t.problemNote) banners.push('<div class="dp-banner prob">' + I('alert') + '<span><b>ปัญหาที่แจ้ง:</b> ' + esc(t.problemNote) + '</span></div>');
-    if (t.status === st.PACKED) banners.push('<div class="dp-banner ok">' + I('checkCircle') + '<span>แพ็กเสร็จแล้ว ' + esc(fmtDT(t.packedAt)) + (t.shipping === D.cfg.ship.YES ? ' · จัดส่งแล้ว ' + esc(fmtDT(t.shippedAt)) : ' · การจัดส่งดำเนินการแยกโดยหัวหน้างาน') + '</span></div>');
+    if (t.status === st.PACKED) banners.push('<div class="dp-banner ok">' + I('checkCircle') + '<span>แพ็กเสร็จแล้ว ' + esc(fmtDT(t.packedAt)) + (t.shipping === D.cfg.ship.YES ? ' · จัดส่งแล้ว ' + esc(fmtDT(t.shippedAt)) : ' · การจัดส่งดำเนินการแยกโดยผู้สั่งงาน') + '</span></div>');
     if (t.note) banners.push('<div class="dp-banner info">' + I('note') + '<span>' + esc(t.note) + '</span></div>');
     // คนที่กำลังทำงานนี้: รูปหลักฐานอยู่ใต้ข้อความออเดอร์ทันที (ไม่ต้องเลื่อนผ่านข้อมูลอื่น)
     var working = mine && [st.WAITING, st.PACKED, st.CANCELLED].indexOf(t.status) < 0;
     var photoSec = '<section id="dpPhotos">' + photosHtml(d) + '</section>';
 
-    dr.el.innerHTML = '<header class="dp-dr-h" style="--coc:' + U.coColor(t.company) + '"><div class="dp-tags">' + coTag(t.company) + tags(t, mgr) + '</div>' +
+    dr.el.innerHTML = '<header class="dp-dr-h" style="--coc:' + U.coColor(t.company) + '"><div class="dp-tags">' + coTag(t.company) + tags(t, office) + '</div>' +
       '<button class="icon-btn" data-act="close" aria-label="ปิด">' + I('x') + '</button></header>' +
       '<div class="dp-dr-b">' + stepper(t, d.log) + banners.join('') + custHtml(t) +
       '<div class="dp-order"><div class="dp-order-h"><span>ข้อความจาก LINE</span><button class="btn sm ghost" data-act="copy">' + I('copy') + ' คัดลอก</button></div><pre class="dp-pre">' + esc(t.rawText) + '</pre></div>' +
@@ -1150,7 +1164,7 @@
       '<div><dt>วันที่สั่งงาน</dt><dd>' + esc(fmtDT(t.createdAt)) + '</dd></div>' +
       '<div><dt>เริ่มงานเมื่อ</dt><dd>' + (t.acceptedAt ? esc(fmtDT(t.acceptedAt)) : '–') + '</dd></div>' +
       '<div class="w"><dt>เลขที่งาน</dt><dd class="mono">' + esc(t.id) + '</dd></div></dl>' +
-      (mgr ? mgrHtml(t) : '') +
+      (office ? mgrHtml(t, mgr) : '') +
       (working ? '' : photoSec) +
       '<section><div class="dp-sec-t"><h3>ประวัติ</h3></div>' + timeline(d.log) + '</section>' +
       '</div>' + footerHtml(t, d, mine);
@@ -1171,8 +1185,17 @@
       (nx ? '<button class="btn ' + (blocked ? 'warn' : 'primary') + ' lg" data-status="' + esc(nx.status) + '">' + I(blocked ? 'camera' : nx.icon) + ' ' + (blocked ? 'ขาดรูป ' + t.missing.length + ' หมวด' : esc(nx.label)) + '</button>' : '') +
       '<button class="btn lg dp-more" data-act="more" aria-label="สถานะอื่น">' + I('more') + '</button></footer>';
   }
-  function mgrHtml(t) {
+  /** ส่วนจัดการงาน — full: ผู้ดูแล/พนักงานสต๊อกสินค้า · ไม่ full: ควบคุมคุณภาพ (เปลี่ยนสถานะ/ตีกลับ + อนุมัติข้อยกเว้นรูป) */
+  function mgrHtml(t, full) {
     var st = ST(), cancelled = t.status === st.CANCELLED, rows = [];
+    if (!full) {
+      if (!cancelled) rows.push('<div class="dp-mgr-row"><select class="select input" id="dpMSt" aria-label="สถานะ">' + D.cfg.workStatuses.map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn" data-act="mgrStatus">เปลี่ยนสถานะ</button></div>');
+      if (!cancelled && t.missing.length && !t.exceptionAt) rows.push('<button class="btn warn block" data-act="exception">' + I('shield') + ' อนุมัติข้อยกเว้นรูป (ขาด ' + esc(t.missing.join(', ')) + ')</button>');
+      if (t.exceptionAt) rows.push('<div class="dp-banner warn">' + I('shield') + '<span>อนุมัติข้อยกเว้นรูปโดย ' + esc(t.exceptionBy) + ' · ' + esc(fmtDT(t.exceptionAt)) + '<br>' + esc(t.exceptionReason) + '</span></div>');
+      if (!rows.length) return '';
+      return '<section><div class="dp-sec-t"><h3>ตรวจคุณภาพ</h3><span class="muted small">ควบคุมคุณภาพ · ตีกลับงาน/ลบรูปที่ไม่ผ่านได้</span></div><div class="dp-mgr">' + rows.join('') + '</div></section>';
+    }
     if (!cancelled) rows.push('<div class="dp-mgr-row"><select class="select input" id="dpMSt" aria-label="สถานะ">' + D.cfg.workStatuses.map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
       '<button class="btn" data-act="mgrStatus">เปลี่ยนสถานะ</button></div>');
     if (cancelled) rows.push('<button class="btn block" data-act="reopen">' + I('undo') + ' เปิดงานนี้อีกครั้ง (ส่งให้ทุกคนช่วยกัน)</button>');
@@ -1182,7 +1205,7 @@
       ? '<button class="btn block" data-act="unship">' + I('undo') + ' ยกเลิกสถานะจัดส่ง</button>'
       : '<button class="btn primary block" data-act="ship">' + I('truck') + ' บันทึกว่าจัดส่งแล้ว</button>');
     if (!cancelled) rows.push('<div class="dp-2"><button class="btn" data-act="edit">' + I('edit') + ' แก้ไขงาน</button><button class="btn danger-soft" data-act="cancel">' + I('ban') + ' ยกเลิกงาน</button></div>');
-    return '<section><div class="dp-sec-t"><h3>การจัดการ</h3><span class="muted small">หัวหน้างาน / ผู้ดูแล</span></div><div class="dp-mgr">' + rows.join('') + '</div></section>';
+    return '<section><div class="dp-sec-t"><h3>การจัดการ</h3><span class="muted small">ผู้ดูแล / พนักงานสต๊อกสินค้า</span></div><div class="dp-mgr">' + rows.join('') + '</div></section>';
   }
   /** สินค้าที่ใช้แพ็กงานนี้ (จากบันทึกการใช้สินค้า) */
   function usageHtml(d, t) {
@@ -1313,14 +1336,14 @@
     var d = dr.d, t = d.task, st = ST(), id = t.id;
     if (status === t.status) return App.ui.toast('สถานะเป็น "' + status + '" อยู่แล้ว', 'info');
     var ask = Promise.resolve('');
-    if (status === st.PROBLEM) ask = askText('แจ้งปัญหาให้หัวหน้าทราบ', 'รายละเอียดปัญหา', { required: true, placeholder: 'เช่น สินค้าไม่พอ · ของชำรุด · ที่อยู่ไม่ชัดเจน', okText: 'แจ้งปัญหา', cls: 'danger' });
+    if (status === st.PROBLEM) ask = askText('แจ้งปัญหาให้ผู้สั่งงานและ QC ทราบ', 'รายละเอียดปัญหา', { required: true, placeholder: 'เช่น สินค้าไม่พอ · ของชำรุด · ที่อยู่ไม่ชัดเจน', okText: 'แจ้งปัญหา', cls: 'danger' });
     else if (status === st.PAUSED) ask = askText('พักงานชั่วคราว', 'เหตุผล', { placeholder: 'เช่น รอสินค้าเข้า · พักเที่ยง', okText: 'พักงาน' });
     else if (status === st.PACKED) {
       if (t.missing.length && !t.exceptionAt) {
         return App.ui.confirm({
           title: 'ยังปิดงานไม่ได้', okText: 'เข้าใจแล้ว', cancelText: 'ปิด',
           body: '<div class="muted">ต้องแนบรูปหลักฐานให้ครบก่อนกด "แพ็กเสร็จแล้ว"</div><div class="dp-banner warn" style="margin-top:12px">' + I('camera') + '<span>ยังขาด: <b>' + esc(t.missing.join(', ')) + '</b></span></div>' +
-            '<div class="muted small" style="margin-top:10px">หากถ่ายรูปไม่ได้จริง ให้เลือก "พบปัญหา" เพื่อขอให้หัวหน้าอนุมัติข้อยกเว้น</div>'
+            '<div class="muted small" style="margin-top:10px">หากถ่ายรูปไม่ได้จริง ให้เลือก "พบปัญหา" เพื่อขอให้ฝ่ายควบคุมคุณภาพอนุมัติข้อยกเว้น</div>'
         });
       }
       ask = App.ui.confirm({ title: 'ยืนยันแพ็กเสร็จแล้ว?', okText: I('checkCircle') + ' แพ็กเสร็จแล้ว', okClass: 'success',
@@ -1591,23 +1614,26 @@
      บันทึกการใช้สินค้า — พนักงานแพ็กบันทึกว่านำสินค้าอะไรมาแพ็ก ให้ผู้ตัดสต๊อกตรวจย้อนหลัง
      (บันทึกเพื่อตรวจสอบเท่านั้น ไม่ตัดสต๊อกอัตโนมัติ · ไม่ลบประวัติ ยกเลิกได้พร้อมเหตุผล)
      ===================================================================== */
-  function blankUse() { return { code: '', name: '', unit: '', lot: '', qty: '', q: '' }; }
+  /** รายการสินค้า 1 บรรทัดในฟอร์ม (สร้างจากสินค้าที่เลือก/สแกนแล้วเท่านั้น — ไม่มีแถวว่าง) */
+  function useItem(p) { return { code: p.code, name: p.name, unit: p.unit || '', lot: '', qty: '1', at: Date.now() }; }
   function usagePage(view, params, offs) {
     // สถานะหน้าเก็บไว้ต่อผู้ใช้ — เปลี่ยนคนเข้าสู่ระบบแล้วต้องเริ่มใหม่ (ไม่ให้เห็นข้อมูล/สิทธิ์ของคนก่อน)
-    if (D.use && D.use.uid !== D.user.id) D.use = null;
+    if (D.use && (D.use.uid !== D.user.id || D.use.v !== 2)) D.use = null;
     var st = D.use || (D.use = {
-      uid: D.user.id, tab: 'form', company: '', taskId: '', note: '', items: [blankUse()], req: null,
+      uid: D.user.id, v: 2, tab: 'form', company: '', taskId: '', note: '', items: [], req: null,
       f: { dateFrom: U.addDays(U.ymd(), -6), dateTo: U.ymd(), company: '', status: '', employeeId: '', q: '' }, data: null, sel: {}
     });
     if (params.for) { st.tab = 'form'; st.taskId = params.for; if (params.company) st.company = params.company; }
     if (!st.company) st.company = BS.company !== 'ALL' ? BS.company : U.storage.get('dpLastCo', '') || D.cfg.companies[0];
     var mgr = isMgr();
-    view.innerHTML = head('บันทึกการใช้สินค้า', 'บันทึกสินค้าที่นำมาแพ็ก — ผู้ตัดสต๊อกตรวจสอบย้อนหลังได้ (ไม่ตัดสต๊อกอัตโนมัติ)') +
+    view.innerHTML = head('บันทึกการใช้สินค้า', 'สแกนหรือค้นหาสินค้าที่หยิบมาแพ็ก — ผู้ตัดสต๊อกตรวจสอบย้อนหลังได้ (ไม่ตัดสต๊อกอัตโนมัติ)') +
       '<div class="dp-tabs" id="duTabs" role="tablist"></div><div id="duBody"></div>';
+    if (App.pages.scanner && App.pages.scanner.preload) App.pages.scanner.preload();   // โหลดตัวอ่าน Barcode ล่วงหน้า → กดสแกนแล้วเปิดเร็ว
 
     function tabs() {
       var pend = st.data ? st.data.rows.filter(function (r) { return r.status === 'รอตรวจ'; }).length : 0;
-      U.$('#duTabs', view).innerHTML = [['form', 'บันทึกใหม่', ''], ['hist', 'ประวัติ / ตรวจสอบ', pend ? '<span class="num">' + pend + '</span>' : '']].map(function (x) {
+      U.$('#duTabs', view).innerHTML = [['form', I('scan') + ' บันทึกใหม่', ''],
+        ['hist', I('history') + ' ประวัติ / ตรวจสอบ', pend ? '<span class="num">' + pend + '</span>' : '']].map(function (x) {
         return '<button role="tab" class="' + (st.tab === x[0] ? 'on' : '') + '" data-tab="' + x[0] + '">' + x[1] + ' ' + x[2] + '</button>';
       }).join('');
     }
@@ -1626,93 +1652,219 @@
         return '<option value="' + esc(t.id) + '"' + (t.id === st.taskId ? ' selected' : '') + '>' + esc((t.customerName || first) + ' · ' + t.status) + '</option>';
       }).join('') + (st.taskId && !has && !lite ? '<option value="' + esc(st.taskId) + '" selected>' + esc(st.taskId) + '</option>' : '');
     }
-    function rowHtml(it, i) {
-      var p = it.code ? App.store.product(st.company, it.code) : null;
-      return '<div class="du-row" data-i="' + i + '"><span class="du-no num">' + (i + 1) + '</span>' +
-        '<div class="du-p"><div class="prod-pick"><input class="input' + (it.code ? ' picked' : '') + '" data-f="q" value="' + esc(it.code ? it.name : it.q) + '" placeholder="ค้นหารหัส / ชื่อ / บาร์โค้ด" autocomplete="off"><div class="dropdown hidden"></div></div>' +
-        '<div class="muted small du-ph">' + (it.code ? '<span class="mono">' + esc(it.code) + '</span>' + (p ? ' · คงเหลือ ' + U.qtyUnit(p.balance, p.unit) : '') : 'เลือกสินค้าจากรายการ') + '</div></div>' +
-        '<label class="du-f"><span>Lot</span><input class="input mono" data-f="lot" value="' + esc(it.lot) + '" maxlength="60" placeholder="ไม่บังคับ" autocapitalize="characters"></label>' +
-        '<label class="du-f du-q"><span>จำนวน' + (it.unit ? ' (' + esc(it.unit) + ')' : '') + '</span><input class="input num" data-f="qty" value="' + esc(it.qty) + '" inputmode="decimal" placeholder="0"></label>' +
-        '<button type="button" class="icon-btn" data-rm="' + i + '" aria-label="ลบรายการ" title="ลบรายการ">' + I('trash') + '</button></div>';
+    function itemHtml(it, i) {
+      var p = App.store.product(st.company, it.code);
+      return '<div class="du-item' + (it.hot ? ' hot' : '') + '" data-i="' + i + '">' +
+        '<div class="du-item-m"><div class="du-item-n">' + esc(it.name) + '</div>' +
+        '<div class="du-item-s"><span class="mono">' + esc(it.code) + '</span>' + (p ? '<span>คงเหลือ ' + U.qtyUnit(p.balance, p.unit) + '</span>' : '') + '</div></div>' +
+        '<label class="du-lot"><span>Lot</span><input class="input mono" data-f="lot" value="' + esc(it.lot) + '" maxlength="60" placeholder="ไม่บังคับ" autocapitalize="characters" autocomplete="off"></label>' +
+        '<div class="du-qty"><span class="du-qty-l">จำนวน' + (it.unit ? ' · ' + esc(it.unit) : '') + '</span>' +
+        '<div class="du-step"><button type="button" data-step="-1" aria-label="ลดจำนวน">' + I('minus') + '</button>' +
+        '<input class="input num" data-f="qty" value="' + esc(it.qty) + '" inputmode="decimal" aria-label="จำนวน ' + esc(it.name) + '">' +
+        '<button type="button" data-step="1" aria-label="เพิ่มจำนวน">' + I('plus') + '</button></div></div>' +
+        '<button type="button" class="icon-btn du-rm" data-rm="' + i + '" aria-label="ลบ ' + esc(it.name) + '" title="ลบรายการ">' + I('trash') + '</button></div>';
     }
     function drawForm() {
-      var task = st.taskId ? findLite(st.taskId) : null;
-      U.$('#duBody', view).innerHTML = '<div class="du-grid"><section class="card card-pad">' +
-        '<div class="dp-2"><div class="field"><label for="duCo">บริษัท</label><select class="select input" id="duCo">' + D.cfg.companies.map(function (c) { return '<option' + (c === st.company ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label for="duTask">งานแพ็ก <span class="muted">(ไม่บังคับ)</span></label><select class="select input" id="duTask">' + taskOpts() + '</select></div></div>' +
+      var task = st.taskId ? findLite(st.taskId) : null, n = st.items.length;
+      U.$('#duBody', view).innerHTML = '<div class="du-wrap">' +
+        '<div class="du-side">' +
+        '<section class="card card-pad du-meta">' +
+        '<div class="du-meta-r"><label class="du-sel"><span>บริษัท</span><select class="select input" id="duCo">' + D.cfg.companies.map(function (c) { return '<option' + (c === st.company ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
+        '<label class="du-sel grow"><span>งานแพ็ก <em>ไม่บังคับ</em></span><select class="select input" id="duTask">' + taskOpts() + '</select></label></div>' +
         (task ? '<div class="du-task">' + custHtml(task) + '<div class="dp-prev">' + esc(task.rawText) + '</div></div>' : '') +
-        '<div class="dp-sec-t" style="margin-top:6px"><h3>สินค้าที่นำมาแพ็ก</h3><span class="muted small">' + st.items.length + ' รายการ</span></div>' +
-        '<div class="du-rows" id="duRows">' + st.items.map(rowHtml).join('') + '</div>' +
-        '<button type="button" class="btn block du-add" id="duAdd">' + I('plus') + ' เพิ่มสินค้า</button>' +
-        '<div class="field" style="margin-top:12px"><label for="duNote">หมายเหตุ <span class="muted">(ไม่บังคับ)</span></label><input class="input" id="duNote" maxlength="500" value="' + esc(st.note) + '" placeholder="เช่น หยิบจากชั้น A2 · ซองเปิดแล้ว"></div>' +
-        '<button type="button" class="btn primary lg block" id="duSave">' + I('check') + ' บันทึกการใช้สินค้า</button>' +
-        '<div class="muted small du-foot">' + I('shield') + ' บันทึกชื่อ ' + esc(D.user.name) + ' และเวลาอัตโนมัติ · แก้ไขย้อนหลังไม่ได้ (ยกเลิกได้พร้อมเหตุผลก่อนผู้ตัดสต๊อกตรวจ)</div>' +
-        '</section></div>';
-      U.$$('.du-row', view).forEach(bindRow);
+        '</section>' +
+        '<section class="card card-pad du-scan">' +
+        '<button type="button" class="du-cam" id="duCam"><span class="du-cam-i">' + I('scan') + '</span><span class="du-cam-t"><b>สแกนด้วยกล้อง</b><small>สแกนต่อเนื่องได้หลายชิ้น · สแกนซ้ำ = +1</small></span>' + I('chevronRight') + '</button>' +
+        '<div class="du-or"><span>หรือ</span></div>' +
+        '<div class="prod-pick du-find">' + I('barcode') + '<input class="input" id="duFind" placeholder="ยิงเครื่องสแกน / พิมพ์รหัส ชื่อ Barcode" autocomplete="off" enterkeyhint="search" inputmode="search">' +
+        '<div class="dropdown hidden" id="duFindDrop"></div></div>' +
+        '<div class="muted small du-tip">' + I('info') + '<span>เครื่องยิงบาร์โค้ดแบบ USB/Bluetooth: คลิกช่องนี้แล้วยิงได้ต่อเนื่อง</span></div>' +
+        '</section></div>' +
+        '<div class="du-main">' +
+        '<section class="card du-box">' +
+        '<div class="du-box-h"><h3>สินค้าที่นำมาแพ็ก</h3><span class="pill nodot ' + (n ? 'in' : '') + '">' + n + ' รายการ</span>' +
+        (n ? '<button type="button" class="btn sm ghost" id="duClear">' + I('trash') + ' ล้างทั้งหมด</button>' : '') + '</div>' +
+        (n ? '<div class="du-items" id="duItems">' + st.items.map(itemHtml).join('') + '</div>'
+          : '<div class="du-empty">' + I('barcode') + '<b>ยังไม่มีสินค้า</b><span>กด "สแกนด้วยกล้อง" หรือยิงบาร์โค้ด / พิมพ์ค้นหาในช่องด้านบน</span></div>') +
+        '<div class="du-note"><label for="duNote">หมายเหตุ <span class="muted">(ไม่บังคับ)</span></label><input class="input" id="duNote" maxlength="500" value="' + esc(st.note) + '" placeholder="เช่น หยิบจากชั้น A2 · ซองเปิดแล้ว"></div>' +
+        '</section>' +
+        '<div class="du-savebar"><div class="du-who">' + I('shield') + '<span>บันทึกในชื่อ <b>' + esc(D.user.name) + '</b> พร้อมเวลา · ยกเลิกได้พร้อมเหตุผลก่อนผู้ตัดสต๊อกตรวจ</span></div>' +
+        '<button type="button" class="btn primary lg" id="duSave"' + (n ? '' : ' disabled') + '>' + I('check') + ' บันทึก' + (n ? ' ' + n + ' รายการ' : '') + '</button></div>' +
+        '</div></div>';
+      st.items.forEach(function (it) { it.hot = false; });
+      tabs();
+      bindForm();
+    }
+    function bindForm() {
       U.$('#duCo', view).onchange = function () {
-        st.company = this.value; U.storage.set('dpLastCo', st.company);
-        var t = st.taskId && findLite(st.taskId); if (t && t.company !== st.company) st.taskId = '';
-        st.items = st.items.map(function (it) { return it.code ? blankUse() : it; }); if (!st.items.length) st.items = [blankUse()];
-        drawForm();
+        var to = this.value;
+        var go = function () {
+          st.company = to; U.storage.set('dpLastCo', st.company);
+          var t = st.taskId && findLite(st.taskId); if (t && t.company !== st.company) st.taskId = '';
+          st.items = []; st.req = null; drawForm();
+        };
+        if (!st.items.length) return go();
+        App.ui.confirm({ title: 'เปลี่ยนบริษัท?', body: '<div class="muted">รายการสินค้า ' + st.items.length + ' รายการของ ' + esc(st.company) + ' จะถูกล้าง</div>', okText: 'เปลี่ยนเป็น ' + esc(to) })
+          .then(function (y) { if (y) go(); else U.$('#duCo', view).value = st.company; });
       };
       U.$('#duTask', view).onchange = function () { st.taskId = this.value; drawForm(); };
       U.$('#duNote', view).oninput = function () { st.note = this.value; };
-      U.$('#duAdd', view).onclick = function () { addRow(); };
       U.$('#duSave', view).onclick = save;
-      U.$('#duRows', view).onclick = function (e) {
-        var b = e.target.closest('[data-rm]'); if (!b) return;
-        st.items.splice(+b.getAttribute('data-rm'), 1); if (!st.items.length) st.items.push(blankUse()); st.req = null; drawForm();
+      U.$('#duCam', view).onclick = openCam;
+      var clr = U.$('#duClear', view);
+      if (clr) clr.onclick = function () {
+        App.ui.confirm({ title: 'ล้างรายการทั้งหมด?', body: '<div class="muted">ลบสินค้า ' + st.items.length + ' รายการออกจากฟอร์ม (ยังไม่ได้บันทึก)</div>', okText: 'ล้างทั้งหมด', okClass: 'danger' })
+          .then(function (y) { if (y) { st.items = []; st.req = null; drawForm(); } });
       };
-    }
-    function addRow() {
-      st.items.push(blankUse()); st.req = null; drawForm();
-      var ins = U.$$('.du-row [data-f="q"]', view); if (ins.length) ins[ins.length - 1].focus();
-    }
-    function bindRow(row) {
-      var i = +row.getAttribute('data-i'), it = st.items[i], q = U.$('[data-f="q"]', row);
-      App.ui.productSearch(q, U.$('.dropdown', row), {
-        company: function () { return st.company; },
-        onPick: function (p) {
-          it.code = p.code; it.name = p.name; it.unit = p.unit || ''; it.q = ''; st.req = null;
-          drawForm();
-          var nx = U.$('.du-row[data-i="' + i + '"] [data-f="lot"]', view); if (nx) nx.focus();
+      var find = U.$('#duFind', view);
+      App.ui.productSearch(find, U.$('#duFindDrop', view), {
+        company: function () { return st.company; }, limit: 8,
+        onPick: function (p) { find.value = ''; add(p, 'pick'); },
+        onEnter: function (v) {
+          if (!v) return;
+          var r = byCode(v);
+          if (r.err) { App.ui.toast(r.err, 'err', 4000); U.vibrate && U.vibrate([60, 60, 60]); find.select(); return; }
+          find.value = ''; U.$('#duFindDrop', view).classList.add('hidden');
+          U.beep(); add(r.p, 'scan');
         }
       });
-      q.addEventListener('input', function () { if (it.code) { it.code = ''; it.name = ''; it.unit = ''; q.classList.remove('picked'); U.$('.du-ph', row).textContent = 'เลือกสินค้าจากรายการ'; } it.q = q.value; st.req = null; });
-      ['lot', 'qty'].forEach(function (f) {
-        var el = U.$('[data-f="' + f + '"]', row);
-        el.addEventListener('input', function () {
-          if (f === 'lot') el.value = el.value.toUpperCase();
-          if (f === 'qty') el.value = el.value.replace(/[^\d.,]/g, '');
-          it[f] = el.value; el.classList.remove('invalid'); st.req = null;
-        });
-        el.addEventListener('keydown', function (e) {
-          if (e.key !== 'Enter') return;
-          e.preventDefault();
-          if (f === 'lot') U.$('[data-f="qty"]', row).focus();
-          else if (i === st.items.length - 1) addRow();
-          else { var n = U.$('.du-row[data-i="' + (i + 1) + '"] [data-f="q"]', view); if (n) n.focus(); }
+      var box = U.$('#duItems', view);
+      if (!box) return;
+      box.addEventListener('click', function (e) {
+        var rm = e.target.closest('[data-rm]');
+        if (rm) { st.items.splice(+rm.getAttribute('data-rm'), 1); st.req = null; drawForm(); return; }
+        var sb = e.target.closest('[data-step]');
+        if (sb) {
+          var row = sb.closest('.du-item'), it = st.items[+row.getAttribute('data-i')], inp = U.$('[data-f="qty"]', row);
+          var cur = Number(String(it.qty).replace(/,/g, '')) || 0, nx = Math.round((cur + Number(sb.getAttribute('data-step'))) * 1000) / 1000;
+          if (nx <= 0) { App.ui.toast('จำนวนต้องมากกว่า 0 — ถ้าไม่ใช้ให้กดลบรายการ', 'warn'); return; }
+          it.qty = String(nx); inp.value = it.qty; inp.classList.remove('invalid'); st.req = null;
+        }
+      });
+      U.$$('.du-item', box).forEach(function (row) {
+        var it = st.items[+row.getAttribute('data-i')];
+        ['lot', 'qty'].forEach(function (f) {
+          var el = U.$('[data-f="' + f + '"]', row);
+          el.addEventListener('input', function () {
+            if (f === 'lot') el.value = el.value.toUpperCase();
+            if (f === 'qty') el.value = el.value.replace(/[^\d.,]/g, '');
+            it[f] = el.value; el.classList.remove('invalid'); st.req = null;
+          });
+          el.addEventListener('focus', function () { if (f === 'qty') el.select(); });
+          el.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (f === 'lot') U.$('[data-f="qty"]', row).focus(); else { var fd = U.$('#duFind', view); if (fd) fd.focus(); }
+          });
         });
       });
     }
+    /** หาสินค้าจากรหัส/Barcode (ตรงตัว) ในบริษัทที่เลือก — ถ้าเป็นของบริษัทอื่นและยังไม่มีรายการ เปลี่ยนบริษัทให้อัตโนมัติ */
+    function byCode(code) {
+      var S = App.store, hit = S.findExact(code, st.company);
+      if (hit.length) return { p: hit[0] };
+      var other = S.findExact(code, 'ALL');
+      if (other.length === 1 && !st.items.length) {
+        st.company = other[0].company; U.storage.set('dpLastCo', st.company);
+        var t = st.taskId && findLite(st.taskId); if (t && t.company !== st.company) st.taskId = '';
+        App.ui.toast('เปลี่ยนเป็นบริษัท ' + st.company + ' ตามสินค้าที่สแกน', 'info');
+        return { p: other[0], switched: true };
+      }
+      if (other.length) return { err: 'สินค้า ' + code + ' เป็นของบริษัท ' + other.map(function (x) { return x.company; }).join(', ') + ' — ไม่ใช่ ' + st.company + ' (บันทึกแยกทีละบริษัท)' };
+      return { err: 'ไม่พบสินค้า "' + code + '" ใน ' + st.company + ' — ลองพิมพ์ชื่อสินค้าแล้วเลือกจากรายการ' };
+    }
+    /** เพิ่มสินค้า: มีอยู่แล้ว (Lot ยังว่าง) → +1 · ไม่งั้นเพิ่มบรรทัดใหม่ไว้บนสุด */
+    function add(p, how, quiet) {
+      var it = st.items.filter(function (x) { return x.code === p.code && !x.lot; })[0];
+      var res;
+      if (it) {
+        it.qty = String(Math.round(((Number(String(it.qty).replace(/,/g, '')) || 0) + 1) * 1000) / 1000);
+        st.items.splice(st.items.indexOf(it), 1); st.items.unshift(it);
+        res = { it: it, added: false };
+      } else {
+        it = useItem(p); st.items.unshift(it); res = { it: it, added: true };
+      }
+      it.hot = true; st.req = null;
+      if (!quiet) {
+        drawForm();
+        var fd = U.$('#duFind', view); if (fd && how !== 'cam') fd.focus();
+      }
+      return res;
+    }
+
+    /** กล้องแบบสแกนต่อเนื่อง: ทุกครั้งที่อ่านได้ → เพิ่มลงรายการทันที (เสียง + สั่น + แสดงผลล่าสุด) */
+    function openCam() {
+      var SC = App.pages.scanner;
+      if (!SC || !SC.Engine) { App.ui.toast('ไม่พบตัวสแกน', 'err'); return; }
+      U.unlockAudio && U.unlockAudio();
+      var engine = null, hist = [];
+      App.ui.modal({
+        title: 'สแกนสินค้า', subtitle: 'บริษัท <b>' + esc(st.company) + '</b> · สแกนต่อเนื่องได้เลย — ชิ้นเดิมซ้ำ = +1', cls: 'du-cam-modal',
+        body: '<div class="scan-stage du-stage"><div id="duReader"></div><div class="scan-frame"><i></i><div class="scan-line"></div></div><div class="scan-flash" id="duFlash"></div>' +
+          '<div class="scan-ctrls hidden" id="duCtrls"><button class="glass-btn zoom" id="duZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
+          '<button class="glass-btn hidden" id="duTorch" aria-label="ไฟฉาย" title="ไฟฉาย">' + I('torch') + '</button></div>' +
+          '<div class="scan-idle" id="duIdle"><div><span class="spinner" style="display:inline-block;width:28px;height:28px"></span><div style="margin-top:10px">กำลังเปิดกล้อง…</div></div></div></div>' +
+          '<div class="alert warn hidden" id="duCamErr" style="margin-top:12px"></div>' +
+          '<div class="du-last" id="duLast"><span class="muted">เล็ง Barcode ให้อยู่ในกรอบ — อ่านได้แล้วจะเพิ่มลงรายการทันที</span></div>',
+        foot: '<button class="btn" id="duUndo" disabled>' + I('undo') + ' ย้อนรายการล่าสุด</button><button class="btn primary" data-close>' + I('check') + ' เสร็จสิ้น · <span id="duCnt">' + st.items.length + '</span> รายการ</button>',
+        onOpen: function (m) {
+          var last = U.$('#duLast', m.el), cnt = U.$('#duCnt', m.el), undo = U.$('#duUndo', m.el);
+          function show(html, cls) { last.className = 'du-last ' + (cls || ''); last.innerHTML = html; }
+          engine = SC.Engine('duReader', function (code) {
+            var r = byCode(code);
+            if (r.err) { U.vibrate && U.vibrate([60, 60, 60]); show(I('alert') + '<div><b>' + esc(r.err) + '</b><small class="mono">' + esc(code) + '</small></div>', 'err'); return; }
+            var res = add(r.p, 'cam', true);
+            hist.push({ code: r.p.code, added: res.added });
+            U.beep(); U.vibrate && U.vibrate(70);
+            var fl = U.$('#duFlash', m.el); if (fl) { fl.classList.add('on'); setTimeout(function () { fl.classList.remove('on'); }, 60); }
+            show(I('checkCircle') + '<div><b>' + esc(r.p.name) + '</b><small><span class="mono">' + esc(r.p.code) + '</span> · ' + (res.added ? 'เพิ่มใหม่' : 'เพิ่มจำนวน') + '</small></div>' +
+              '<span class="du-last-q num">' + esc(res.it.qty) + (res.it.unit ? ' <small>' + esc(res.it.unit) + '</small>' : '') + '</span>', 'ok');
+            cnt.textContent = st.items.length; undo.disabled = false;
+          });
+          undo.onclick = function () {
+            var h = hist.pop(); if (!h) return;
+            var it = st.items.filter(function (x) { return x.code === h.code; })[0];
+            if (it) {
+              var q = (Number(String(it.qty).replace(/,/g, '')) || 0) - 1;
+              if (h.added || q <= 0) st.items.splice(st.items.indexOf(it), 1); else it.qty = String(Math.round(q * 1000) / 1000);
+            }
+            st.req = null; cnt.textContent = st.items.length; undo.disabled = !hist.length;
+            show(I('undo') + '<div><b>ย้อนการสแกนล่าสุดแล้ว</b><small class="mono">' + esc(h.code) + '</small></div>', '');
+          };
+          U.$('#duZoom', m.el).onclick = function () { var b = this; engine.cycleZoom().then(function (z) { b.textContent = z + 'x'; b.classList.toggle('on', z > 1); }); };
+          U.$('#duTorch', m.el).onclick = function () { var b = this; engine.toggleTorch().then(function (on) { b.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+          engine.start().then(function () {
+            var i = U.$('#duIdle', m.el); if (i) i.remove();
+            U.$('#duCtrls', m.el).classList.remove('hidden');
+            U.$('#duTorch', m.el).classList.toggle('hidden', !engine.hasTorch());
+          }).catch(function (e) {
+            var i = U.$('#duIdle', m.el); if (i) i.remove();
+            var b = U.$('#duCamErr', m.el); b.innerHTML = I('alert') + '<div>' + esc(e.message) + '<div class="small" style="margin-top:4px">ใช้ช่อง "ยิงเครื่องสแกน / พิมพ์รหัส" แทนได้</div></div>'; b.classList.remove('hidden');
+          });
+        },
+        onClose: function () { if (engine) engine.stop(); if (st.tab === 'form') drawForm(); }
+      });
+    }
+    offs.push(function () { var ov = document.querySelector('.du-cam-modal'); if (ov) { var c = ov.querySelector('[data-close]'); if (c) c.click(); } });
+
     var saving = false;
     function save() {
       if (saving) return;
-      var items = st.items.filter(function (it) { return it.code || it.q || it.qty || it.lot; });
-      if (!items.length) { App.ui.toast('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ', 'err'); return; }
-      for (var k = 0; k < st.items.length; k++) {
-        var it = st.items[k];
-        if (items.indexOf(it) < 0) continue;
-        var row = U.$('.du-row[data-i="' + k + '"]', view);
-        if (!it.code) { App.ui.toast('รายการที่ ' + (k + 1) + ': กรุณาเลือกสินค้าจากรายการค้นหา', 'err'); U.$('[data-f="q"]', row).classList.add('invalid'); U.$('[data-f="q"]', row).focus(); return; }
-        var n = Number(String(it.qty).replace(/,/g, ''));
-        if (!(n > 0)) { App.ui.toast('รายการที่ ' + (k + 1) + ': กรุณาใส่จำนวนมากกว่า 0', 'err'); U.$('[data-f="qty"]', row).classList.add('invalid'); U.$('[data-f="qty"]', row).focus(); return; }
+      var items = st.items;
+      if (!items.length) { App.ui.toast('กรุณาสแกนหรือเลือกสินค้าอย่างน้อย 1 รายการ', 'err'); return; }
+      for (var k = 0; k < items.length; k++) {
+        var n = Number(String(items[k].qty).replace(/,/g, ''));
+        if (!(n > 0)) {
+          App.ui.toast('"' + items[k].name + '": กรุณาใส่จำนวนมากกว่า 0', 'err');
+          var q = U.$('.du-item[data-i="' + k + '"] [data-f="qty"]', view); if (q) { q.classList.add('invalid'); q.focus(); }
+          return;
+        }
       }
       var task = st.taskId ? findLite(st.taskId) : null, company = st.company, taskId = st.taskId;
       App.ui.confirm({
-        title: 'ยืนยันบันทึกการใช้สินค้า', okText: I('check') + ' บันทึก',
+        title: 'ยืนยันบันทึกการใช้สินค้า', okText: I('check') + ' บันทึก ' + items.length + ' รายการ',
         body: '<dl class="dp-sum"><dt>บริษัท</dt><dd>' + U.coBadge(company) + '</dd><dt>งานแพ็ก</dt><dd>' + (task ? esc(task.customerName || task.id) : 'ไม่ระบุ') + '</dd><dt>ผู้บันทึก</dt><dd>' + esc(D.user.name) + '</dd></dl>' +
-          '<div class="du-sum">' + items.map(function (x) { return '<div><span><b>' + esc(x.name) + '</b><small class="mono muted">' + esc(x.code) + (x.lot ? ' · Lot ' + esc(x.lot) : '') + '</small></span><b class="num">' + esc(x.qty) + ' ' + esc(x.unit) + '</b></div>'; }).join('') + '</div>'
+          '<div class="du-sum">' + items.map(function (x) { return '<div><span><b>' + esc(x.name) + '</b><small class="mono muted">' + esc(x.code) + (x.lot ? ' · Lot ' + esc(x.lot) : '') + '</small></span><b class="num nowrap">' + esc(x.qty) + ' ' + esc(x.unit) + '</b></div>'; }).join('') + '</div>'
       }).then(function (ok) {
         if (!ok) return;
         saving = true;
@@ -1722,7 +1874,7 @@
           items: items.map(function (x) { return { code: x.code, name: x.name, lot: x.lot, qty: String(x.qty).replace(/,/g, ''), unit: x.unit }; }) })
           .then(function (r) {
             App.ui.toast('บันทึกการใช้สินค้า ' + r.count + ' รายการแล้ว', 'ok');
-            st.items = [blankUse()]; st.note = ''; st.req = null;
+            st.items = []; st.note = ''; st.req = null;
             if (taskId) { delete D.dcache[taskId]; }
             st.data = null; drawForm(); loadHist();
           }, function (e) { App.ui.toast(e.message, 'err', 6000); })
@@ -1764,25 +1916,25 @@
       var rows = d.rows.length ? '<div class="table-wrap"><table class="t du-t"><thead><tr>' + (d.canCheck ? '<th class="c"><input type="checkbox" id="duAll" aria-label="เลือกทั้งหมด"></th>' : '') +
         '<th>เวลา</th><th>ผู้บันทึก</th><th>งาน / ลูกค้า</th><th>สินค้า</th><th>Lot</th><th class="r">จำนวน</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
         d.rows.map(function (u) {
-          return '<tr class="' + (u.status === 'ยกเลิก' ? 'void' : '') + '">' + (d.canCheck ? '<td class="c">' + (u.status === 'รอตรวจ' ? '<input type="checkbox" data-sel="' + esc(u.id) + '"' + (st.sel[u.id] ? ' checked' : '') + '>' : '') + '</td>' : '') +
-            '<td class="nowrap">' + esc(fmtDT(u.at)) + '</td><td>' + esc(u.empName) + '</td>' +
-            '<td>' + U.coBadge(u.company) + (u.taskId ? ' <button class="link" data-task="' + esc(u.taskId) + '">' + esc(u.customer || 'เปิดงาน') + '</button>' : ' <span class="muted">–</span>') + '</td>' +
-            '<td><b>' + esc(u.name) + '</b><div class="muted small mono">' + esc(u.code) + '</div>' + (u.note ? '<div class="muted small">' + esc(u.note) + '</div>' : '') + '</td>' +
-            '<td class="mono">' + esc(u.lot || '–') + '</td><td class="r num nowrap"><b>' + U.num(u.qty) + '</b> ' + esc(u.unit) + '</td>' +
-            '<td>' + usagePill(u.status) + (u.status === 'ตรวจแล้ว' ? '<div class="muted small">' + esc(u.checkedBy) + ' · ' + esc(fmtDT(u.checkedAt)) + '</div>' : u.status === 'ยกเลิก' ? '<div class="muted small">' + esc(u.voidBy) + ': ' + esc(u.voidReason) + '</div>' : '') + '</td>' +
-            '<td class="nowrap">' + (u.canVoid ? '<button class="btn sm ghost" data-void="' + esc(u.id) + '">' + I('ban') + ' ยกเลิก</button>' : '') +
+          return '<tr class="' + (u.status === 'ยกเลิก' ? 'void' : '') + '">' + (d.canCheck ? '<td class="c du-c-sel">' + (u.status === 'รอตรวจ' ? '<input type="checkbox" data-sel="' + esc(u.id) + '"' + (st.sel[u.id] ? ' checked' : '') + '>' : '') + '</td>' : '') +
+            '<td class="nowrap du-c-at">' + esc(fmtDT(u.at)) + '</td><td class="du-c-emp">' + esc(u.empName) + '</td>' +
+            '<td class="du-c-task">' + U.coBadge(u.company) + (u.taskId ? ' <button class="link" data-task="' + esc(u.taskId) + '">' + esc(u.customer || 'เปิดงาน') + '</button>' : ' <span class="muted">–</span>') + '</td>' +
+            '<td class="du-c-prod"><b>' + esc(u.name) + '</b><div class="muted small mono">' + esc(u.code) + '</div>' + (u.note ? '<div class="muted small">' + esc(u.note) + '</div>' : '') + '</td>' +
+            '<td class="mono du-c-lot">' + esc(u.lot || '–') + '</td><td class="r num nowrap du-c-qty"><b>' + U.num(u.qty) + '</b> ' + esc(u.unit) + '</td>' +
+            '<td class="du-c-st">' + usagePill(u.status) + (u.status === 'ตรวจแล้ว' ? '<div class="muted small">' + esc(u.checkedBy) + ' · ' + esc(fmtDT(u.checkedAt)) + '</div>' : u.status === 'ยกเลิก' ? '<div class="muted small">' + esc(u.voidBy) + ': ' + esc(u.voidReason) + '</div>' : '') + '</td>' +
+            '<td class="nowrap du-c-act">' + (u.canVoid ? '<button class="btn sm ghost" data-void="' + esc(u.id) + '">' + I('ban') + ' ยกเลิก</button>' : '') +
             (d.canCheck && u.status === 'ตรวจแล้ว' ? '<button class="btn sm ghost" data-uncheck="' + esc(u.id) + '" title="ยกเลิกการตรวจ">' + I('undo') + '</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' + (d.matched > d.rows.length ? '<p class="muted small" style="padding:10px 14px">แสดง ' + d.rows.length + ' จาก ' + d.matched + ' รายการ — ใช้ตัวกรองเพื่อดูเพิ่ม</p>' : '')
         : App.ui.empty('ไม่มีบันทึกในช่วงที่เลือก', 'ลองเปลี่ยนช่วงวันที่หรือตัวกรอง', 'inbox');
       return tot + '<section class="card du-list">' + bar + rows + '</section>';
     }
     function refreshList() { var l = U.$('#duList', view); if (l && st.data) l.innerHTML = histHtml(st.data); }
-    view.addEventListener('change', function (e) {
+    scoped(view, offs).addEventListener('change', function (e) {
       var s = e.target.closest('[data-sel]');
       if (s) { if (s.checked) st.sel[s.getAttribute('data-sel')] = 1; else delete st.sel[s.getAttribute('data-sel')]; return refreshList(); }
       if (e.target.id === 'duAll') { st.sel = {}; if (e.target.checked) st.data.rows.forEach(function (u) { if (u.status === 'รอตรวจ') st.sel[u.id] = 1; }); refreshList(); }
     });
-    view.addEventListener('click', function (e) {
+    scoped(view, offs).addEventListener('click', function (e) {
       var tb = e.target.closest('[data-tab]');
       if (tb) { st.tab = tb.getAttribute('data-tab'); return draw(); }
       var tk = e.target.closest('[data-task]');
@@ -1806,7 +1958,7 @@
 
   App.pages.dispatchUsage = page('บันทึกการใช้สินค้า', false, usagePage);
   App.pages.dispatchSend = page('สั่งงานแพ็ก', true, sendPage);
-  App.pages.dispatchBoard = page('ภาพรวมงาน', true, boardPage);
+  App.pages.dispatchBoard = page('ภาพรวมงาน', 'office', boardPage);
   App.pages.dispatchTasks = page('งานแพ็ก', false, tasksPage);
 
   /* เริ่มต้น: ผู้ที่เคยเข้าสู่ระบบ → แสดงตัวเลขบนเมนูและรับแจ้งเตือนงานใหม่ได้ทุกหน้า */

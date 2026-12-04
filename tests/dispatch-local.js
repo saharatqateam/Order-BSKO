@@ -71,7 +71,7 @@
 
   var ready = null, scope = null;
 
-  /** ข้อมูลตัวอย่าง: พนักงาน 4 คน (PIN ทดสอบ 111111 / 222222 / 333333 / 444444) และงานตัวอย่าง */
+  /** ข้อมูลตัวอย่าง: ตำแหน่งตามจริง — ผู้ดูแล / พนักงานสต๊อกสินค้า / พนักงานแพ็ก 2 คน / ควบคุมคุณภาพ (PIN 111111 / 222222 / 333333 / 444444 / 555555) */
   function seed(S) {
     var book = SpreadsheetApp._createWithId(S.SPREADSHEET_ID, 'Dispatch (local sample)');
     Object.keys(S.SCHEMA).forEach(function (name) {
@@ -86,15 +86,15 @@
     });
     var root = new Folder('รูปภาพระบบกระจายงาน (local)');
     var emp = book.getSheetByName('Employees');
-    [['E001', 'ผู้ดูแลระบบ', 'ผู้ดูแล', '111111'], ['E002', 'หัวหน้างาน', 'หัวหน้างาน', '222222'],
-     ['E003', 'พนักงานแพ็ก 1', 'พนักงานแพ็ก', '333333'], ['E004', 'พนักงานแพ็ก 2', 'พนักงานแพ็ก', '444444']]
+    [['E001', 'ผู้ดูแลระบบ', 'ผู้ดูแล', '111111'], ['E002', 'พนักงานสต๊อก', 'พนักงานสต๊อกสินค้า', '222222'],
+     ['E003', 'พนักงานแพ็ก 1', 'พนักงานแพ็ก', '333333'], ['E004', 'พนักงานแพ็ก 2', 'พนักงานแพ็ก', '444444'], ['E005', 'QC', 'ควบคุมคุณภาพ', '555555']]
       .forEach(function (e, i) { emp.getRange(2 + i, 1, 1, 5).setValues([[e[0], e[1], e[2], e[3], true]]); });
     var st = book.getSheetByName('Settings');
     S.DEFAULT_SETTINGS.forEach(function (d, i) {
       st.getRange(2 + i, 1, 1, 3).setValues([[d[0], d[0] === 'PHOTO_FOLDER_ID' ? root.getId() : d[1], d[2]]]);
     });
     // งานตัวอย่าง (สร้างผ่าน API จริง เพื่อให้ประวัติครบ)
-    var admin = { id: 'E002', name: 'หัวหน้างาน', role: 'supervisor' };
+    var admin = { id: 'E002', name: 'พนักงานสต๊อก', role: 'stock' };
     var mk = function (co, text, cust, prio, due) {
       return S.createTask_(admin, { company: co, rawText: text, customerCode: cust[0], customerName: cust[1], priority: prio || 'ปกติ', dueDate: due || '' }).taskId;
     };

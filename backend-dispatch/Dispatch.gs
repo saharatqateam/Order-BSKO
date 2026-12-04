@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.04-bsko4';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.04-bsko5';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -48,12 +48,14 @@ const IN_PROGRESS = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKIN
 const PRIORITIES = ['ปกติ', 'ด่วน', 'ด่วนมาก'];
 const SHIP = { NO: 'ยังไม่จัดส่ง', YES: 'จัดส่งแล้ว' };
 const PHOTO_CATS = ['ด้านหน้าซอง', 'ด้านหลังซอง', 'วันหมดอายุ', 'สินค้าก่อนปิดกล่อง', 'กล่องหลังแพ็กเสร็จ'];
-const ROLE = { ADMIN: 'admin', SUP: 'supervisor', PACKER: 'packer' };
+const ROLE = { ADMIN: 'admin', SUP: 'supervisor', STOCK: 'stock', QC: 'qc', PACKER: 'packer' };
 const POOL_ID = '__pool__';      // ส่งงานให้ทุกคน — ใครกดรับก่อนได้งาน
 const POOL_LABEL = 'ทุกคน';
 /** บริษัทในเครือ — ทุกงานต้องระบุว่าเป็นออเดอร์ของบริษัทใด */
 const COMPANIES = ['BSI', 'SPK', 'KSI', 'OBI'];
-const ROLE_LABEL = { admin: 'ผู้ดูแล', supervisor: 'หัวหน้างาน', packer: 'พนักงานแพ็ก' };
+const ROLE_LABEL = { admin: 'ผู้ดูแล', supervisor: 'หัวหน้างาน', stock: 'พนักงานสต๊อกสินค้า', qc: 'ควบคุมคุณภาพ', packer: 'พนักงานแพ็ก' };
+/** ชื่อตำแหน่งที่ใช้ในชีต Employees (คอลัมน์ Role) */
+const ROLE_NAMES = ['ผู้ดูแล', 'พนักงานสต๊อกสินค้า', 'ควบคุมคุณภาพ', 'พนักงานแพ็ก', 'หัวหน้างาน'];
 /** ฐานข้อมูลลูกค้า / ผู้จำหน่าย (ชีตเดียวกับ BSKO Warehouse · อ่านอย่างเดียว) — ใช้เลือกลูกค้าตอนสั่งงานแพ็ก */
 const PARTNER_SPREADSHEET_ID = '1l5qMppMhd2rgIoq9_-NfnKSWboRxskHDYMRIBsaQH1g';
 const PARTNER_SHEETS = { CUSTOMER: 'รายละเอียดลูกค้า', SUPPLIER: 'รายละเอียดผู้จำหน่าย' };
@@ -272,11 +274,11 @@ function setup() {
   const roleCol = emp.headers.indexOf('Role') + 1;
   emp.sh.getRange(2, activeCol, 300, 1).insertCheckboxes();
   emp.sh.getRange(2, roleCol, 300, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(['ผู้ดูแล', 'หัวหน้างาน', 'พนักงานแพ็ก'], true).setAllowInvalid(true).build());
+    SpreadsheetApp.newDataValidation().requireValueInList(ROLE_NAMES, true).setAllowInvalid(true).build());
   if (!emp.rows.some(function (r) { return r.Name; })) {
     const seed = [
       ['E001', 'ผู้ดูแลระบบ', 'ผู้ดูแล', '111111'],
-      ['E002', 'หัวหน้างาน', 'หัวหน้างาน', '222222'],
+      ['E002', 'พนักงานสต๊อก', 'พนักงานสต๊อกสินค้า', '222222'],
       ['E003', 'พนักงานแพ็ก 1', 'พนักงานแพ็ก', '333333'],
       ['E004', 'พนักงานแพ็ก 2', 'พนักงานแพ็ก', '444444']
     ];
@@ -517,6 +519,8 @@ function normRole_(v) {
   const s = String(v || '').toLowerCase();
   if (/admin|ผู้ดูแล/.test(s)) return ROLE.ADMIN;
   if (/super|หัวหน้า/.test(s)) return ROLE.SUP;
+  if (/stock|สต๊อก|สต็อก|สต๊อค|สต็อค|คลัง/.test(s)) return ROLE.STOCK;
+  if (/\bqc\b|qa|quality|คุณภาพ/.test(s)) return ROLE.QC;
   return ROLE.PACKER;
 }
 
@@ -618,14 +622,25 @@ function auth_(token) {
   return e;
 }
 
-function isMgr_(user) { return user.role === ROLE.ADMIN || user.role === ROLE.SUP; }
-function requireMgr_(user) { if (!isMgr_(user)) throw err_('เฉพาะผู้ดูแลหรือหัวหน้างานเท่านั้น'); }
+/**
+ * สิทธิ์ตามตำแหน่งจริง
+ *  - ผู้ดูแล / หัวหน้างาน / พนักงานสต๊อกสินค้า = ผู้สั่งงาน (isMgr_): สั่งงาน แก้ไข/ยกเลิกงาน จัดส่ง ไฟล์แนบ
+ *    และเป็นผู้ตัดสต๊อก — ตรวจ "บันทึกการใช้สินค้า"
+ *  - ควบคุมคุณภาพ: ดูภาพรวมงานทั้งหมด ตรวจรูปหลักฐาน (ลบรูปที่ไม่ผ่าน · อนุมัติข้อยกเว้น) และเปลี่ยนสถานะ/ตีกลับงานได้
+ *  - พนักงานแพ็ก: เริ่มงาน/ช่วยทำงาน แนบรูป และบันทึกการใช้สินค้า
+ */
+function isMgr_(user) { return user.role === ROLE.ADMIN || user.role === ROLE.SUP || user.role === ROLE.STOCK; }
+function isQc_(user) { return user.role === ROLE.QC; }
+/** ผู้ดูแลงานในภาพรวม (เห็นบอร์ด · ตรวจคุณภาพ) = ผู้สั่งงาน + ควบคุมคุณภาพ */
+function isOffice_(user) { return isMgr_(user) || isQc_(user); }
+function requireMgr_(user) { if (!isMgr_(user)) throw err_('เฉพาะผู้ดูแลหรือพนักงานสต๊อกสินค้าเท่านั้น'); }
+function requireOffice_(user) { if (!isOffice_(user)) throw err_('เฉพาะผู้ดูแล พนักงานสต๊อกสินค้า หรือควบคุมคุณภาพเท่านั้น'); }
 /** งานส่วนกลาง: ทุกคนเห็นทุกงาน และช่วยกันทำ/แนบรูปได้ทุกงานที่เริ่มแล้วและยังไม่เสร็จ */
 function canSee_(user, r) { return true; }
 function canUpload_(user, r) {
   const st = s_(r.Status);
   if (st === ST.CANCELLED) return false;
-  if (isMgr_(user)) return true;
+  if (isOffice_(user)) return true;
   return st !== ST.WAITING && st !== ST.PACKED;
 }
 
@@ -738,7 +753,7 @@ function mutateTask_(user, p, fn) {
 function bootstrap_(user, p) {
   const st = settings_();
   const out = {
-    user: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABEL[user.role] },
+    user: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABEL[user.role], can: { send: isMgr_(user), office: isOffice_(user), checkUsage: isMgr_(user), qc: isOffice_(user) } },
     appName: st.APP_NAME || DEFAULT_SETTINGS[0][1], version: APP_VERSION,
     statuses: ST, workflow: WORKFLOW, workStatuses: WORK_STATUSES, inProgress: IN_PROGRESS,
     priorities: PRIORITIES, ship: SHIP, photoCats: PHOTO_CATS, required: requiredCats_(), companies: COMPANIES,
@@ -746,7 +761,7 @@ function bootstrap_(user, p) {
     doneDays: Number(st.DONE_VISIBLE_DAYS) || 7,
     employees: []
   };
-  if (isMgr_(user)) {
+  if (isOffice_(user)) {
     out.employees = empsOpen_();
     out.board = listTasks_(user, (p && p.filters) || { status: 'open' });
   }
@@ -794,7 +809,7 @@ function matchStatus_(o, key) {
 function listTasks_(user, f) {
   // หน้างานแพ็ก: ทุกคนเห็นออเดอร์ทั้งหมดที่ยังไม่ยกเลิก (งานที่แพ็กเสร็จแล้วแสดงย้อนหลัง DONE_VISIBLE_DAYS วัน)
   // รายการนี้เหมือนกันทุกคน → เก็บ cache ตามรุ่นข้อมูล (เปิดแอปพร้อมกันหลายเครื่องไม่ต้องอ่านชีตซ้ำ)
-  if (!isMgr_(user) || f.mine) {
+  if (!isOffice_(user) || f.mine) {
     const key = 'mine:' + rev_() + ':' + today_();
     const hit = cacheGet_(key);
     if (hit) return hit;
@@ -912,7 +927,7 @@ function getTaskFresh_(user, p) {
       return {
         id: s_(x.PhotoId), category: s_(x.Category), uploadedById: s_(x.UploadedById),
         uploadedByName: s_(x.UploadedByName), uploadedAt: s_(x.UploadedAt),
-        canDelete: st !== ST.CANCELLED && (isMgr_(user) || (mine && st !== ST.PACKED))
+        canDelete: st !== ST.CANCELLED && (isOffice_(user) || (mine && st !== ST.PACKED))
       };
     });
   const counts = {};
@@ -1133,9 +1148,9 @@ function updateStatus_(user, p) {
   mutateTask_(user, p, function (r) {
     const from = s_(r.Status);
     if (from === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
-    if (!isMgr_(user)) {
+    if (!isOffice_(user)) {
       if (from === ST.WAITING) throw err_('กรุณากด "เริ่มงาน" ก่อน');
-      if (from === ST.PACKED) throw err_('งานแพ็กเสร็จแล้ว หากต้องแก้ไขกรุณาแจ้งหัวหน้างาน');
+      if (from === ST.PACKED) throw err_('งานแพ็กเสร็จแล้ว หากต้องแก้ไขกรุณาแจ้งฝ่ายควบคุมคุณภาพหรือพนักงานสต๊อกสินค้า');
     }
     if (from === to) throw err_('สถานะเป็น "' + to + '" อยู่แล้ว');
     // หัวหน้าย้อนสถานะงานที่แพ็กเสร็จแล้ว: ต้องยกเลิกสถานะจัดส่งก่อน และล้างเวลาแพ็กเสร็จ
@@ -1156,7 +1171,7 @@ function updateStatus_(user, p) {
     if (to === ST.PACKED) r.PackedAt = now;
     if (to === ST.PROBLEM) r.ProblemNote = note;
     if (from === ST.WAITING && !s_(r.AcceptedAt)) r.AcceptedAt = now;
-    // หมายเหตุ: ไม่แตะ ShippingStatus — การจัดส่งเป็นขั้นตอนแยกของหัวหน้างาน
+    // หมายเหตุ: ไม่แตะ ShippingStatus — การจัดส่งเป็นขั้นตอนแยกของผู้สั่งงาน
     log_(r.TaskId, user, 'เปลี่ยนสถานะ', from, to, null, note);
     if (to === ST.PROBLEM || to === ST.PACKED) {
       notifyMgr = {
@@ -1246,7 +1261,7 @@ function cancelTask_(user, p) {
 }
 
 function approveException_(user, p) {
-  requireMgr_(user);
+  requireOffice_(user);
   const reason = String(p.reason || '').trim();
   if (!reason) throw err_('กรุณาระบุเหตุผลการอนุมัติข้อยกเว้น');
   mutateTask_(user, p, function (r) {
@@ -1331,7 +1346,7 @@ function deletePhoto_(user, p) {
     if (!ph || truthy_(ph.Deleted)) throw err_('ไม่พบรูปนี้ หรือถูกลบไปแล้ว');
     const r = findTask_(table_('Tasks'), ph.TaskId);
     const st = s_(r.Status);
-    const allowed = st !== ST.CANCELLED && (isMgr_(user) || (s_(ph.UploadedById) === user.id && st !== ST.PACKED));
+    const allowed = st !== ST.CANCELLED && (isOffice_(user) || (s_(ph.UploadedById) === user.id && st !== ST.PACKED));
     if (!allowed) throw err_('คุณไม่มีสิทธิ์ลบรูปนี้');
     ph.Deleted = 'TRUE'; ph.DeletedBy = user.name; ph.DeletedAt = now_();
     save_(pt, ph);
@@ -1383,7 +1398,7 @@ function getPhoto_(user, p) {
 /* ============================== Notifications ============================== */
 
 function managers_() {
-  return activeEmployees_().filter(function (e) { return e.role === ROLE.ADMIN || e.role === ROLE.SUP; });
+  return activeEmployees_().filter(function (e) { return isOffice_(e); });
 }
 
 /**
@@ -1433,7 +1448,7 @@ function pollEvents_(user, p) {
   const start = Math.max(since + 1, last - 299, 2);
   const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
   const rows = sh.getRange(start, 1, last - start + 1, headers.length).getValues();
-  const mgr = isMgr_(user);
+  const mgr = isOffice_(user);
   rows.forEach(function (row) {
     const x = {};
     headers.forEach(function (h, i) { x[h] = s_(row[i]); });
@@ -1526,7 +1541,7 @@ function parsePartnerBlocks_(rows) {
     return x;
   });
 }
-/** รายชื่อลูกค้า + ผู้จำหน่าย (ทั้ง 2 ชีต) สำหรับช่องเลือกลูกค้าตอนสั่งงาน — เฉพาะหัวหน้างาน/ผู้ดูแล · cache 6 ชม. */
+/** รายชื่อลูกค้า + ผู้จำหน่าย (ทั้ง 2 ชีต) สำหรับช่องเลือกลูกค้าตอนสั่งงาน — เฉพาะผู้สั่งงาน (ผู้ดูแล/พนักงานสต๊อกสินค้า) · cache 6 ชม. */
 function partners_(user, p) {
   requireMgr_(user);
   const key = 'partners_v2';
@@ -1560,7 +1575,7 @@ function usageOut_(u, user) {
     code: s_(u.ProductCode), name: s_(u.ProductName), lot: s_(u.Lot), qty: Number(u.Qty) || 0, unit: s_(u.Unit), note: s_(u.Note),
     status: st, checkedBy: s_(u.CheckedBy), checkedAt: s_(u.CheckedAt), checkNote: s_(u.CheckNote),
     voidBy: s_(u.VoidBy), voidAt: s_(u.VoidAt), voidReason: s_(u.VoidReason),
-    // ยกเลิกได้เฉพาะรายการที่ยังไม่ตรวจ: เจ้าของรายการภายในวันเดียวกัน หรือหัวหน้างาน
+    // ยกเลิกได้เฉพาะรายการที่ยังไม่ตรวจ: เจ้าของรายการภายในวันเดียวกัน หรือผู้ตัดสต๊อก
     canVoid: st === USAGE_ST.PENDING && (isMgr_(user) || (own && s_(u.CreatedAt).slice(0, 10) === today_()))
   };
 }
@@ -1667,7 +1682,7 @@ function listUsage_(user, f) {
   };
 }
 
-/** ผู้ตัดสต๊อก (หัวหน้างาน/ผู้ดูแล) ทำเครื่องหมาย "ตรวจแล้ว" หรือยกเลิกการตรวจ — บันทึกชื่อและเวลาทุกครั้ง */
+/** ผู้ตัดสต๊อก (พนักงานสต๊อกสินค้า/ผู้ดูแล) ทำเครื่องหมาย "ตรวจแล้ว" หรือยกเลิกการตรวจ — บันทึกชื่อและเวลาทุกครั้ง */
 function checkUsage_(user, p) {
   requireMgr_(user);
   const ids = (Array.isArray(p.ids) ? p.ids : []).map(String).slice(0, 1000);
@@ -1701,7 +1716,7 @@ function voidUsage_(user, p) {
     const t = table_('Usage_Log');
     const u = t.rows.filter(function (x) { return s_(x.UsageId) === String(p.id || ''); })[0];
     if (!u) throw err_('ไม่พบรายการนี้');
-    if (!usageOut_(u, user).canVoid) throw err_((s_(u.Status) || USAGE_ST.PENDING) !== USAGE_ST.PENDING ? 'รายการนี้' + s_(u.Status) + ' — ยกเลิกไม่ได้' : 'ยกเลิกได้เฉพาะรายการของคุณที่บันทึกวันนี้ (หรือให้หัวหน้างานยกเลิก)');
+    if (!usageOut_(u, user).canVoid) throw err_((s_(u.Status) || USAGE_ST.PENDING) !== USAGE_ST.PENDING ? 'รายการนี้' + s_(u.Status) + ' — ยกเลิกไม่ได้' : 'ยกเลิกได้เฉพาะรายการของคุณที่บันทึกวันนี้ (หรือให้พนักงานสต๊อกสินค้ายกเลิก)');
     u.Status = USAGE_ST.VOID; u.VoidBy = user.name; u.VoidAt = now_(); u.VoidReason = reason;
     save_(t, u);
     if (s_(u.TaskId)) log_(s_(u.TaskId), user, 'ยกเลิกบันทึกการใช้สินค้า', '', '', null, s_(u.ProductCode) + ' ' + s_(u.ProductName) + ' × ' + s_(u.Qty) + ' ' + s_(u.Unit) + '\nเหตุผล: ' + reason);
