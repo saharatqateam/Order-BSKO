@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.04-bsko6';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.04-bsko7';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -1132,8 +1132,15 @@ function createTask_(user, p) {
     });
   });
   if (created) {
-    notify_(notifyTargets_(assignee), '[' + company + '] งานแพ็กใหม่ (ช่วยกันรับผิดชอบ) จาก ' + user.name,
-      (priority !== 'ปกติ' ? '[' + priority + '] ' : '') + (customer.name ? 'ลูกค้า: ' + customer.name + '\n' : '') + text.slice(0, 400));
+    const subject = '[' + company + '] งานแพ็กใหม่ (ช่วยกันรับผิดชอบ) จาก ' + user.name;
+    const body = (priority !== 'ปกติ' ? '[' + priority + '] ' : '') + (customer.name ? 'ลูกค้า: ' + customer.name + '\n' : '') + text.slice(0, 400);
+    const packers = notifyTargets_(assignee);
+    notify_(packers, subject, body);
+    // ทุกออเดอร์แจ้งเตือนบนมือถือถึงทุกคนที่เปิดรับไว้ (ผู้ดูแล / สต๊อก / QC ด้วย) — ยกเว้นผู้สั่งงานเอง
+    try {
+      const sent = {}; packers.forEach(function (e) { sent[e.id] = 1; });
+      pushTo_(activeEmployees_().filter(function (e) { return e.id !== user.id && !sent[e.id]; }), { title: subject, body: pushBody_(body) });
+    } catch (x) { console.warn('push all', x); }
   }
   return res;
 }
@@ -1452,7 +1459,7 @@ function notify_(emps, subject, body) {
   });
   // แจ้งเตือนเข้ามือถือ (Web Push) — แสดงแค่ 3 บรรทัดแรกบนหน้าจอล็อก
   try {
-    pushTo_(emps, { title: subject, body: String(body || '').split('\n').filter(function (x) { return x.trim(); }).slice(0, 3).join('\n').slice(0, 160) });
+    pushTo_(emps, { title: subject, body: pushBody_(body) });
   } catch (x) { console.warn('push', x); }
 }
 
@@ -1536,6 +1543,11 @@ const EC_ = (function () {
     }
   };
 })();
+
+/** ข้อความบนหน้าจอล็อก: 3 บรรทัดแรกที่ไม่ว่าง ไม่เกิน 160 ตัวอักษร */
+function pushBody_(body) {
+  return String(body || '').split('\n').filter(function (x) { return x.trim(); }).slice(0, 3).join('\n').slice(0, 160);
+}
 
 function b64u_(bytes) { return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, ''); }
 function ascii_(s) { const out = []; for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 127); return out; }

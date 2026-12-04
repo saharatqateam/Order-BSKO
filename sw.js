@@ -34,8 +34,7 @@ self.addEventListener('push', function (e) {
     try { direct = e.data ? e.data.json() : null; } catch (x) { direct = null; }
     return (direct ? Promise.resolve(direct) : peek(cfg)).then(function (m) {
       m = m || { title: 'มีการแจ้งเตือนใหม่จากงานแพ็กสินค้า', body: 'แตะเพื่อเปิดดูงาน' };
-      var body = m.body || '';
-      if (m.more) body += (body ? '\n' : '') + '+ อีก ' + m.more + ' รายการ';
+      var body = m.body || '';   // 1 ออเดอร์ = 1 แจ้งเตือน (แต่ละ push ดึงข้อความของตัวเองจากคิว)
       return self.registration.showNotification(m.title || 'งานแพ็กสินค้า', {
         body: body,
         icon: 'assets/img/brand/icon-192.png',
