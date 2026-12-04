@@ -57,13 +57,17 @@
     getFileById: function (id) { if (!files[id]) throw new Error('No file ' + id); return files[id]; }
   };
 
-  var sent = [];
+  var sent = [], pushes = [];
   var env = {
     CacheService: makeCache(),
     Utilities: U2,
     DriveApp: DriveApp,
     MailApp: { sendEmail: function (o) { sent.push(o); } },
-    UrlFetchApp: { fetch: function () { return { getResponseCode: function () { return 200; } }; } },
+    UrlFetchApp: {
+      fetch: function () { return { getResponseCode: function () { return 200; } }; },
+      // Web Push: เก็บคำขอไว้ตรวจในการทดสอบ (ไม่ส่งออกจริง) — ปลายทางที่ลงท้าย /gone จำลองเครื่องที่ยกเลิกแล้ว (410)
+      fetchAll: function (reqs) { return reqs.map(function (r) { pushes.push(r); var c = /\/gone$/.test(r.url) ? 410 : 201; return { getResponseCode: function () { return c; } }; }); }
+    },
     ScriptApp: { getService: function () { return { getUrl: function () { return 'local://dispatch'; } }; } },
     HtmlService: { createHtmlOutput: function () { return { setTitle: function () { return this; }, addMetaTag: function () { return this; } }; } },
     Session: { getEffectiveUser: function () { return { getEmail: function () { return ''; } }; }, getActiveUser: function () { return { getEmail: function () { return ''; } }; } }
@@ -147,5 +151,5 @@
     });
   }
 
-  global.DispatchLocal = { init: init, call: call, _env: env, _sent: sent, _files: files, scope: function () { return scope; } };
+  global.DispatchLocal = { init: init, call: call, _env: env, _sent: sent, _push: pushes, _files: files, scope: function () { return scope; } };
 })(window);

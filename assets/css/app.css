@@ -2023,3 +2023,32 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
   .du-t .du-c-act { align-self: center; }
   .du-t .du-del { height: 30px; padding: 0 10px; }
 }
+
+/* ===== v1.14.2 · แก้การทับซ้อนและกรอบการ์ด ===== */
+/* การ์ดกระจก (backdrop-filter) สร้างชั้นซ้อนของตัวเอง — ยกการ์ดที่กำลังเปิดรายการค้นหาขึ้นมาไว้บนการ์ดถัดไป */
+.card:focus-within, .card:has(.dropdown:not(.hidden)) { position: relative; z-index: 20; }
+.summary-card.card:focus-within, .summary-card.card:has(.dropdown:not(.hidden)) { position: sticky; }
+/* ภาพรวม: การ์ดซ้าย-ขวาสูงเท่ากัน และแถวสุดท้ายไม่มีเส้นค้าง */
+.db-lists { align-items: stretch; }
+.db-side { align-content: stretch; }
+.db-side > .card, .db-lists > .card { display: flex; flex-direction: column; }
+@media (max-width: 640px) {
+  .db-alert .db-list .list-row:nth-child(5) { border-bottom: 0; }
+}
+/* แจ้งเตือนบนมือถือ (Web Push) */
+.dp-bell { position: relative; }
+.dp-bell.on { color: var(--primary); background: var(--primary-50); }
+.dp-bell-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger, #DC2626); box-shadow: 0 0 0 2px #fff; }
+.dp-pushbar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 10px 10px 14px; border-radius: var(--radius); border: 1px solid rgba(13, 79, 207, .18);
+  background: linear-gradient(90deg, rgba(13, 79, 207, .08), rgba(13, 79, 207, .03)); animation: ddIn .25s var(--ease-emph, ease); }
+.dp-pushbar .grow { flex: 1; min-width: 0; }
+.dp-pushbar b { font-size: 14px; }
+.dp-pushbar-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--primary); color: #fff; }
+.dp-pushbar-ic svg.i { width: 18px; height: 18px; }
+.dp-pushbar .btn { flex: none; }
+.dp-steps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; }
+@media (max-width: 640px) {
+  .dp-pushbar { flex-wrap: wrap; }
+  .dp-pushbar .grow { flex-basis: calc(100% - 90px); }
+  .dp-pushbar .btn { margin-left: 46px; }
+}

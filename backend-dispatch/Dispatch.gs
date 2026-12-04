@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.04-bsko5';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.04-bsko6';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -84,7 +84,9 @@ const SCHEMA = {
     'ProductCode', 'ProductName', 'Lot', 'Qty', 'Unit', 'Note', 'Status', 'CheckedBy', 'CheckedAt', 'CheckNote',
     'VoidBy', 'VoidAt', 'VoidReason'],
   // ข้อผิดพลาดจากหน้าเว็บ (ช่วยหาสาเหตุเมื่อเปิดระบบไม่ได้)
-  Client_Log: ['Timestamp', 'Version', 'Stage', 'Message', 'Detail', 'UserAgent']
+  Client_Log: ['Timestamp', 'Version', 'Stage', 'Message', 'Detail', 'UserAgent'],
+  // เครื่องที่เปิดรับแจ้งเตือน (Web Push) — 1 แถว = 1 เบราว์เซอร์/มือถือ
+  Push_Subs: ['SubId', 'EmployeeId', 'EmployeeName', 'Endpoint', 'P256dh', 'Auth', 'Secret', 'UserAgent', 'CreatedAt', 'LastSentAt', 'LastStatus', 'Active']
 };
 
 const DEFAULT_SETTINGS = [
@@ -132,6 +134,7 @@ function api(token, action, payload) {
     if (action === 'clientLog') return ok_(clientLog_(payload));
     if (action === 'loginList') return ok_(loginList_());
     if (action === 'summary') return ok_(summary_());   // ตัวเลขสรุปสำหรับหน้า Dashboard (ไม่มีข้อความออเดอร์)
+    if (action === 'pushPeek') return ok_(pushPeek_(payload));   // Service Worker รับข้อความแจ้งเตือน (ใช้รหัสลับประจำเครื่อง)
     if (action === 'login') {
       // เข้าสู่ระบบแล้วส่งข้อมูลตั้งต้นกลับไปในคำขอเดียว (ไม่ต้องเรียก bootstrap ซ้ำ ประหยัด ~2 วินาที)
       const res = login_(payload);
@@ -189,7 +192,11 @@ const ACTIONS = {
   addUsage: addUsage_,
   listUsage: listUsage_,
   checkUsage: checkUsage_,
-  voidUsage: voidUsage_
+  voidUsage: voidUsage_,
+  pushKey: pushKey_,
+  pushSubscribe: pushSubscribe_,
+  pushUnsubscribe: pushUnsubscribe_,
+  pushTest: pushTest_
 };
 
 /* ============================== Diagnostics ============================== */
@@ -1443,6 +1450,268 @@ function notify_(emps, subject, body) {
       } catch (x) { console.warn('line', x); }
     }
   });
+  // แจ้งเตือนเข้ามือถือ (Web Push) — แสดงแค่ 3 บรรทัดแรกบนหน้าจอล็อก
+  try {
+    pushTo_(emps, { title: subject, body: String(body || '').split('\n').filter(function (x) { return x.trim(); }).slice(0, 3).join('\n').slice(0, 160) });
+  } catch (x) { console.warn('push', x); }
+}
+
+/* ============================== Web Push (แจ้งเตือนบนมือถือ) ==============================
+ * ส่งแจ้งเตือนเข้ามือถือ/คอมของพนักงานแม้ไม่ได้เปิดหน้าเว็บ — มาตรฐาน Web Push + VAPID (ไม่ต้องสมัครบริการภายนอก)
+ * - กุญแจ VAPID สร้างอัตโนมัติครั้งแรก เก็บใน Script Properties (VAPID_PUBLIC / VAPID_PRIVATE) — กุญแจลับไม่ออกจากเซิร์ฟเวอร์
+ * - ส่งแบบไม่มีเนื้อหา (ไม่ต้องเข้ารหัส payload) แล้วให้ Service Worker มารับข้อความจากคิวด้วยรหัสลับของเครื่องนั้น
+ * - iPhone/iPad: ต้อง "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอนก่อน (iOS 16.4 ขึ้นไป)
+ */
+const PUSH_HOST_RE = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
+const PUSH_QUEUE_MAX = 10;
+
+/** ECDSA P-256 (ES256) ด้วย BigInt — Apps Script ไม่มีฟังก์ชันลงนาม ES256 ในตัว */
+const EC_ = (function () {
+  const H = function (h) { return BigInt('0x' + h); };
+  const P = H('ffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
+  const N = H('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+  const G = [H('6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
+    H('4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'), BigInt(1)];
+  const ZERO = BigInt(0), ONE = BigInt(1), TWO = BigInt(2), THREE = BigInt(3), FOUR = BigInt(4), EIGHT = BigInt(8);
+  const INF = [ZERO, ONE, ZERO];
+  function mod(a, m) { const r = a % m; return r < ZERO ? r + m : r; }
+  function inv(a, m) {
+    let lm = ONE, hm = ZERO, low = mod(a, m), high = m;
+    while (low > ONE) { const q = high / low; const nm = hm - lm * q, nw = high - low * q; hm = lm; high = low; lm = nm; low = nw; }
+    return mod(lm, m);
+  }
+  // จุดแบบ Jacobian [X, Y, Z] — Z = 0 คือจุดอนันต์
+  function dbl(p) {
+    if (p[2] === ZERO || p[1] === ZERO) return INF;
+    const zz = mod(p[2] * p[2], P), yy = mod(p[1] * p[1], P);
+    const m = mod(THREE * (p[0] - zz) * (p[0] + zz), P);
+    const s = mod(FOUR * p[0] * yy, P);
+    const x3 = mod(m * m - TWO * s, P);
+    return [x3, mod(m * (s - x3) - EIGHT * yy * yy, P), mod(TWO * p[1] * p[2], P)];
+  }
+  function add(p, q) {
+    if (p[2] === ZERO) return q;
+    if (q[2] === ZERO) return p;
+    const z1 = mod(p[2] * p[2], P), z2 = mod(q[2] * q[2], P);
+    const u1 = mod(p[0] * z2, P), u2 = mod(q[0] * z1, P);
+    const s1 = mod(p[1] * q[2] * z2, P), s2 = mod(q[1] * p[2] * z1, P);
+    const h = mod(u2 - u1, P), r = mod(s2 - s1, P);
+    if (h === ZERO) return r === ZERO ? dbl(p) : INF;
+    const hh = mod(h * h, P), hhh = mod(h * hh, P), v = mod(u1 * hh, P);
+    const x3 = mod(r * r - hhh - TWO * v, P);
+    return [x3, mod(r * (v - x3) - s1 * hhh, P), mod(p[2] * q[2] * h, P)];
+  }
+  function mul(k, pt) {
+    let r = INF, a = pt;
+    while (k > ZERO) { if (k & ONE) r = add(r, a); a = dbl(a); k >>= ONE; }
+    return r;
+  }
+  function affine(p) { const zi = inv(p[2], P), zi2 = mod(zi * zi, P); return [mod(p[0] * zi2, P), mod(p[1] * zi2 * zi, P)]; }
+  function hex32(x) { let h = x.toString(16); while (h.length < 64) h = '0' + h; return h; }
+  function toHex(bytes) { let s = ''; for (let i = 0; i < bytes.length; i++) { const v = (bytes[i] + 256) % 256; s += (v < 16 ? '0' : '') + v.toString(16); } return s; }
+  function fromHex(h) { const out = []; for (let i = 0; i < h.length; i += 2) { const v = parseInt(h.substr(i, 2), 16); out.push(v > 127 ? v - 256 : v); } return out; }
+  function sha(text) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text); }
+  function randScalar() {
+    for (let i = 0; i < 20; i++) {
+      const k = H(toHex(sha(Utilities.getUuid() + Utilities.getUuid() + Date.now() + ':' + Math.random() + ':' + i)));
+      if (k > ZERO && k < N) return k;
+    }
+    throw new Error('random');
+  }
+  return {
+    N: N, hex32: hex32, toHex: toHex, fromHex: fromHex, randScalar: randScalar,
+    /** กุญแจสาธารณะแบบ uncompressed (65 ไบต์) */
+    publicBytes: function (d) { const q = affine(mul(d, G)); return [4].concat(fromHex(hex32(q[0]) + hex32(q[1]))); },
+    /** ลงนามข้อความ ASCII → r||s 64 ไบต์ (รูปแบบ JWS) */
+    sign: function (text, d) {
+      const e = H(toHex(sha(text)));
+      for (;;) {
+        const k = randScalar();
+        const r = mod(affine(mul(k, G))[0], N);
+        if (r === ZERO) continue;
+        const s = mod(inv(k, N) * (e + r * d), N);
+        if (s === ZERO) continue;
+        return fromHex(hex32(r) + hex32(s));
+      }
+    }
+  };
+})();
+
+function b64u_(bytes) { return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, ''); }
+function ascii_(s) { const out = []; for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 127); return out; }
+
+/** กุญแจ VAPID ของระบบ (สร้างครั้งแรกอัตโนมัติ) */
+function vapidKeys_() {
+  const props = PropertiesService.getScriptProperties();
+  let pub = props.getProperty('VAPID_PUBLIC'), prv = props.getProperty('VAPID_PRIVATE');
+  if (pub && prv) return { pub: pub, prv: prv };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw err_('ระบบไม่ว่าง กรุณาลองใหม่อีกครั้ง');
+  try {
+    pub = props.getProperty('VAPID_PUBLIC'); prv = props.getProperty('VAPID_PRIVATE');
+    if (!(pub && prv)) {
+      const d = EC_.randScalar();
+      prv = EC_.hex32(d);
+      pub = b64u_(EC_.publicBytes(d));
+      props.setProperties({ VAPID_PUBLIC: pub, VAPID_PRIVATE: prv });
+    }
+  } finally { lock.releaseLock(); }
+  return { pub: pub, prv: prv };
+}
+
+/** หัวข้อ Authorization ของ VAPID ต่อปลายทาง (จำไว้ 5 ชม. · JWT อายุ 12 ชม.) */
+function vapidAuth_(endpoint, keys) {
+  const aud = (String(endpoint).match(/^https:\/\/[^\/]+/) || [''])[0];
+  const cache = CacheService.getScriptCache();
+  const ck = 'vapid_' + b64u_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, aud + '|' + keys.pub)).slice(0, 24);
+  let jwt = cache.get(ck);
+  if (!jwt) {
+    let sub = '';
+    try { sub = ScriptApp.getService().getUrl() || ''; } catch (e) {}
+    if (!/^https:\/\//.test(sub)) sub = 'https://script.google.com';
+    const head = b64u_(ascii_(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+    const body = b64u_(ascii_(JSON.stringify({ aud: aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: sub })));
+    jwt = head + '.' + body + '.' + b64u_(EC_.sign(head + '.' + body, BigInt('0x' + keys.prv)));
+    try { cache.put(ck, jwt, 5 * 3600); } catch (e) {}
+  }
+  return 'vapid t=' + jwt + ', k=' + keys.pub;
+}
+
+function pushBoxKey_(sid, secret) {
+  return 'pbox_' + b64u_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(sid) + ':' + String(secret))).slice(0, 40);
+}
+
+function cleanEndpoint_(v) {
+  const ep = String(v || '').trim();
+  const m = ep.match(/^https:\/\/([^\/:?#]+)(\/|$)/);
+  if (!m || ep.length > 1000 || !PUSH_HOST_RE.test(m[1].toLowerCase())) throw err_('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน (ปลายทางไม่ถูกต้อง)');
+  return ep;
+}
+
+/** ส่ง public key ให้หน้าเว็บใช้สมัครรับแจ้งเตือน */
+function pushKey_(user) {
+  return { publicKey: vapidKeys_().pub };
+}
+
+/** ลงทะเบียนเครื่องนี้ให้รับแจ้งเตือนของผู้ใช้ที่เข้าสู่ระบบอยู่ (เครื่องเดิมเปลี่ยนเจ้าของได้ — ยึดคนล่าสุด) */
+function pushSubscribe_(user, p) {
+  const ep = cleanEndpoint_(p.endpoint);
+  const keys = p.keys || {};
+  const p256 = String(keys.p256dh || '').replace(/[^\w-]/g, '').slice(0, 200);
+  const auth = String(keys.auth || '').replace(/[^\w-]/g, '').slice(0, 100);
+  const secret = b64u_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid())).slice(0, 32);
+  const ua = String(p.ua || '').slice(0, 200);
+  const sid = withLock_(function () {
+    ensureSheet_('Push_Subs');
+    const t = table_('Push_Subs');
+    const now = now_();
+    const ex = t.rows.filter(function (r) { return s_(r.Endpoint) === ep; })[0];
+    if (ex) {
+      ex.EmployeeId = user.id; ex.EmployeeName = user.name; ex.P256dh = p256; ex.Auth = auth; ex.Secret = secret;
+      ex.UserAgent = ua; ex.Active = 'TRUE'; ex.LastStatus = 'ลงทะเบียนใหม่ ' + now;
+      save_(t, ex);
+      return s_(ex.SubId);
+    }
+    const id = newId_('PS');
+    append_('Push_Subs', {
+      SubId: id, EmployeeId: user.id, EmployeeName: user.name, Endpoint: ep, P256dh: p256, Auth: auth, Secret: secret,
+      UserAgent: ua, CreatedAt: now, LastSentAt: '', LastStatus: '', Active: 'TRUE'
+    });
+    return id;
+  });
+  return { sid: sid, k: secret };
+}
+
+/** เลิกรับแจ้งเตือนบนเครื่องนี้ (เช่น ออกจากระบบบนเครื่องที่ใช้ร่วมกัน) */
+function pushUnsubscribe_(user, p) {
+  if (!hasSheet_('Push_Subs')) return { count: 0 };
+  const ep = String(p.endpoint || '').trim();
+  if (!ep) return { count: 0 };
+  return withLock_(function () {
+    const t = table_('Push_Subs');
+    let n = 0;
+    t.rows.forEach(function (r) {
+      if (s_(r.Endpoint) !== ep || !truthy_(r.Active)) return;
+      if (s_(r.EmployeeId) !== user.id && !isMgr_(user)) return;
+      r.Active = 'FALSE'; r.LastStatus = 'ปิดโดย ' + user.name + ' ' + now_();
+      save_(t, r); n++;
+    });
+    return { count: n };
+  });
+}
+
+/** ส่งแจ้งเตือนทดสอบไปทุกเครื่องของผู้ใช้เอง */
+function pushTest_(user) {
+  const r = pushTo_([user], { title: 'ทดสอบการแจ้งเตือน', body: 'เครื่องนี้รับแจ้งเตือนงานแพ็กได้แล้ว — ' + user.name });
+  if (!r.total) throw err_('ยังไม่มีเครื่องที่เปิดรับแจ้งเตือนของคุณ');
+  return r;
+}
+
+/** Service Worker มารับข้อความ (ไม่ต้องมี token — ใช้รหัสลับประจำเครื่องแทน) */
+function pushPeek_(p) {
+  const sid = String(p.sid || '').slice(0, 40), k = String(p.k || '').slice(0, 64);
+  if (!sid || !k) return null;
+  const cache = CacheService.getScriptCache();
+  const key = pushBoxKey_(sid, k);
+  let q = [];
+  try { q = JSON.parse(cache.get(key) || '[]'); } catch (e) { q = []; }
+  if (!q.length) return null;
+  const msg = q.shift();
+  if (q.length) cache.put(key, JSON.stringify(q), 21600); else cache.remove(key);
+  msg.more = q.length;
+  return msg;
+}
+
+/**
+ * ส่งแจ้งเตือนถึงพนักงาน (ทุกเครื่องที่เปิดรับไว้) — ไม่ทำให้การบันทึกงานล้มเหลวแม้ส่งไม่สำเร็จ
+ * msg: { title, body, url }
+ */
+function pushTo_(emps, msg) {
+  const out = { total: 0, sent: 0, failed: 0, removed: 0 };
+  if (!emps || !emps.length || !hasSheet_('Push_Subs')) return out;
+  const ids = {};
+  emps.forEach(function (e) { if (e && e.id) ids[e.id] = 1; });
+  const t = table_('Push_Subs');
+  const subs = t.rows.filter(function (r) { return ids[s_(r.EmployeeId)] && truthy_(r.Active) && s_(r.Endpoint); });
+  out.total = subs.length;
+  if (!subs.length) return out;
+  const keys = vapidKeys_();
+  const cache = CacheService.getScriptCache();
+  const item = {
+    id: newId_('N'), at: now_(),
+    title: String(msg.title || 'งานแพ็กสินค้า').slice(0, 120),
+    body: String(msg.body || '').slice(0, 240),
+    url: String(msg.url || '#/dispatch-tasks').slice(0, 200)
+  };
+  const reqs = [];
+  subs.forEach(function (r) {
+    try {
+      const key = pushBoxKey_(s_(r.SubId), s_(r.Secret));
+      let q = [];
+      try { q = JSON.parse(cache.get(key) || '[]'); } catch (e) { q = []; }
+      q.push(item);
+      cache.put(key, JSON.stringify(q.slice(-PUSH_QUEUE_MAX)), 21600);
+      reqs.push({
+        url: s_(r.Endpoint), method: 'post', payload: '', muteHttpExceptions: true, followRedirects: false,
+        headers: { TTL: '86400', Urgency: 'high', Authorization: vapidAuth_(s_(r.Endpoint), keys) }
+      });
+    } catch (e) { console.warn('push prep', e); reqs.push(null); }
+  });
+  let res = [];
+  try { res = UrlFetchApp.fetchAll(reqs.filter(function (x) { return x; })); } catch (e) { console.warn('push send', e); }
+  let j = 0;
+  const now = now_();
+  subs.forEach(function (r, i) {
+    if (!reqs[i]) { out.failed++; return; }
+    const resp = res[j++];
+    const code = resp ? resp.getResponseCode() : 0;
+    try {
+      if (code >= 200 && code < 300) { out.sent++; setCell_(t, r, 'LastSentAt', now); setCell_(t, r, 'LastStatus', 'ส่งแล้ว ' + code); }
+      else if (code === 404 || code === 410) { out.removed++; setCell_(t, r, 'Active', 'FALSE'); setCell_(t, r, 'LastStatus', 'เครื่องยกเลิกการรับแจ้งเตือน (' + code + ') ' + now); }
+      else { out.failed++; setCell_(t, r, 'LastStatus', 'ส่งไม่สำเร็จ ' + code + ' ' + now); }
+    } catch (e) { console.warn('push status', e); }
+  });
+  return out;
 }
 
 /** หน้าเว็บเรียกทุก POLL_SECONDS วินาที — คืนเหตุการณ์ใหม่ที่เกี่ยวกับผู้ใช้ */

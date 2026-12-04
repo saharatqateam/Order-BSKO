@@ -62,7 +62,7 @@
   }
   /** D.call(action, payload, {timeout}) → Promise<data> */
   D.call = function (action, payload, opt) {
-    var tok = D.token;
+    var tok = opt && 'token' in opt ? opt.token : D.token;
     var p = App.api.isLocal()
       ? ensureLocal().then(function () { return window.DispatchLocal.call(tok, action, payload || {}); })
       : remote(tok, action, payload, 0, opt && opt.timeout);
@@ -114,10 +114,162 @@
     }).then(function (b) { D.emit('auth'); return b; });
   };
   D.logout = function () {
-    D.call('logout', {}).catch(noop);
+    var tok = D.token;
+    // ปิดแจ้งเตือนของบัญชีนี้บนเครื่องก่อน (เครื่องใช้ร่วมกันจะไม่ได้รับงานของคนที่ออกไปแล้ว) แล้วจึงยกเลิก session
+    var p = U.storage.get('dpPushOn', '') && D.push ? D.push.disable(true).catch(noop) : Promise.resolve();
+    p.then(function () { D.call('logout', {}, { token: tok }).catch(noop); });
     signedOut();
     D.emit('auth');
   };
+
+  /* ---------------- แจ้งเตือนบนมือถือ (Web Push) ----------------
+     เปิดครั้งเดียวต่อเครื่อง → ได้รับแจ้งเตือนงานแพ็กใหม่แม้ไม่ได้เปิดหน้าเว็บ
+     iPhone/iPad ต้องเพิ่มไปยังหน้าจอโฮมแล้วเปิดจากไอคอนก่อน (iOS 16.4+) */
+  var Push = D.push = { busy: false, synced: '' };
+  Push.supported = function () { return !!(window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.caches); };
+  Push.ios = function () { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); };
+  Push.standalone = function () { return !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone); };
+  /** on | off | denied | install | unsupported */
+  Push.state = function () {
+    if (!Push.supported()) return Push.ios() && !Push.standalone() ? 'install' : 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    return Notification.permission === 'granted' && D.user && U.storage.get('dpPushOn', '') === D.user.id ? 'on' : 'off';
+  };
+  function swReady() {
+    return navigator.serviceWorker.register('sw.js', { scope: './' }).then(function () { return navigator.serviceWorker.ready; });
+  }
+  function b64uBytes(s) {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var bin = atob(s), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a;
+  }
+  function cfgUrl(reg) { return new URL('__push_cfg', reg.scope).href; }
+  function saveCfg(reg, cfg) {
+    return caches.open('bsko-push').then(function (c) {
+      return cfg ? c.put(cfgUrl(reg), new Response(JSON.stringify(cfg), { headers: { 'Content-Type': 'application/json' } })) : c.delete(cfgUrl(reg));
+    });
+  }
+  function hasCfg(reg) { return caches.open('bsko-push').then(function (c) { return c.match(cfgUrl(reg)); }).then(function (r) { return !!r; }, function () { return false; }); }
+  /** เปิดรับแจ้งเตือน (silent = ไม่ถามสิทธิ์ใหม่ ใช้ตอนเข้าสู่ระบบอีกครั้งบนเครื่องที่เคยเปิดไว้) */
+  Push.enable = function (silent) {
+    if (!Push.supported()) return Promise.reject(DErr(Push.ios() ? 'ต้องเพิ่มไปยังหน้าจอโฮมแล้วเปิดจากไอคอนก่อน' : 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน', 'UNSUPPORTED'));
+    if (!D.user) return Promise.reject(DErr('กรุณาเข้าสู่ระบบกระจายงานก่อน', 'AUTH'));
+    var uid = D.user.id;
+    var perm = Notification.permission === 'granted' || silent ? Promise.resolve(Notification.permission) : Promise.resolve(Notification.requestPermission());
+    return perm.then(function (p) {
+      if (p !== 'granted') throw DErr(p === 'denied' ? 'เบราว์เซอร์ปิดการแจ้งเตือนของเว็บนี้ไว้ — เปิดได้ที่การตั้งค่าของเว็บไซต์' : 'ยังไม่ได้อนุญาตการแจ้งเตือน', 'DENIED');
+      return Promise.all([swReady(), D.call('pushKey', {})]);
+    }).then(function (x) {
+      var reg = x[0], key = x[1].publicKey;
+      return reg.pushManager.getSubscription().then(function (sub) {
+        var old = U.storage.get('dpPushKey', '');
+        if (sub && old && old !== key) return sub.unsubscribe().then(function () { return null; }, function () { return null; });
+        return sub;
+      }).then(function (sub) {
+        return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(key) });
+      }).then(function (sub) {
+        var j = sub.toJSON();
+        return D.call('pushSubscribe', { endpoint: j.endpoint, keys: j.keys || {}, ua: navigator.userAgent.slice(0, 200) }).then(function (r) {
+          return saveCfg(reg, { api: App.api.isLocal() ? '' : apiUrl(), sid: r.sid, k: r.k }).then(function () {
+            U.storage.set('dpPushOn', uid); U.storage.set('dpPushKey', key); U.storage.set('dpPushEp', j.endpoint); U.storage.set('dpPushWant', '1');
+            Push.synced = uid; paintPush();
+            return r;
+          });
+        });
+      });
+    });
+  };
+  /** ปิดบนเครื่องนี้ (keepWant = ออกจากระบบ: เปิดให้อัตโนมัติเมื่อเข้าสู่ระบบครั้งถัดไป) */
+  Push.disable = function (keepWant) {
+    var ep = U.storage.get('dpPushEp', '');
+    var p = ep && D.token ? D.call('pushUnsubscribe', { endpoint: ep }) : Promise.resolve();
+    U.storage.del('dpPushOn'); Push.synced = '';
+    if (!keepWant) U.storage.del('dpPushWant');
+    var local = Push.supported() ? navigator.serviceWorker.getRegistration('./').then(function (reg) {
+      if (!reg) return;
+      return saveCfg(reg, null).then(function () {
+        if (keepWant) return;
+        return reg.pushManager.getSubscription().then(function (s) { if (s) { U.storage.del('dpPushEp'); return s.unsubscribe(); } });
+      });
+    }).catch(noop) : Promise.resolve();
+    paintPush();
+    return Promise.all([p, local]);
+  };
+  /** หลังเข้าสู่ระบบ: เครื่องที่เคยเปิดไว้และยังอนุญาตอยู่ → ลงทะเบียนให้ผู้ใช้คนนี้อัตโนมัติ (ไม่ถามซ้ำ) */
+  Push.sync = function () {
+    if (!D.user || Push.busy || Push.synced === D.user.id || !Push.supported() || Notification.permission !== 'granted' || U.storage.get('dpPushWant', '') !== '1') return;
+    var uid = D.user.id;
+    Push.busy = true;
+    navigator.serviceWorker.getRegistration('./').then(function (reg) {
+      return reg && U.storage.get('dpPushOn', '') === uid ? hasCfg(reg) : false;
+    }).then(function (ok) {
+      if (ok) { Push.synced = uid; return; }
+      return Push.enable(true);
+    }).catch(function (e) { console.warn('push sync', e); }).then(function () { Push.busy = false; paintPush(); });
+  };
+  Push.test = function () { return D.call('pushTest', {}); };
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && e.data.type === 'push-open' && /^#\//.test(e.data.url || '')) location.hash = e.data.url;
+    });
+  }
+
+  function pushBtn() {
+    var st = Push.state();
+    if (st === 'unsupported') return '';
+    var on = st === 'on';
+    return '<button class="icon-btn dp-bell' + (on ? ' on' : '') + '" data-dp-push title="' + (on ? 'แจ้งเตือนบนเครื่องนี้: เปิดอยู่' : 'เปิดแจ้งเตือนงานใหม่บนเครื่องนี้') + '" aria-label="แจ้งเตือนบนเครื่องนี้">' + I('bell') + (on ? '' : '<i class="dp-bell-dot"></i>') + '</button>';
+  }
+  function pushBar() {
+    var st = Push.state();
+    if ((st !== 'off' && st !== 'install') || !D.user) return '';
+    var hide = U.storage.get('dpPushHide', 0);
+    if (hide && Date.now() < hide) return '';
+    return '<div class="dp-pushbar" data-dp-pushbar><span class="dp-pushbar-ic">' + I('bell') + '</span><div class="grow"><b>รับแจ้งเตือนงานแพ็กใหม่บนมือถือเครื่องนี้</b><div class="muted small">' +
+      (st === 'install' ? 'iPhone/iPad: แตะ แชร์ → "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอน BSKO ก่อน' : 'มีงานใหม่จะเด้งเตือนทันที แม้ไม่ได้เปิดหน้านี้ไว้') + '</div></div>' +
+      (st === 'install' ? '<button class="btn sm" data-dp-push>วิธีเปิด</button>' : '<button class="btn sm primary" data-dp-push>เปิดแจ้งเตือน</button>') +
+      '<button class="icon-btn sm" data-dp-pushhide aria-label="ซ่อน" title="ซ่อน 7 วัน">' + I('x') + '</button></div>';
+  }
+  function paintPush() {
+    U.$$('.dp-head .actions [data-dp-push]').forEach(function (b) { var h = pushBtn(); if (h) b.outerHTML = h; else b.remove(); });
+    U.$$('[data-dp-pushbar]').forEach(function (b) { var h = pushBar(); if (h) b.outerHTML = h; else b.remove(); });
+    bindPush(document);
+  }
+  function installHelp() {
+    App.ui.modal({
+      title: 'เปิดแจ้งเตือนบน iPhone / iPad', cls: 'dp-push-help',
+      body: '<ol class="dp-steps"><li>เปิดเว็บนี้ด้วย <b>Safari</b></li><li>แตะปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรขึ้น)</li><li>เลือก <b>"เพิ่มไปยังหน้าจอโฮม"</b> แล้วกด เพิ่ม</li>' +
+        '<li>เปิดแอปจาก <b>ไอคอน BSKO</b> บนหน้าจอโฮม เข้าสู่ระบบ แล้วกด <b>เปิดแจ้งเตือน</b></li></ol><div class="muted small">ต้องใช้ iOS 16.4 ขึ้นไป · Android ใช้ Chrome ได้ทันทีไม่ต้องติดตั้ง</div>',
+      foot: '<button class="btn primary" data-close>เข้าใจแล้ว</button>'
+    });
+  }
+  function onPushClick() {
+    var st = Push.state();
+    if (st === 'install') return installHelp();
+    if (st === 'denied') return App.ui.alert ? App.ui.alert({ title: 'การแจ้งเตือนถูกปิดไว้', body: 'เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ — เปิดได้ที่ การตั้งค่าเว็บไซต์ → การแจ้งเตือน → อนุญาต แล้วกลับมากดอีกครั้ง' })
+      : App.ui.toast('เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ — เปิดได้ที่การตั้งค่าเว็บไซต์', 'warn', 7000);
+    if (st === 'on') {
+      return menu('แจ้งเตือนบนเครื่องนี้: เปิดอยู่', [
+        { label: 'ส่งแจ้งเตือนทดสอบ', icon: 'bell', value: 'test' },
+        { label: 'ปิดแจ้งเตือนบนเครื่องนี้', icon: 'x', value: 'off', danger: true }
+      ]).then(function (v) {
+        if (v === 'test') Push.test().then(function (r) { App.ui.toast('ส่งแล้ว ' + r.sent + ' เครื่อง' + (r.failed ? ' · ไม่สำเร็จ ' + r.failed : '') + ' — รอแจ้งเตือนสักครู่', r.sent ? 'ok' : 'warn'); }, function (e) { App.ui.toast(e.message, 'err'); });
+        if (v === 'off') Push.disable(false).then(function () { App.ui.toast('ปิดแจ้งเตือนบนเครื่องนี้แล้ว', 'info'); }, function (e) { App.ui.toast(e.message, 'err'); });
+      });
+    }
+    if (Push.busy) return;
+    Push.busy = true;
+    Push.enable(false).then(function () {
+      App.ui.toast('เปิดแจ้งเตือนแล้ว — มีงานใหม่จะเด้งเตือนบนเครื่องนี้', 'ok', 5000);
+      return Push.test().catch(noop);
+    }, function (e) { App.ui.toast(e.message, e.code === 'DENIED' ? 'warn' : 'err', 6000); paintPush(); })
+      .then(function () { Push.busy = false; });
+  }
+  function bindPush(root) {
+    U.$$('[data-dp-push]', root).forEach(function (b) { b.onclick = onPushClick; });
+    U.$$('[data-dp-pushhide]', root).forEach(function (b) {
+      b.onclick = function () { U.storage.set('dpPushHide', Date.now() + 7 * 864e5); var bar = b.closest('[data-dp-pushbar]'); if (bar) bar.remove(); };
+    });
+  }
   function boardFilters() {
     var f = {}; Object.keys(D.filters).forEach(function (k) { f[k] = D.filters[k]; });
     f.company = BS.company === 'ALL' ? '' : BS.company;
@@ -127,6 +279,7 @@
     D.cfg = b; D.user = b.user; D.mine = b.mine || []; D.mineAt = cached ? 0 : Date.now();
     if (b.board) { D.board = b.board; D.boardAt = cached ? 0 : Date.now(); }
     applyRole(); updateBadges();
+    if (!cached) setTimeout(function () { if (D.push) D.push.sync(); }, 1200);
   }
   function saveSnap() {
     if (App.api.isLocal() || !D.cfg) return;
@@ -460,9 +613,10 @@
   }
   function head(title, sub, actions) {
     return '<div class="page-head dp-head"><div><h1>' + esc(title) + '</h1><div class="muted small" data-dp-sub>' + (sub || '') + '</div></div>' +
-      '<div class="actions">' + (actions || '') + meChip() + '</div></div>';
+      '<div class="actions">' + (actions || '') + (D.user ? pushBtn() : '') + meChip() + '</div></div>' + pushBar();
   }
   function bindHead(view) {
+    bindPush(view);
     var me = U.$('[data-dp-me]', view);
     if (me) me.onclick = function () {
       App.ui.confirm({ title: 'ออกจากระบบกระจายงาน?', body: '<div class="muted">' + esc(D.user.name) + ' · ' + esc(D.user.roleLabel) + '<br>ต้องกรอก PIN ใหม่เมื่อเข้าใช้งานครั้งถัดไป</div>', okText: 'ออกจากระบบ', okClass: 'danger' })

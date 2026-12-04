@@ -130,7 +130,7 @@
       var LISTS =
         '<div class="grid g-main db-lists">' +
         '<div class="card db-alert"><div class="card-head"><div><h3 class="card-title">สินค้าใกล้หมด / หมดสต๊อก</h3><div class="card-sub">' + (alertN ? 'ใกล้หมด ' + U.int(low.length) + ' · หมด ' + U.int(out.length) + ' · ยอดน้อยสุดก่อน' : 'สต๊อกทุกรายการอยู่ในระดับปกติ') + '</div></div></div><div class="db-list">' +
-        (low.length + out.length ? low.concat(out).sort(function (a, b) { return a.balance - b.balance; }).slice(0, 8).map(function (p) {
+        (low.length + out.length ? low.concat(out).sort(function (a, b) { return a.balance - b.balance; }).slice(0, 6).map(function (p) {
           return '<a class="list-row click" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coLogo(p.company, 22) +
             '<div class="grow"><div class="t1">' + U.esc(p.name) + '</div><div class="t2"><span class="mono">' + U.esc(p.code) + '</span> · ' + p.company + '</div></div>' +
             '<div class="db-qty"><div class="num nowrap">' + U.qtyUnit(p.balance, p.unit) + '</div>' + U.pill(p.stockStatus) + '</div></a>';
@@ -297,7 +297,8 @@
     Chart.defaults.font.size = mobile ? 11 : 12;
     Chart.defaults.color = '#64748B';
     Chart.defaults.plugins.legend.labels.usePointStyle = true;
-    Chart.defaults.plugins.legend.labels.boxWidth = 7;
+    Chart.defaults.plugins.legend.labels.boxWidth = 8;
+    Chart.defaults.plugins.legend.labels.boxHeight = 8;   // จุดเท่ากับพื้นที่ที่จองไว้ — ไม่ทับตัวหนังสือ
     Chart.defaults.plugins.legend.labels.padding = 10;
     var grid = { color: 'rgba(15,27,51,.06)', drawTicks: false };
     var tipBase = { backgroundColor: '#111A2E', padding: 9, cornerRadius: 8, titleFont: { weight: '600' } };
