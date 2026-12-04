@@ -1812,7 +1812,7 @@
       var SC = App.pages.scanner;
       if (!SC || !SC.Engine) { App.ui.toast('ไม่พบตัวสแกน', 'err'); return; }
       U.unlockAudio && U.unlockAudio();
-      var engine = null, hist = [];
+      var engine = null, hist = [], stopHold = function () {};
       App.ui.modal({
         title: 'สแกนสินค้า', subtitle: 'บริษัท <b id="duCamCo">' + esc(st.company) + '</b> · สแกนต่อเนื่องได้เลย — ชิ้นเดิมซ้ำ = +1', cls: 'du-cam-modal',
         body: '<div class="prod-pick du-find du-mfind">' + I('search') + '<input class="input" id="duMFind" placeholder="หรือพิมพ์รหัส / ชื่อสินค้า / Barcode" autocomplete="off" enterkeyhint="done" inputmode="search" aria-label="พิมพ์ค้นหาสินค้าแทนการสแกน">' +
@@ -1842,10 +1842,19 @@
               '<span class="du-last-q num">' + esc(res.it.qty) + (res.it.unit ? ' <small>' + esc(res.it.unit) + '</small>' : '') + '</span>', 'ok');
             cnt.textContent = st.items.length; undo.disabled = false;
           }
+          // เหมือนสแกนตัดสต๊อก: อ่านได้ 1 ครั้ง → หยุดภาพ (กรอบเขียว) แล้วค่อยสแกนชิ้นถัดไป — กันนับซ้ำ/อ่านพลาดระหว่างเลื่อนกล้อง
+          var holdT = 0, closed = false;
+          function hold(ms) {
+            engine.pause();
+            var sg = U.$('.du-stage', m.el); if (sg) sg.classList.add('hit');
+            clearTimeout(holdT);
+            holdT = setTimeout(function () { if (closed) return; if (sg) sg.classList.remove('hit'); engine.resume(true); }, ms);
+          }
+          stopHold = function () { closed = true; clearTimeout(holdT); };
           engine = SC.Engine('duReader', function (code) {
             var r = byCode(code);
-            if (r.err) { bad(r.err, code); return; }
-            hit(r.p, true);
+            if (r.err) { bad(r.err, code); hold(1400); return; }
+            hit(r.p, true); hold(900);
           });
           // พิมพ์แทนการสแกน: เลือกจากรายการสินค้า หรือใช้ชื่อที่พิมพ์ (สินค้าไม่มีในรายการ)
           App.ui.productSearch(mf, mdrop, {
@@ -1899,7 +1908,7 @@
             var b = U.$('#duCamErr', m.el); b.innerHTML = I('alert') + '<div>' + esc(e.message) + '<div class="small" style="margin-top:4px">พิมพ์รหัส / ชื่อสินค้าในช่องด้านบนแทนได้</div></div>'; b.classList.remove('hidden');
           });
         },
-        onClose: function () { if (engine) engine.stop(); if (st.tab === 'form') drawForm(); }
+        onClose: function () { stopHold(); if (engine) engine.stop(); if (st.tab === 'form') drawForm(); }
       });
     }
     offs.push(function () { var ov = document.querySelector('.du-cam-modal'); if (ov) { var c = ov.querySelector('[data-close]'); if (c) c.click(); } });

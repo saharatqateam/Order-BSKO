@@ -223,7 +223,8 @@
         return Promise.resolve();
       },
       pause: function () { paused = true; try { video && video.pause(); } catch (e) {} },
-      resume: function () { last = { code: '', at: 0 }; cand = { code: '', at: 0 }; paused = false; if (video) video.play().catch(function () {}); },
+      /** keep = true: ไม่ล้างรหัสล่าสุด (สแกนต่อเนื่อง — ชิ้นเดิมที่ยังอยู่ในกรอบจะไม่ถูกนับซ้ำทันที) */
+      resume: function (keep) { if (!keep) last = { code: '', at: 0 }; cand = { code: '', at: 0 }; paused = false; if (video) video.play().catch(function () {}); },
       /** สลับกล้อง: วนเฉพาะกล้องหลัง (ถ้ามีหลายตัว) และจำกล้องที่เลือกไว้ใช้ครั้งต่อไป · คืนชื่อกล้อง */
       switchCamera: function () {
         return navigator.mediaDevices.enumerateDevices().then(function (list) {

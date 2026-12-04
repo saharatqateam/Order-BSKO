@@ -415,9 +415,9 @@ table.t .nowrap, .nowrap { white-space: nowrap; }
 .scan-cam { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .scan-side { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .scan-stage { position: relative; background: #0B1220; border-radius: 22px; overflow: hidden; aspect-ratio: 4 / 3; color: #fff; isolation: isolate; }
-.scan-stage #reader, .scan-stage #reader > div, .scan-stage #qreader, .scan-stage #qreader > div { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; border: 0 !important; }
-.scan-stage #reader video, .scan-stage #qreader video { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; display: block; }
-.scan-stage #reader canvas, .scan-stage #reader #qr-shaded-region, .scan-stage #reader img, .scan-stage #qreader canvas, .scan-stage #qreader #qr-shaded-region, .scan-stage #qreader img { display: none !important; }
+.scan-stage #reader, .scan-stage #reader > div, .scan-stage #qreader, .scan-stage #qreader > div, .scan-stage #duReader, .scan-stage #duReader > div { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; border: 0 !important; }
+.scan-stage #reader video, .scan-stage #qreader video, .scan-stage #duReader video { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; display: block; }
+.scan-stage #reader canvas, .scan-stage #reader #qr-shaded-region, .scan-stage #reader img, .scan-stage #qreader canvas, .scan-stage #qreader #qr-shaded-region, .scan-stage #qreader img, .scan-stage #duReader canvas, .scan-stage #duReader img { display: none !important; }
 .scan-idle { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 18px; z-index: 3;
   background: radial-gradient(120% 90% at 50% 0%, #22396A 0%, #0B1220 70%); }
 .scan-idle .ei { width: 60px; height: 60px; border-radius: 20px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18);
@@ -1840,7 +1840,7 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
 /* กล้องสแกนต่อเนื่อง */
 .du-cam-modal .modal-foot { display: flex; gap: 8px; }
 .du-cam-modal .modal-foot .btn { flex: 1; }
-.du-stage { aspect-ratio: 4 / 3; }
+.du-stage { aspect-ratio: 4 / 3; }   /* เหมือนหน้าต่างสแกนตัดสต๊อก */
 .du-last { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--bg); min-height: 62px; border: 1px solid var(--border); }
 .du-last > svg.i { width: 24px; height: 24px; flex: none; }
 .du-last > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1882,7 +1882,7 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
   .du-savebar .btn { min-width: 0; width: 100%; }
   .du-box { padding: 12px; }
   .du-cam { padding: 12px; }
-  .du-stage { aspect-ratio: auto; height: clamp(220px, 46dvh, 420px); }
+  /* มือถือ: ใช้กรอบ 4:3 เท่ากับหน้าต่างสแกนตัดสต๊อก */
   /* ประวัติเป็นการ์ดบนมือถือ */
   .du-t thead { display: none; }
   .du-t, .du-t tbody { display: block; }
