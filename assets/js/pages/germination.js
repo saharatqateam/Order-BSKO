@@ -163,7 +163,7 @@
       U.$('#gtList', view).addEventListener('click', function (e) {
         var row = e.target.closest('.gt-row[data-id]'); if (!row) return;
         var r = cache.rows.filter(function (x) { return x.id === row.getAttribute('data-id'); })[0];
-        if (r) detail(r);
+        if (r) detail(r, filtered());
       });
       var t = null;
       q.oninput = function () { clearTimeout(t); t = setTimeout(function () { f.q = q.value; f.limit = 60; draw(); }, 150); };
@@ -206,38 +206,99 @@
     if (img.complete && !img.naturalWidth) img.onerror();
   }
 
-  function detail(r) {
-    var b = band(r.germ);
+  /** รายละเอียดผลความงอก — เลื่อนดูผลก่อนหน้า/ถัดไปได้ (ลูกศร · ปุ่ม ← → · ปัดซ้าย/ขวาที่รูป) ตามลำดับรายการที่กรอง/เรียงอยู่ */
+  function detail(r, list) {
+    list = list && list.length ? list : [r];
+    var idx = Math.max(0, list.indexOf(r));
+    var multi = list.length > 1;
+    var href = function (id) { return 'https://drive.google.com/open?id=' + encodeURIComponent(id); };
     var cell = function (k, v, cls) { return '<div class="gt-kv' + (cls ? ' ' + cls : '') + '"><span>' + k + '</span><b>' + v + '</b></div>'; };
     var n = function (v) { return v == null ? '–' : U.num(v); };
-    // รูปที่ 1 = รูปผลความงอก (สำคัญที่สุด) แสดงใหญ่ · รูปอื่นเป็นแถวเล็กด้านล่าง
-    var href = function (id) { return 'https://drive.google.com/open?id=' + encodeURIComponent(id); };
-    var extra = r.links || [];
-    var photos = r.pics.length
-      ? '<a class="gt-main" href="' + U.esc(href(r.pics[0])) + '" target="_blank" rel="noopener" title="เปิดรูปเต็ม">' +
-          '<img class="gt-img" alt="รูปผลความงอก" src="' + thumb(r.pics[0], 1600) + '"><span class="gt-open">' + I('external') + ' เปิดรูปเต็ม</span></a>' +
-        (r.pics.length > 1 ? '<div class="gt-photos">' + r.pics.slice(1).map(function (id, i) {
+    function sub(x) { return '<span class="mono">' + U.esc(x.lot || '–') + '</span> · ' + U.esc(dateTxt(x)) + (x.pics.length ? ' · ' + x.pics.length + ' รูป' : ''); }
+    function body(x) {
+      var b = band(x.germ), extra = x.links || [];
+      // รูปที่ 1 = รูปผลความงอก (สำคัญที่สุด) แสดงใหญ่ · รูปอื่นเป็นแถวเล็กด้านล่าง
+      var main = x.pics.length
+        ? '<a class="gt-main" href="' + U.esc(href(x.pics[0])) + '" target="_blank" rel="noopener" title="เปิดรูปเต็ม">' +
+            '<img class="gt-img" alt="รูปผลความงอก" src="' + thumb(x.pics[0], 1600) + '"><span class="gt-open">' + I('external') + ' เปิดรูปเต็ม</span></a>'
+        : '<div class="gt-main gt-main-empty">' + I('sprout') + '<span>ไม่มีรูปภาพ</span></div>';
+      var arrows = multi ? '<button type="button" class="gt-arrow prev" data-nav="-1" aria-label="ผลก่อนหน้า"' + (idx ? '' : ' disabled') + '>' + I('chevronLeft') + '</button>' +
+        '<button type="button" class="gt-arrow next" data-nav="1" aria-label="ผลถัดไป"' + (idx < list.length - 1 ? '' : ' disabled') + '>' + I('chevronRight') + '</button>' : '';
+      var photos = '<div class="gt-stage">' + main + arrows + '</div>' +
+        (x.pics.length > 1 ? '<div class="gt-photos">' + x.pics.slice(1).map(function (id, i) {
           return '<a href="' + U.esc(href(id)) + '" target="_blank" rel="noopener" title="เปิดรูปเต็ม">' +
             '<img class="gt-img" loading="lazy" alt="รูปที่ ' + (i + 2) + '" src="' + thumb(id, 600) + '"></a>';
-        }).join('') + '</div>' : '')
-      : '<div class="gt-main gt-main-empty">' + I('sprout') + '<span>ไม่มีรูปภาพ</span></div>';
-    var links = extra.length ? '<div class="gt-links">' + extra.map(function (u, i) { return '<a class="btn sm" href="' + U.esc(u) + '" target="_blank" rel="noopener">' + I('external') + ' ลิงก์รูป ' + (i + 1) + '</a>'; }).join('') + '</div>' : '';
-    App.ui.modal({
-      title: r.crop || 'Germination test',
-      subtitle: '<span class="mono">' + U.esc(r.lot || '–') + '</span> · ' + U.esc(dateTxt(r)) + (r.pics.length ? ' · ' + r.pics.length + ' รูป' : ''),
-      cls: 'gt-modal',
-      body:
-        '<div class="gt-detail"><div class="gt-media">' + photos + links + '</div>' +
+        }).join('') + '</div>' : '');
+      var links = extra.length ? '<div class="gt-links">' + extra.map(function (u, i) { return '<a class="btn sm" href="' + U.esc(u) + '" target="_blank" rel="noopener">' + I('external') + ' ลิงก์รูป ' + (i + 1) + '</a>'; }).join('') + '</div>' : '';
+      return '<div class="gt-detail"><div class="gt-media">' + photos + links + '</div>' +
         '<div class="gt-info">' +
-        '<div class="gt-hero ' + b + '"><div><div class="muted small">Germination</div><div class="gt-big">' + pct(r.germ) + '</div></div>' +
+        '<div class="gt-hero ' + b + '"><div><div class="muted small">Germination</div><div class="gt-big">' + pct(x.germ) + '</div></div>' +
         '<span class="gt-tag ' + b + '">' + (b === 'good' ? 'ผ่านเกณฑ์' : b === 'fair' ? 'ต่ำกว่าเกณฑ์' : b === 'low' ? 'ต่ำมาก' : 'ไม่มีผล') + '</span></div>' +
         '<div class="gt-grid">' +
-        cell('Abnormal Seedling', n(r.abnormal)) + cell('Fresh Seed', n(r.fresh)) + cell('Hard Seed', n(r.hard)) + cell('Dead Seed', n(r.dead)) +
-        cell('Date of testing', U.esc(dateTxt(r))) + cell('Number of days', r.days == null ? '–' : U.num(r.days) + ' วัน') +
-        cell('Lot No.', '<span class="mono">' + U.esc(r.lot || '–') + '</span>') + cell('ชนิดพืช', U.esc(r.sp || species(r.crop)) + (TH[r.sp] ? ' · ' + TH[r.sp] : '')) +
-        (r.note ? cell('Note', U.esc(r.note), 'full') : '') +
-        '</div></div></div>',
-      onOpen: function (m) { U.$$('img.gt-img', m.el).forEach(imgFallback); }
+        cell('Abnormal Seedling', n(x.abnormal)) + cell('Fresh Seed', n(x.fresh)) + cell('Hard Seed', n(x.hard)) + cell('Dead Seed', n(x.dead)) +
+        cell('Date of testing', U.esc(dateTxt(x))) + cell('Number of days', x.days == null ? '–' : U.num(x.days) + ' วัน') +
+        cell('Lot No.', '<span class="mono">' + U.esc(x.lot || '–') + '</span>') + cell('ชนิดพืช', U.esc(x.sp || species(x.crop)) + (TH[x.sp] ? ' · ' + TH[x.sp] : '')) +
+        (x.note ? cell('Note', U.esc(x.note), 'full') : '') +
+        '</div></div></div>';
+    }
+    var m = null;
+    /** โหลดรูปหลักของผลข้าง ๆ ไว้ล่วงหน้า กดถัดไปแล้วขึ้นทันที */
+    function preload() {
+      [idx - 1, idx + 1].forEach(function (k) { var x = list[k]; if (x && x.pics.length) { var im = new Image(); im.src = thumb(x.pics[0], 1600); } });
+    }
+    function bindBody() {
+      U.$$('.modal-body img.gt-img', m.el).forEach(imgFallback);
+      U.$$('.gt-stage [data-nav]', m.el).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); go(+b.getAttribute('data-nav')); }; });
+      var st = U.$('.gt-stage', m.el); if (!st || !multi) return;
+      var sx = 0, sy = 0, swiped = false;
+      st.addEventListener('touchstart', function (e) { var t = e.touches[0]; sx = t.clientX; sy = t.clientY; swiped = false; }, { passive: true });
+      st.addEventListener('touchend', function (e) {
+        var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; go(dx < 0 ? 1 : -1); }
+      });
+      // ปัดแล้วไม่ให้เปิดลิงก์รูปเต็มโดยไม่ตั้งใจ
+      st.addEventListener('click', function (e) { if (swiped) { e.preventDefault(); swiped = false; } }, true);
+    }
+    function show() {
+      var x = list[idx];
+      U.$('.modal-head h2', m.el).textContent = x.crop || 'Germination test';
+      var s = U.$('.modal-head .muted.small', m.el); if (s) s.innerHTML = sub(x);
+      var c = U.$('.gt-count', m.el); if (c) c.textContent = (idx + 1) + ' / ' + list.length;
+      U.$$('.gt-hnav [data-nav]', m.el).forEach(function (b) { b.disabled = +b.getAttribute('data-nav') < 0 ? !idx : idx >= list.length - 1; });
+      var bd = U.$('.modal-body', m.el);
+      bd.innerHTML = body(x); bd.scrollTop = 0;
+      bindBody(); preload();
+    }
+    function go(d) {
+      var k = idx + d;
+      if (k < 0 || k >= list.length) return;
+      idx = k; show();
+    }
+    function onKey(e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    }
+    App.ui.modal({
+      title: r.crop || 'Germination test',
+      subtitle: sub(r),
+      cls: 'gt-modal',
+      body: body(r),
+      onOpen: function (mm) {
+        m = mm;
+        if (multi) {
+          var head = U.$('.modal-head', m.el), hn = document.createElement('div');
+          hn.className = 'gt-hnav';
+          hn.innerHTML = '<button type="button" class="icon-btn" data-nav="-1" aria-label="ผลก่อนหน้า (←)" title="ผลก่อนหน้า (←)"' + (idx ? '' : ' disabled') + '>' + I('chevronLeft') + '</button>' +
+            '<span class="gt-count" aria-live="polite">' + (idx + 1) + ' / ' + list.length + '</span>' +
+            '<button type="button" class="icon-btn" data-nav="1" aria-label="ผลถัดไป (→)" title="ผลถัดไป (→)"' + (idx < list.length - 1 ? '' : ' disabled') + '>' + I('chevronRight') + '</button>';
+          head.insertBefore(hn, U.$('[data-close]', head));
+          U.$$('[data-nav]', hn).forEach(function (b) { b.onclick = function () { go(+b.getAttribute('data-nav')); }; });
+          document.addEventListener('keydown', onKey);
+        }
+        bindBody(); preload();
+      },
+      onClose: function () { document.removeEventListener('keydown', onKey); }
     });
   }
 })(window.App);
