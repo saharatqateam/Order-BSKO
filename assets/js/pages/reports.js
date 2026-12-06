@@ -99,9 +99,13 @@
       };
       U.$$('[data-fmt]', view).forEach(function (b) {
         b.onclick = function () {
+          var fmt = b.getAttribute('data-fmt');
+          // PDF: เปิดหน้าต่างทันทีตอนคลิก (กัน popup blocker) แล้วค่อยเขียนรายงานเมื่อข้อมูลมาถึง
+          var w = fmt === 'pdf' ? window.open('', '_blank') : null;
+          if (w) try { w.document.write('<p style="font-family:sans-serif;padding:24px;color:#555">กำลังสร้างรายงาน…</p>'); } catch (x) {}
           App.ui.btnBusy(b, true);
-          fetchReport().then(function (r) { if (alive) preview(r); return App.exporter.run(b.getAttribute('data-fmt'), r, f.type.toLowerCase() + '-' + f.company.toLowerCase()); })
-            .catch(function (e) { App.ui.toast(e.message, 'err'); }).finally(function () { App.ui.btnBusy(b, false); });
+          fetchReport().then(function (r) { if (alive) preview(r); return App.exporter.run(fmt, r, f.type.toLowerCase() + '-' + f.company.toLowerCase(), w); })
+            .catch(function (e) { try { if (w) w.close(); } catch (x) {} App.ui.toast(e.message, 'err'); }).finally(function () { App.ui.btnBusy(b, false); });
         };
       });
       syncTypes();
