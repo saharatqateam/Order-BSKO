@@ -14,7 +14,9 @@
   function abbr(u) { return ABBR[u] || u || ''; }
   function dmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (s || ''); }
   function blankItem(unit) { return { crop: '', variety: '', productCode: '', lotNumber: '', package: '', quantity: '', unit: unit || 'กิโลกรัม', netWeight: '', remarks: '' }; }
-  function blankDoc(co) { return { receivingNo: '', company: co || '', receivingType: 'Regular', receivingDate: U.ymd(), supplier: '', referenceNo: '', receivedBy: S.operator() || '', items: [blankItem()] }; }
+  function blankDoc(co) { return { receivingNo: '', company: co || '', receivingType: 'Regular', receivingDate: U.ymd(), supplier: '', referenceNo: '', receivedBy: S.operator() || '', items: [blankItem()], attachments: [] }; }
+  var MAX_ATT = 6;
+  var FULL = {};   // id → รูปขนาดเต็ม (dataURL) ที่อัปโหลด/โหลดแล้วในรอบนี้ — ใช้ตอนพิมพ์ ไม่เก็บลงเครื่อง
   function filled(it) { return FIELDS.some(function (f) { return f !== 'unit' && String(it[f] == null ? '' : it[f]).trim() !== ''; }); }
 
   /** รวมยอด: จำนวนรายการ / หีบห่อ / จำนวนแยกตามหน่วย / น้ำหนักสุทธิ */
@@ -35,10 +37,14 @@
   App.pages.receiving = {
     title: 'Seed Receiving',
     render: function (view, params) {
-      var st = { doc: null, init: null, initErr: null, requestId: U.uuid(), busy: false, tab: params.tab === 'history' ? 'history' : 'form', list: null, listErr: null, q: '', fco: '', saved: '' };
+      var st = { doc: null, init: null, initErr: null, requestId: U.uuid(), busy: false, up: [], tab: params.tab === 'history' ? 'history' : 'form', list: null, listErr: null, q: '', fco: '', saved: '' };
       var alive = true;
       try { var d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d && d.doc && d.doc.items) { st.doc = d.doc; st.requestId = d.requestId || st.requestId; st.saved = d.saved || ''; } } catch (e) {}
       if (!st.doc) st.doc = blankDoc(S.company !== 'ALL' ? S.company : '');
+      if (!Array.isArray(st.doc.attachments)) {   // ร่างจากรุ่นก่อน (ยังไม่มีรูปแนบ)
+        st.doc.attachments = [];
+        try { var sv = st.saved && JSON.parse(st.saved); if (sv && !sv.attachments) { sv.attachments = []; st.saved = JSON.stringify(sv); } } catch (e) {}
+      }
       var can = function () { return S.can('stock.in'); };
 
       function saveDraft() { try { localStorage.setItem(DRAFT, JSON.stringify({ doc: st.doc, requestId: st.requestId, saved: st.saved })); } catch (e) {} }
@@ -97,6 +103,11 @@
           '<div id="rcvRows" class="rcv-cards">' + d.items.map(rowHtml).join('') + '</div>' +
           dl('rcvDlCrop', ini.crops) + dl('rcvDlVar', ini.varieties) + codeList() +
           '<button type="button" class="btn block rcv-add" id="rcvAdd">' + I('plus') + ' เพิ่มรายการ</button></div></div>' +
+          '<div class="step' + (d.attachments.length ? ' done' : '') + '" id="rcvAttStep"><div class="step-n">' + (d.attachments.length ? I('check') : '4') + '</div><div class="step-body"><div class="step-title">รูปใบเสร็จ / ใบส่งของ <span class="muted small" style="font-weight:500">ไม่บังคับ</span></div>' +
+          '<div class="muted small" style="margin:-2px 0 8px">แนบรูปให้ฝ่ายบัญชีเห็นในใบรับเข้าที่พิมพ์ · รูปย่อให้พอดีพื้นที่ว่าง ไม่ทับข้อมูล (ถ้าที่ไม่พอจะขึ้นหน้าถัดไป) · รูปภาพเท่านั้น สูงสุด ' + MAX_ATT + ' รูป</div>' +
+          '<div class="att-list" id="rcvAtts"></div>' +
+          '<div class="att-actions"><button type="button" class="btn sm" id="rcvCam">' + I('camera') + ' ถ่ายรูป</button>' +
+          '<button type="button" class="btn sm" id="rcvPick">' + I('image') + ' เลือกรูป</button></div></div></div>' +
           '</div><div class="card card-pad summary-card" id="rcvSummary"></div></div>';
         bindTabs(); bind(); summary();
       }
@@ -262,7 +273,69 @@
           : (st.supBox.err ? '<span style="color:var(--danger)">' + U.esc(st.supBox.err) + '</span>' : 'ค้นหาจากชีต รายละเอียดผู้จำหน่าย + รายละเอียดลูกค้า · พิมพ์ชื่อใหม่ได้');
       }
 
+      /* ---------- รูปใบเสร็จ / ใบส่งของ (อัปโหลดทันทีที่เลือก · ผูกกับเลขที่ตอนบันทึก) ---------- */
+      var upSeq = 0;
+      function attCount() { return st.doc.attachments.length + st.up.length; }
+      function drawAtts() {
+        var box = U.$('#rcvAtts', view); if (!box) return;
+        var chip = function (a, k, state) {
+          return '<div class="att-chip ' + state + '">' + (a.thumb ? '<img src="' + U.esc(a.thumb) + '" alt="">' : '<span class="att-ic">' + I('image') + '</span>') +
+            '<span class="grow"><span class="att-nm">' + U.esc(a.name) + '</span><span class="att-sz">' +
+            (state === 'up' ? '<span class="spinner" style="display:inline-block;width:10px;height:10px;vertical-align:-1px"></span> กำลังอัปโหลด…' :
+              state === 'err' ? '<span style="color:var(--danger)">' + U.esc(a.err || 'อัปโหลดไม่สำเร็จ') + '</span>' : App.ui.fileSize(a.size || 0)) + '</span></span>' +
+            (state === 'err' && a.prep ? '<button type="button" class="icon-btn sm" data-aretry="' + k + '" title="ลองใหม่" aria-label="อัปโหลดใหม่">' + I('refresh') + '</button>' : '') +
+            (state === 'up' ? '' : '<button type="button" class="icon-btn sm" data-arm="' + k + '" title="นำรูปออก" aria-label="นำรูป ' + U.esc(a.name) + ' ออก">' + I('x') + '</button>') + '</div>';
+        };
+        box.innerHTML = st.doc.attachments.map(function (a, i) { return chip(a, 'd' + i, 'ok'); }).join('') +
+          st.up.map(function (a) { return chip(a, a.k, a.status); }).join('');
+        U.$$('[data-arm]', box).forEach(function (b) {
+          b.onclick = function () {
+            var k = b.getAttribute('data-arm');
+            if (k.charAt(0) === 'd') st.doc.attachments.splice(+k.slice(1), 1);
+            else st.up = st.up.filter(function (a) { return a.k !== k; });
+            saveDraft(); drawAtts(); summary();
+          };
+        });
+        U.$$('[data-aretry]', box).forEach(function (b) {
+          b.onclick = function () { var a = st.up.filter(function (x) { return x.k === b.getAttribute('data-aretry'); })[0]; if (a) uploadAtt(a); };
+        });
+        var full = attCount() >= MAX_ATT;
+        ['#rcvCam', '#rcvPick'].forEach(function (s) { var b = U.$(s, view); if (b) b.disabled = full; });
+        var step = U.$('#rcvAttStep', view);
+        if (step) { step.classList.toggle('done', st.doc.attachments.length > 0); U.$('.step-n', step).innerHTML = st.doc.attachments.length ? I('check') : '4'; }
+      }
+      function uploadAtt(a) {
+        a.status = 'up'; a.err = ''; drawAtts();
+        App.api.call('uploadAttachment', { token: S.token(), type: 'IN', name: a.prep.name, data: a.prep.data, operator: st.doc.receivedBy || S.operator() })
+          .then(function (r) {
+            FULL[r.id] = a.prep.data;
+            st.up = st.up.filter(function (x) { return x !== a; });
+            st.doc.attachments.push({ id: r.id, name: r.name, mime: r.mime, size: r.size, thumb: a.prep.thumb || '' });
+            if (alive) { saveDraft(); drawAtts(); summary(); }
+          }).catch(function (e) {
+            a.status = 'err'; a.err = e.message;
+            if (e.code === 'AUTH_REQUIRED') askPin();
+            if (alive) drawAtts();
+          });
+      }
+      function addPhotos(files) {
+        var room = MAX_ATT - attCount();
+        if (files.length > room) App.ui.toast('แนบได้อีก ' + Math.max(0, room) + ' รูป (สูงสุด ' + MAX_ATT + ' รูปต่อเอกสาร)', 'warn');
+        files.slice(0, Math.max(0, room)).forEach(function (file) {
+          var mime = App.ui.fileMime(file);
+          if (!/^image\/(jpeg|png|webp)$/.test(mime)) { App.ui.toast('"' + file.name + '" ไม่ใช่รูป JPG / PNG / WEBP — ถ้าเป็นรูปจาก iPhone (HEIC) ให้ถ่ายด้วยปุ่ม “ถ่ายรูป” แทน', 'warn', 6000); return; }
+          var a = { k: 'u' + (++upSeq), name: file.name, size: file.size, status: 'up' };
+          st.up.push(a);
+          App.ui.prepareFile(file).then(function (p) { a.prep = p; a.name = p.name; a.size = p.size; a.thumb = p.thumb || ''; uploadAtt(a); })
+            .catch(function (e) { st.up = st.up.filter(function (x) { return x !== a; }); App.ui.toast(e.message, 'warn', 5000); drawAtts(); });
+        });
+        drawAtts();
+      }
+
       function bind() {
+        U.$('#rcvCam', view).onclick = function () { App.ui.pickFiles({ camera: true }, addPhotos); };
+        U.$('#rcvPick', view).onclick = function () { App.ui.pickFiles({ accept: 'image/jpeg,image/png,image/webp' }, addPhotos); };
+        drawAtts();
         U.$$('#rcvCo button', view).forEach(function (b) { b.onclick = function () { st.doc.company = b.getAttribute('data-co'); saveDraft(); render(); }; });
         U.$$('#rcvType button', view).forEach(function (b) { b.onclick = function () { st.doc.receivingType = b.getAttribute('data-t'); saveDraft(); render(); }; });
         U.$$('[data-h]', view).forEach(function (el) {
@@ -302,6 +375,7 @@
           '<div class="row"><span class="muted">Total Packages</span><b class="num">' + fmt(t.packages, 0, 3) + '</b></div>' +
           '<div class="row"><span class="muted">Total Quantity</span><b class="num" style="text-align:right">' + qty + '</b></div>' +
           '<div class="row"><span class="muted">Total Net Weight</span><b class="num">' + fmt(t.weight, 3, 3) + ' kg</b></div>' +
+          '<div class="row"><span class="muted">รูปใบเสร็จ / ใบส่งของ</span><span>' + (d.attachments.length ? I('image') + ' <b>' + d.attachments.length + '</b> รูป' : '<span class="muted">ไม่มี</span>') + (st.up.length ? ' <span class="muted small">(+' + st.up.length + ' กำลังอัปโหลด)</span>' : '') + '</span></div>' +
           '<button class="btn primary lg block" id="rcvSave" style="margin-top:12px"' + (t.items ? '' : ' disabled') + '>' + I('check') + ' ' + (d.receivingNo ? 'บันทึกการแก้ไข' : 'บันทึกเอกสาร') + '</button>' +
           '<div class="rcv-btns"><button class="btn sm" id="rcvPrint"' + (t.items ? '' : ' disabled') + '>' + I('download') + ' พิมพ์ A4</button>' +
           '<button class="btn sm ghost" id="rcvNew">' + I('plus') + ' เอกสารใหม่</button></div>' +
@@ -309,12 +383,12 @@
             d.receivingNo ? '<div class="muted small" style="margin-top:8px;display:flex;gap:6px;color:var(--warning-700)">' + I('alert') + '<span>มีการแก้ไขที่ยังไม่บันทึก</span></div>' : '') +
           '<div class="muted small" style="margin-top:10px;display:flex;gap:6px">' + I('info') + '<span>เป็นเอกสารรับของ ไม่ปรับยอดสต๊อก — รับเข้าสต๊อกที่หน้า “รับสินค้าเข้า”</span></div>';
         U.$('#rcvSave', view).onclick = submit;
-        U.$('#rcvPrint', view).onclick = function () { if (d.receivingNo && dirty()) App.ui.toast('พิมพ์ฉบับที่ยังไม่บันทึก — แสดงข้อมูลบนหน้าจอขณะนี้', 'warn'); printDoc(st.doc); };
+        U.$('#rcvPrint', view).onclick = function () { if (d.receivingNo && dirty()) App.ui.toast('พิมพ์ฉบับที่ยังไม่บันทึก — แสดงข้อมูลบนหน้าจอขณะนี้', 'warn'); printWithImages(st.doc); };
         U.$('#rcvNew', view).onclick = newDoc;
       }
 
       function newDoc() {
-        var go = function () { st.doc = blankDoc(st.doc.company); st.requestId = U.uuid(); st.saved = ''; st.editKey = null; saveDraft(); st.tab = 'form'; render(); };
+        var go = function () { st.doc = blankDoc(st.doc.company); st.up = []; st.requestId = U.uuid(); st.saved = ''; st.editKey = null; saveDraft(); st.tab = 'form'; render(); };
         if (!st.doc.items.some(filled) || (st.doc.receivingNo && !dirty())) return go();
         App.ui.confirm({ title: 'เริ่มเอกสารใหม่', body: 'ล้างข้อมูลที่กรอกไว้บนหน้าจอ' + (st.doc.receivingNo ? ' (การแก้ไขที่ยังไม่บันทึกของ ' + U.esc(st.doc.receivingNo) + ' จะหายไป)' : ' (ยังไม่ได้บันทึก)') + '?', okText: 'ล้างและเริ่มใหม่', okClass: 'danger' })
           .then(function (ok) { if (ok) go(); });
@@ -325,6 +399,8 @@
       function submit() {
         if (st.busy) return;
         var d = st.doc;
+        if (st.up.some(function (a) { return a.status === 'up'; })) return App.ui.toast('รอรูปแนบอัปโหลดให้เสร็จก่อนบันทึก', 'warn');
+        if (st.up.length) return App.ui.toast('มีรูปที่อัปโหลดไม่สำเร็จ — กดลองใหม่ หรือนำออกก่อนบันทึก', 'warn', 5000);
         if (!d.company) return App.ui.toast('กรุณาเลือกบริษัทที่รับเข้าในนาม', 'warn');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d.receivingDate || '')) return need('#rcvDate', 'กรุณาระบุ Receiving Date');
         if (!String(d.supplier || '').trim()) return need('#rcvSup', 'กรุณาระบุ Supplier');
@@ -355,7 +431,8 @@
         var send = function (pin) {
           var body = {
             token: S.token(), requestId: st.requestId, editKey: ek,
-            doc: { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy, items: items }
+            doc: { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy, items: items,
+              attachments: d.attachments.map(function (a) { return { id: a.id, thumb: a.thumb || '' }; }) }
           };
           if (pin) { body.pin = pin; body.clientId = S.getClientId(); }
           return App.api.call('rcvSave', body);
@@ -424,7 +501,7 @@
         U.$$('[data-print]', box).forEach(function (b) {
           b.onclick = function () {
             var w = window.open('', '_blank');   // เปิดหน้าต่างทันทีตอนคลิก (กัน popup blocker) แล้วค่อยเขียนเอกสาร
-            App.api.call('rcvGet', { token: S.token(), no: b.getAttribute('data-print') }).then(function (d) { printDoc(d, w); })
+            App.api.call('rcvGet', { token: S.token(), no: b.getAttribute('data-print') }).then(function (d) { printWithImages(d, w); })
               .catch(function (e) { try { w && w.close(); } catch (x) {} App.ui.toast(e.message, 'err'); });
           };
         });
@@ -443,6 +520,7 @@
           App.api.call('rcvGet', { token: S.token(), no: no }).then(function (d) {
             st.doc = { receivingNo: d.receivingNo, company: d.company, receivingType: d.receivingType, receivingDate: d.receivingDate, supplier: d.supplier, referenceNo: d.referenceNo, receivedBy: d.receivedBy,
               items: (d.items || []).map(function (it) { var o = {}; FIELDS.forEach(function (f) { o[f] = it[f] == null ? '' : String(it[f]); }); if (!o.unit) o.unit = 'กิโลกรัม'; return o; }) };
+            st.doc.attachments = (d.attachments || []).map(function (a) { return { id: a.id, name: a.name, mime: a.mime, size: a.size, thumb: a.thumb || '' }; }); st.up = [];
             if (!st.doc.items.length) st.doc.items.push(blankItem());
             st.saved = JSON.stringify(st.doc); st.requestId = U.uuid(); saveDraft();
             if (!d.company) App.ui.toast('ชื่อบริษัทในเอกสารนี้ไม่ตรงกับรายการบริษัท — กรุณาเลือกบริษัทก่อนบันทึก', 'warn', 6000);
@@ -524,6 +602,18 @@
     '.p-sign .box{border:.8px solid #777;padding:calc(var(--pad) * 2) 5mm calc(var(--pad) * 2.2);text-align:center}',
     '.p-sign .ttl{font-weight:700}.p-sign .line{border-bottom:.8px solid #000;height:var(--sig);margin:0 6mm}',
     '.p-sign .nm{margin-top:1.2mm}.p-sign .dt{margin-top:calc(var(--pad) * 1.4);color:#333}',
+    /* รูปใบเสร็จ / ใบส่งของ: อยู่ในพื้นที่ว่างระหว่างตารางสรุปกับช่องลงชื่อ · ขนาดคำนวณจากที่ว่างจริง (fitScript) ไม่ทับข้อมูล */
+    '.p-att{margin-top:calc(var(--sp) * 1.2);break-inside:avoid;page-break-inside:avoid}',
+    '.p-att-h{display:flex;justify-content:space-between;gap:4mm;font-weight:700;font-size:calc(var(--fs) * .9);border-bottom:.8px solid #777;padding-bottom:.8mm;margin-bottom:1.6mm}',
+    '.p-att-h span{font-weight:400;color:#444}',
+    '.p-att-g{display:grid;grid-template-columns:repeat(var(--ac,3),minmax(0,1fr));gap:2.5mm 3mm;align-items:start}',
+    '.p-att figure{margin:0;min-width:0;text-align:center;break-inside:avoid;page-break-inside:avoid}',
+    '.p-att img{display:block;margin:0 auto;max-width:100%;max-height:var(--ah,40mm);width:auto;height:auto;border:.6px solid #999;background:#fff}',
+    '.p-att figcaption{font-size:calc(var(--fs) * .75);color:#333;margin-top:.6mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.p-page2{break-before:page;page-break-before:always;width:200mm}',
+    '.p-page2 .p-att{margin-top:0}',
+    '.p-page2 .p-ref{font-size:calc(var(--fs) * .85);color:#444;margin-bottom:1.5mm}',
+    '@media screen{.p-page2{margin-top:10mm}}',
     '@page{size:A4 portrait;margin:5mm}',
     'html,body{margin:0;background:#fff}',
     '@media screen{body{background:#e9e9ec;padding:12px 0}#printArea{padding:5mm;box-sizing:content-box;box-shadow:0 2px 12px rgba(0,0,0,.15)}}',
@@ -535,7 +625,7 @@
 
   function esc(s) { return App.util.esc(s == null ? '' : s); }
 
-  function buildPrintHtml(d) {
+  function buildPrintHtml(d, imgs) {
     var t = totals(d.items || []), co = null;
     (APP_RCV_COMPANIES()).forEach(function (c) { if (c.code === d.company || c.name === d.companyName) co = c; });
     var name = co ? co.name : (d.companyName || '');
@@ -571,10 +661,41 @@
       '<table class="p-sum"><colgroup><col style="width:13%"><col style="width:13%"><col style="width:56%"><col style="width:18%"></colgroup>' +
       '<tr class="k"><td>Total Items</td><td>Total Packages</td><td>Total Quantity</td><td>Total Net Weight</td></tr>' +
       '<tr class="v"><td>' + fmt(t.items, 0, 0) + '</td><td>' + fmt(t.packages, 0, 3) + '</td><td class="qd">' + qty + '</td><td>' + (hasWt ? fmt(t.weight, 3, 3) + ' kg' : '-') + '</td></tr></table>' +
+      attHtml(imgs, no) +
       '<div class="p-grow"></div><div class="p-sign">' +
       '<div class="box"><div class="ttl">Received By / ผู้รับสินค้า</div><div class="line"></div><div class="nm">( ' + (esc(d.receivedBy) || sp(40)) + ' )</div><div class="dt">Date ......../......../............</div></div>' +
       '<div class="box"><div class="ttl">Checked By / ผู้ตรวจสอบ</div><div class="line"></div><div class="nm">( ' + sp(50) + ' )</div><div class="dt">Date ......../......../............</div></div>' +
       '</div></div>';
+  }
+  /** ส่วนรูปแนบในใบพิมพ์ (ตำแหน่ง/ขนาดจริงจัดใน fitScript) */
+  function attHtml(imgs, no) {
+    if (!imgs || !imgs.length) return '';
+    return '<div class="p-att" id="pAtt" data-no="' + esc(no || 'DRAFT') + '"><div class="p-att-h">รูปใบเสร็จ / ใบส่งของ (Attachments)<span>' + imgs.length + ' รูป</span></div><div class="p-att-g">' +
+      imgs.map(function (m, i) {
+        return '<figure><img src="' + esc(m.src) + '" alt="รูปแนบที่ ' + (i + 1) + '"><figcaption>' + (i + 1) + '. ' + esc(m.name) + (m.low ? ' (ภาพย่อ)' : '') + '</figcaption></figure>';
+      }).join('') + '</div></div>';
+  }
+
+  /** พิมพ์พร้อมรูปแนบ: ใช้รูปเต็มที่มีในเครื่อง หรือโหลดผ่าน API (rcvAttachment) · โหลดไม่ได้ใช้ภาพย่อแทน */
+  function printWithImages(d, w) {
+    var atts = d.attachments || [];
+    w = w || window.open('', '_blank');
+    if (!w) { App.ui.toast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต Pop-up', 'warn', 6000); return; }
+    if (!atts.length) return printDoc(d, w);
+    try { w.document.open(); w.document.write('<p style="font-family:sans-serif;padding:24px;color:#555">กำลังเตรียมเอกสารและรูปแนบ…</p>'); } catch (e) {}
+    var S = App.store;
+    Promise.all(atts.map(function (a) {
+      if (FULL[a.id]) return { name: a.name, src: FULL[a.id] };
+      var low = { name: a.name, src: a.thumb, low: true };
+      if (!d.receivingNo) return low;
+      return App.api.call('rcvAttachment', { token: S.token(), no: d.receivingNo, id: a.id })
+        .then(function (r) { FULL[a.id] = r.data; return { name: a.name, src: r.data }; })
+        .catch(function () { return low; });
+    })).then(function (imgs) {
+      imgs = imgs.filter(function (m) { return m.src; });
+      if (imgs.some(function (m) { return m.low; })) App.ui.toast('โหลดรูปขนาดเต็มบางรูปไม่ได้ — ใช้ภาพย่อแทน', 'warn', 5000);
+      printDoc(d, w, imgs);
+    });
   }
   function APP_RCV_COMPANIES() {
     return [{ code: 'BSI', name: 'บริษัท พัลซาร์ อินเตอร์เนชั่นแนล จำกัด' }, { code: 'SPK', name: 'บริษัท สุวรรณ์พิงคาร จำกัด' },
@@ -590,9 +711,36 @@
       pa.style.setProperty('--fs', fs + 'pt'); pa.style.setProperty('--pad', (0.45 + r * 1.15).toFixed(2) + 'mm');
       pa.style.setProperty('--sp', (2 + r * 3).toFixed(2) + 'mm'); pa.style.setProperty('--sig', (9 + r * 6).toFixed(2) + 'mm');
     }
+    var MM = 96 / 25.4;
+    /* จัดรูปแนบในกรอบ (box) ให้สูงรวมไม่เกิน free px: ลองจำนวนคอลัมน์ 1..n เลือกแบบที่รูปใหญ่ที่สุด (ไม่ครอป) → ความสูงรูปสูงสุด (px) หรือ 0 ถ้าไม่พอ */
+    function layoutAtt(box, free, measure, maxH) {
+      var figs = [].slice.call(box.querySelectorAll('figure')), n = figs.length, g = box.querySelector('.p-att-g');
+      var best = null;
+      for (var c = 1; c <= n; c++) {
+        var rows = Math.ceil(n / c);
+        if (c > 1 && Math.ceil(n / (c - 1)) === rows) continue;
+        box.style.setProperty('--ac', c); box.style.setProperty('--ah', '0px');
+        var base = measure(), ah = Math.min(maxH, (free - base) / rows - 2);
+        if (ah <= 0) continue;
+        var cw = (g.clientWidth - (c - 1) * 3 * MM) / c, area = 0;
+        figs.forEach(function (f) {
+          var im = f.querySelector('img'), iw = im.naturalWidth || 3, ih = im.naturalHeight || 4, s = Math.min(ah / ih, cw / iw, 1e9);
+          area += s * s * iw * ih;
+        });
+        if (!best || area > best.area) best = { c: c, ah: ah, area: area };
+      }
+      if (!best) return 0;
+      box.style.setProperty('--ac', best.c);
+      var h = Math.floor(best.ah);
+      box.style.setProperty('--ah', h + 'px');
+      while (measure() > free && h > 20) { h -= 4; box.style.setProperty('--ah', h + 'px'); }   // กันเกินจากการปัดเศษ
+      return h;
+    }
     function run() {
       var fit = false;
       var tbl = doc.querySelector('.p-items');
+      var att = document.getElementById('pAtt');
+      if (att) att.style.display = 'none';   // จัดข้อมูลให้พอดีก่อน — รูปใช้เฉพาะที่ว่างที่เหลือ ไม่เบียดข้อมูล
       var ok = function () { return doc.scrollHeight <= limit && tbl.scrollWidth <= doc.clientWidth + 1; };
       // รอบแรก: ทุกช่องบรรทัดเดียว (รวมหมายเหตุ) · ถ้า 7pt ยังไม่พอ จึงให้หมายเหตุขึ้นบรรทัดใหม่ได้
       pa.className = 'one';
@@ -601,6 +749,19 @@
       var one = pa.className;
       var z = fit ? 1 : Math.floor(Math.min(1, limit / doc.scrollHeight, doc.clientWidth / tbl.scrollWidth) * 1000) / 1000;
       pa.style.setProperty('--zoom', z);
+      if (att) {
+        // ที่ว่างหน้าแรกพอ (รูปสูงได้ ≥ 30 มม.) → วางระหว่างตารางสรุปกับช่องลงชื่อ · ไม่พอ → ขึ้นหน้า 2 ทั้งชุด
+        att.style.display = '';
+        var h = fit ? layoutAtt(att, limit, function () { return doc.scrollHeight; }, 95 * MM) : 0;
+        if (h < 30 * MM) {
+          var p2 = document.createElement('div');
+          p2.className = 'p-page2';
+          p2.innerHTML = '<div class="p-ref">เอกสารแนบของใบรับเข้า ' + att.getAttribute('data-no').replace(/[<>&"]/g, '') + ' · หน้า 2</div>';
+          p2.appendChild(att);
+          pa.appendChild(p2);
+          layoutAtt(att, limit, function () { return p2.scrollHeight; }, 135 * MM);
+        }
+      }
       pa.className = 'single ' + one;
       while (doc.getBoundingClientRect().height > limit && z > 0.15) { z = Math.floor(z * 0.98 * 1000) / 1000; pa.style.setProperty('--zoom', z); }
       setTimeout(function () { try { window.focus(); window.print(); } catch (e) {} }, 300);
@@ -621,8 +782,8 @@
     document.getElementById('pBack').onclick = goBack;
     document.getElementById('pPrint').onclick = function () { try { window.print(); } catch (e) {} };
   }
-  /** พิมพ์ — w = หน้าต่างที่เปิดไว้แล้วตอนคลิก (ถ้าไม่มีจะเปิดใหม่) */
-  function printDoc(d, w) {
+  /** พิมพ์ — w = หน้าต่างที่เปิดไว้แล้วตอนคลิก (ถ้าไม่มีจะเปิดใหม่) · imgs = รูปแนบ [{name, src}] */
+  function printDoc(d, w, imgs) {
     w = w || window.open('', '_blank');
     if (!w) { App.ui.toast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต Pop-up', 'warn', 6000); return; }
     var T = function (s) { return '<' + s + '>'; };
@@ -631,7 +792,7 @@
       T('link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet"') +
       T('style') + PRINT_CSS + T('/style') + T('/head') + T('body') +
       '<div class="p-tools"><button type="button" id="pBack">&larr; กลับ</button><button type="button" class="pri" id="pPrint">พิมพ์ / บันทึก PDF</button></div>' +
-      '<div id="printArea">' + buildPrintHtml(d) + '</div>' +
+      '<div id="printArea">' + buildPrintHtml(d, imgs) + '</div>' +
       T('script') + '(' + toolScript.toString() + ')(' + JSON.stringify(location.href.split('?')[0].replace(/#.*$/, '') + '#/receiving') + ');' + T('/script') +
       T('script') + '(' + fitScript.toString() + ')();' + T('/script') + T('/body') + T('/html');
     try { w.document.open(); w.document.write(html); w.document.close(); }

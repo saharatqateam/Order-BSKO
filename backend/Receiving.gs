@@ -191,6 +191,7 @@ function apiRcvGet_(p) {
     }) : [];
   var h = rcvHeadObj_(r);
   h.items = items;
+  h.attachments = rcvAttRows_(no).filter(function (a) { return a.active; }).map(rcvAttPublic_);
   return h;
 }
 
@@ -242,6 +243,7 @@ function apiRcvSave_(p) {
     if (it.quantity === '') it.unit = '';
   });
   var totalPackages = items.reduce(function (a, it) { return a + (Number(it.package) || 0); }, 0);
+  var atts = rcvResolveAtts_(d.attachments, h.receivingNo);
   var totalNetWeight = Math.round(items.reduce(function (a, it) { return a + (Number(it.netWeight) || 0); }, 0) * 1000) / 1000;
 
   // ส่งซ้ำ (เน็ตหลุดแล้วกดใหม่ / กดสองครั้ง) → คืนเลขที่เดิม ไม่สร้างเอกสารซ้ำ
@@ -285,10 +287,12 @@ function apiRcvSave_(p) {
     is.getRange(start, 1, rows.length, RCV_ITEM_COLS_.length)
       .setNumberFormats(rows.map(function () { return RCV_ITEM_FMT_; }))
       .setValues(rows);
+    var att = atts ? rcvSyncAtts_(h.receivingNo, atts, h.receivedBy + ' (' + (isNew ? s.role : editBy) + ')') : null;
     SpreadsheetApp.flush();
     if (reqKey && isNew) cache_().put(reqKey, h.receivingNo, 21600);
-    audit_(isNew ? 'RCV_CREATE' : 'RCV_UPDATE', isNew ? s.role : editBy, s.client, h.receivingNo + ' · ' + co.code + ' · ' + items.length + ' รายการ · โดย ' + h.receivedBy);
-    return { receivingNo: h.receivingNo, updatedAt: now, created: isNew };
+    audit_(isNew ? 'RCV_CREATE' : 'RCV_UPDATE', isNew ? s.role : editBy, s.client, h.receivingNo + ' · ' + co.code + ' · ' + items.length + ' รายการ · โดย ' + h.receivedBy +
+      (att && (att.count || att.removed) ? ' · รูปแนบ ' + att.count + (att.added ? ' (+' + att.added + ')' : '') + (att.removed ? ' (นำออก ' + att.removed + ')' : '') : ''));
+    return { receivingNo: h.receivingNo, updatedAt: now, created: isNew, attachments: att ? att.count : undefined };
   });
 }
 
@@ -308,8 +312,9 @@ function apiRcvDelete_(p) {
     rcvEnsureRows_(hs, last + 1);   // กันกรณีลบแถวข้อมูลสุดท้าย
     hs.deleteRow(idx + 2);
     rcvDeleteItems_(is, no);
+    var att = rcvSs_().getSheetByName(RCV_SHEET_ATT_) ? rcvSyncAtts_(no, [], 'ลบเอกสาร (' + role + ')') : { removed: 0 };   // รูปแนบ: ปิดใช้งาน ไม่ลบแถวประวัติ
     SpreadsheetApp.flush();
-    audit_('RCV_DELETE', role, s.client, no + ' · ยืนยัน PIN');
+    audit_('RCV_DELETE', role, s.client, no + ' · ยืนยัน PIN' + (att.removed ? ' · ปิดรูปแนบ ' + att.removed + ' รูป' : ''));
     return { deleted: no };
   });
 }
@@ -346,4 +351,88 @@ function apiRcvEditKey_(p) {
   cache_().put('rcvedit_' + key, JSON.stringify({ no: no, client: s.client }), RCV_EDIT_MIN_ * 60);
   audit_('RCV_EDIT_UNLOCK', role, s.client, no);
   return { editKey: key, minutes: RCV_EDIT_MIN_ };
+}
+
+/* ---------------- รูปแนบของใบรับเข้า (ใบเสร็จ / ใบส่งของ) ----------------
+ * - อัปโหลดผ่าน uploadAttachment (type IN · สิทธิ์ stock.in) → ไฟล์อยู่ในโฟลเดอร์ Drive ของระบบ (ส่วนตัว)
+ * - ผูกกับเลขที่ตอนบันทึกเอกสาร: 1 แถวต่อ 1 รูป ในแท็บ Receiving_Attachments (แท็บใหม่ ไม่กระทบระบบเดิม)
+ * - นำรูปออก = ตั้ง Active เป็น FALSE + ผู้ทำ/เวลา (ไม่ลบแถวประวัติ)
+ * - เปิดรูปผ่าน API เท่านั้น (ต้องมี session) — Browser ไม่เข้าถึง Drive/Sheets โดยตรง
+ */
+var RCV_SHEET_ATT_ = 'Receiving_Attachments';
+var RCV_ATT_COLS_ = ['Receiving No.', 'File ID', 'File Name', 'MIME', 'Size (bytes)', 'Thumbnail', 'Added At', 'Added By', 'Active', 'Removed At', 'Removed By'];
+var RCV_MAX_FILES_ = 6;
+var RCV_ATT_MIME_ = /^image\/(jpeg|png|webp)$/;
+
+/** รูปแนบของเลขที่นี้ → [{row, id, name, mime, size, thumb, active}] (เฉพาะเมื่อมีแท็บแล้ว) */
+function rcvAttRows_(no, sh) {
+  sh = sh || rcvSs_().getSheetByName(RCV_SHEET_ATT_);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var out = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, RCV_ATT_COLS_.length).getValues().forEach(function (r, i) {
+    if (rcvStr_(r[0]) !== no || !rcvStr_(r[1])) return;
+    out.push({ row: i + 2, id: rcvStr_(r[1]), name: rcvStr_(r[2]), mime: rcvStr_(r[3]), size: Number(r[4]) || 0, thumb: rcvStr_(r[5]),
+      active: r[8] === true || String(r[8]).toUpperCase() === 'TRUE' });
+  });
+  return out;
+}
+function rcvAttPublic_(a) { return { id: a.id, name: a.name, mime: a.mime, size: a.size, thumb: a.thumb }; }
+
+/** ตรวจรายการรูปที่ส่งมากับ rcvSave (นอก lock) — รูปเดิมของเลขที่นี้ผ่านเลย · รูปใหม่ต้องอยู่ในโฟลเดอร์ของระบบ และเป็นรูปภาพ */
+function rcvResolveAtts_(list, no) {
+  if (list == null) return null;   // ไม่ส่งมา = ไม่เปลี่ยนรูปแนบ (เช่น ไคลเอนต์รุ่นเก่า)
+  if (!Array.isArray(list)) throw appError_('BAD_REQUEST', 'รายการรูปแนบไม่ถูกต้อง');
+  if (list.length > RCV_MAX_FILES_) throw appError_('BAD_REQUEST', 'แนบรูปได้ไม่เกิน ' + RCV_MAX_FILES_ + ' รูปต่อเอกสาร');
+  var old = {};
+  if (no) rcvAttRows_(no).forEach(function (a) { if (a.active) old[a.id] = a; });
+  var fresh = list.filter(function (a) { return !old[str_(a && a.id)]; });
+  var metas = {};
+  resolveAttachments_(fresh, 'IN').forEach(function (m) {
+    if (!RCV_ATT_MIME_.test(m.mime)) throw appError_('BAD_FILE', 'แนบได้เฉพาะรูปภาพ (JPG / PNG / WEBP) — "' + m.name + '"');
+    metas[m.id] = m;
+  });
+  var seen = {};
+  return list.map(function (a) {
+    var id = str_(a && a.id);
+    if (!id || seen[id]) return null;
+    seen[id] = 1;
+    return old[id] ? rcvAttPublic_(old[id]) : metas[id] ? { id: id, name: metas[id].name, mime: metas[id].mime, size: metas[id].size, thumb: metas[id].thumb || '' } : null;
+  }).filter(Boolean);
+}
+
+/** บันทึกรูปแนบของเลขที่ (ใน lock): เพิ่มแถวรูปใหม่ · รูปที่ถูกนำออกตั้ง Active = FALSE → {count, added, removed} */
+function rcvSyncAtts_(no, atts, by) {
+  var sh = rcvSheet_(RCV_SHEET_ATT_, RCV_ATT_COLS_), now = rcvNow_();
+  var cur = rcvAttRows_(no, sh).filter(function (a) { return a.active; });
+  var keep = {}, curIds = {};
+  atts.forEach(function (a) { keep[a.id] = 1; });
+  cur.forEach(function (a) { curIds[a.id] = 1; });
+  var removed = 0;
+  cur.forEach(function (a) {
+    if (keep[a.id]) return;
+    sh.getRange(a.row, 9, 1, 3).setNumberFormats([['@', '@', '@']]).setValues([[false, now, by]]);
+    removed++;
+  });
+  var rows = atts.filter(function (a) { return !curIds[a.id]; }).map(function (a) {
+    return [no, a.id, safeFileName_(a.name), a.mime, a.size || 0, validThumb_(a.thumb), now, by, true, '', ''];
+  });
+  if (rows.length) {
+    var start = sh.getLastRow() + 1;
+    rcvEnsureRows_(sh, start + rows.length - 1);
+    sh.getRange(start, 1, rows.length, RCV_ATT_COLS_.length)
+      .setNumberFormats(rows.map(function () { return ['@', '@', '@', '@', '0', '@', '@', '@', '@', '@', '@']; }))
+      .setValues(rows);
+  }
+  return { count: atts.length, added: rows.length, removed: removed };
+}
+
+/** เปิดรูปแนบ (ขนาดเต็มสำหรับพิมพ์ / ดู): {token, no, id} → {id, name, mime, data} */
+function apiRcvAttachment_(p) {
+  requirePermission_(p, 'read');
+  var no = rcvStr_(p.no), id = rcvStr_(p.id);
+  var a = no && id ? rcvAttRows_(no).filter(function (x) { return x.id === id && x.active; })[0] : null;
+  if (!a) throw appError_('NOT_FOUND', 'ไม่พบรูปแนบของเอกสารนี้');
+  var blob = DriveApp.getFileById(a.id).getBlob();
+  var mime = a.mime || blob.getContentType();
+  return { id: a.id, name: a.name, mime: mime, data: 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
 }

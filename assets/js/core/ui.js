@@ -182,7 +182,7 @@
   UI.pickFiles = function (opt, cb) {
     var inp = document.createElement('input');
     inp.type = 'file'; inp.style.display = 'none';
-    inp.accept = opt.camera ? 'image/*' : UI.ATT_ACCEPT;
+    inp.accept = opt.camera ? 'image/*' : (opt.accept || UI.ATT_ACCEPT);
     if (opt.camera) inp.setAttribute('capture', 'environment'); else inp.multiple = true;
     document.body.appendChild(inp);
     inp.onchange = function () { var f = Array.prototype.slice.call(inp.files || []); inp.remove(); if (f.length) cb(f); };

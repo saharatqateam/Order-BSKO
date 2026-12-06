@@ -36,7 +36,8 @@ var ROUTES_ = {
   rcvGet: apiRcvGet_,
   rcvSave: apiRcvSave_,
   rcvDelete: apiRcvDelete_,
-  rcvEditKey: apiRcvEditKey_
+  rcvEditKey: apiRcvEditKey_,
+  rcvAttachment: apiRcvAttachment_
 };
 
 function handleRequest_(action, payload) {
