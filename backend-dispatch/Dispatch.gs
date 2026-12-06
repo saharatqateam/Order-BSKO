@@ -20,12 +20,12 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.04-bsko7';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.06-bsko8';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
 const TZ = 'Asia/Bangkok';
-const SESSION_SECONDS = 21600;   // 6 ชม. ต่ออายุอัตโนมัติทุกครั้งที่ใช้งาน
+const SESSION_CHECK_SECONDS = 3600;   // เข้าสู่ระบบค้างไว้ในเครื่อง (ไม่หมดอายุ) — ตรวจกับชีต Device_Sessions ทุก 1 ชม.
 const MAX_TEXT = 45000;          // ขีดจำกัด 1 เซลล์ของ Google Sheets คือ 50,000 ตัวอักษร
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACH_BYTES = 10 * 1024 * 1024;   // ไฟล์แนบจากผู้สั่งงาน ต่อไฟล์
@@ -86,6 +86,8 @@ const SCHEMA = {
   // ข้อผิดพลาดจากหน้าเว็บ (ช่วยหาสาเหตุเมื่อเปิดระบบไม่ได้)
   Client_Log: ['Timestamp', 'Version', 'Stage', 'Message', 'Detail', 'UserAgent'],
   // เครื่องที่เปิดรับแจ้งเตือน (Web Push) — 1 แถว = 1 เบราว์เซอร์/มือถือ
+  // เครื่องที่เข้าสู่ระบบค้างไว้ (เก็บเฉพาะค่าแฮชของ token) — ตั้ง Active = FALSE เพื่อให้เครื่องนั้นออกจากระบบ
+  Device_Sessions: ['TokenHash', 'EmployeeId', 'EmployeeName', 'CreatedAt', 'LastSeenAt', 'UserAgent', 'Active', 'EndedAt', 'EndedBy'],
   Push_Subs: ['SubId', 'EmployeeId', 'EmployeeName', 'Endpoint', 'P256dh', 'Auth', 'Secret', 'UserAgent', 'CreatedAt', 'LastSentAt', 'LastStatus', 'Active']
 };
 
@@ -142,7 +144,7 @@ function api(token, action, payload) {
       return ok_(res);
     }
     if (action === 'logout') {
-      if (token) CacheService.getScriptCache().remove('sess_' + token);
+      try { endSession_(token, 'ออกจากระบบ'); } catch (e) { console.warn('logout', e); }
       return ok_(true);
     }
     const fn = ACTIONS[action];
@@ -615,6 +617,14 @@ function checkEmpPin_(id, pin) {
   return { t: t, r: r };
 }
 
+/**
+ * เข้าสู่ระบบค้างไว้ในแต่ละเครื่อง (ไม่หมดอายุ) — เพื่อให้แตะแจ้งเตือนแล้วเปิดงานได้ทันทีโดยไม่ต้องกรอก PIN ใหม่
+ * - ชีต Device_Sessions เก็บเฉพาะ "ค่าแฮช" ของ token (ไม่เก็บ token จริง) — 1 แถว = 1 ครั้งที่เข้าสู่ระบบบนเครื่องหนึ่ง
+ * - สิ้นสุดเมื่อ: กดออกจากระบบ · ผู้ดูแลตั้ง Active = FALSE ในชีตนี้ (มีผลภายใน 1 ชม.) · ปิดบัญชีพนักงาน (มีผลภายใน 5 นาที)
+ * - งานสำคัญ (เช่น ลบบันทึก) ยังต้องกรอก PIN ทุกครั้งเหมือนเดิม
+ */
+function sessHash_(token) { return b64u_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'sess|' + String(token))); }
+
 function login_(p) {
   const id = String(p.employeeId || '');
   const pin = String(p.pin || '').trim();
@@ -622,23 +632,54 @@ function login_(p) {
   const x = checkEmpPin_(id, pin);
   const cache = CacheService.getScriptCache();
   const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-  cache.put('sess_' + token, id, SESSION_SECONDS);
-  setCell_(x.t, x.r, 'LastLoginAt', now_());
+  const now = now_();
+  withLock_(function () {
+    ensureSheet_('Device_Sessions');
+    append_('Device_Sessions', {
+      TokenHash: sessHash_(token), EmployeeId: id, EmployeeName: s_(x.r.Name), CreatedAt: now, LastSeenAt: now,
+      UserAgent: String(p.ua || '').slice(0, 200), Active: 'TRUE', EndedAt: '', EndedBy: ''
+    });
+  });
+  cache.put('sess_' + token, id, SESSION_CHECK_SECONDS);
+  setCell_(x.t, x.r, 'LastLoginAt', now);
   return { token: token };
 }
 
 function auth_(token) {
   if (!token) throw err_('กรุณาเข้าสู่ระบบ', 'AUTH');
   const cache = CacheService.getScriptCache();
-  const id = cache.get('sess_' + token);
-  if (!id) throw err_('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่', 'AUTH');
+  let id = cache.get('sess_' + token);
+  if (!id) {
+    // ไม่อยู่ใน cache (ครบ 1 ชม. หรือ cache ถูกล้าง) → ตรวจกับชีต แล้วจำไว้อีก 1 ชม.
+    const row = hasSheet_('Device_Sessions') && table_('Device_Sessions').rows.filter(function (r) { return s_(r.TokenHash) === sessHash_(token); })[0];
+    if (!row || !truthy_(row.Active)) throw err_('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่', 'AUTH');
+    id = s_(row.EmployeeId);
+    try { setCell_(table_('Device_Sessions'), row, 'LastSeenAt', now_()); } catch (e) { console.warn('sess seen', e); }
+    cache.put('sess_' + token, id, SESSION_CHECK_SECONDS);
+  }
   const e = activeEmployees_().filter(function (x) { return x.id === id; })[0];
   if (!e) {
     cache.remove('sess_' + token);
+    endSession_(token, 'บัญชีถูกปิดใช้งาน');
     throw err_('บัญชีนี้ถูกปิดใช้งาน', 'AUTH');
   }
-  cache.put('sess_' + token, id, SESSION_SECONDS);
   return e;
+}
+
+/** ออกจากระบบ / ยกเลิกการเข้าสู่ระบบของเครื่องนี้ */
+function endSession_(token, by) {
+  if (!token) return;
+  CacheService.getScriptCache().remove('sess_' + token);
+  if (!hasSheet_('Device_Sessions')) return;
+  withLock_(function () {
+    const t = table_('Device_Sessions');
+    const h = sessHash_(token);
+    t.rows.forEach(function (r) {
+      if (s_(r.TokenHash) !== h || !truthy_(r.Active)) return;
+      r.Active = 'FALSE'; r.EndedAt = now_(); r.EndedBy = String(by || '').slice(0, 80);
+      save_(t, r);
+    });
+  });
 }
 
 /**

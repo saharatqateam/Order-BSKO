@@ -106,7 +106,7 @@
     if (was) { if (msg) App.ui.toast(msg, 'warn', 5000); D.emit('auth'); }
   }
   D.login = function (id, pin) {
-    return D.call('login', { employeeId: id, pin: pin, filters: boardFilters() }).then(function (r) {
+    return D.call('login', { employeeId: id, pin: pin, filters: boardFilters(), ua: navigator.userAgent.slice(0, 200) }).then(function (r) {
       setToken(r.token); U.storage.set('dpLast', id); U.storage.del('dpSnap'); U.storage.del('dpDet'); D.dcache = {}; D.use = null; D._pp = null;
       // เซิร์ฟเวอร์รุ่นใหม่ส่งข้อมูลตั้งต้นมาพร้อมผลเข้าสู่ระบบ → ไม่ต้องเรียก bootstrap อีกรอบ
       if (r.boot) { applyBoot(r.boot, false); saveSnap(); startPoll(); D.emit('data'); prefetchWorking(); return r.boot; }
@@ -632,7 +632,7 @@
       '<div class="field"><label for="dpPin">PIN</label><input class="input" id="dpPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="PIN ของคุณ"></div>' +
       '<div class="dp-err" id="dpErr"></div>' +
       '<button class="btn primary lg block" id="dpGo">' + I('unlock') + ' เข้าสู่ระบบ</button>' +
-      '<div class="muted small dp-login-f">' + I('shield') + '<span>PIN ตรวจสอบที่เซิร์ฟเวอร์ · กรอกผิด 5 ครั้งระบบพัก 15 นาที · แต่ละคนใช้ PIN ของตัวเอง</span></div></div>';
+      '<div class="muted small dp-login-f">' + I('shield') + '<span>PIN ตรวจสอบที่เซิร์ฟเวอร์ · กรอกผิด 5 ครั้งระบบพัก 15 นาที · แต่ละคนใช้ PIN ของตัวเอง · เข้าสู่ระบบครั้งเดียว ค้างไว้บนเครื่องนี้จนกว่าจะกดออกจากระบบ</span></div></div>';
     var sel = U.$('#dpUser', view), pin = U.$('#dpPin', view), err = U.$('#dpErr', view), go = U.$('#dpGo', view);
     // รายชื่อจากเครื่องแสดงทันที แล้วโหลดรายชื่อล่าสุดตามหลัง (คงชื่อที่เลือกไว้)
     function fillList(list) {
