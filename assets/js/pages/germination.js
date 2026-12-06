@@ -241,7 +241,7 @@
         (x.note ? cell('Note', U.esc(x.note), 'full') : '') +
         '</div></div></div>';
     }
-    var m = null;
+    var m = null, ro = null;
     /** โหลดรูปหลักของผลข้าง ๆ ไว้ล่วงหน้า กดถัดไปแล้วขึ้นทันที */
     function preload() {
       [idx - 1, idx + 1].forEach(function (k) { var x = list[k]; if (x && x.pics.length) { var im = new Image(); im.src = thumb(x.pics[0], 1600); } });
@@ -264,10 +264,25 @@
       U.$('.modal-head h2', m.el).textContent = x.crop || 'Germination test';
       var s = U.$('.modal-head .muted.small', m.el); if (s) s.innerHTML = sub(x);
       var c = U.$('.gt-count', m.el); if (c) c.textContent = (idx + 1) + ' / ' + list.length;
-      U.$$('.gt-hnav [data-nav]', m.el).forEach(function (b) { b.disabled = +b.getAttribute('data-nav') < 0 ? !idx : idx >= list.length - 1; });
+      U.$$('.gt-hnav [data-nav], .gt-side', m.el.parentNode).forEach(function (b) { b.disabled = +b.getAttribute('data-nav') < 0 ? !idx : idx >= list.length - 1; });
       var bd = U.$('.modal-body', m.el);
       bd.innerHTML = body(x); bd.scrollTop = 0;
-      bindBody(); preload();
+      bindBody(); preload(); place();
+    }
+    /** ลูกศรด้านข้าง: วางนอกขอบหน้าต่าง (บนพื้นหลัง) กึ่งกลางแนวตั้ง · จอแคบไม่มีที่ว่าง → ใช้ลูกศรบนรูปแทน */
+    function placeSoon() { place(); requestAnimationFrame(function () { requestAnimationFrame(place); }); }
+    function place() {
+      if (!multi || !m) return;
+      var ov = m.el.parentNode, md = m.el, L = md.offsetLeft, R = ov.clientWidth - L - md.offsetWidth;
+      var out = Math.min(L, R) >= 68;
+      ov.classList.toggle('gt-out', out);
+      if (!out) return;
+      var top = Math.round(md.offsetTop + md.offsetHeight / 2 - 26) + 'px';
+      U.$$('.gt-side', ov).forEach(function (b) {
+        var prev = +b.getAttribute('data-nav') < 0;
+        b.style.top = top;
+        b.style.left = Math.round(prev ? Math.max(8, L - 64) : L + md.offsetWidth + 12) + 'px';
+      });
     }
     function go(d) {
       var k = idx + d;
@@ -294,11 +309,24 @@
             '<button type="button" class="icon-btn" data-nav="1" aria-label="ผลถัดไป (→)" title="ผลถัดไป (→)"' + (idx < list.length - 1 ? '' : ' disabled') + '>' + I('chevronRight') + '</button>';
           head.insertBefore(hn, U.$('[data-close]', head));
           U.$$('[data-nav]', hn).forEach(function (b) { b.onclick = function () { go(+b.getAttribute('data-nav')); }; });
+          var ov = m.el.parentNode;
+          [-1, 1].forEach(function (d) {
+            var b = document.createElement('button');
+            b.type = 'button'; b.className = 'gt-side ' + (d < 0 ? 'prev' : 'next'); b.setAttribute('data-nav', d);
+            b.setAttribute('aria-label', d < 0 ? 'ผลก่อนหน้า' : 'ผลถัดไป'); b.title = d < 0 ? 'ผลก่อนหน้า (←)' : 'ผลถัดไป (→)';
+            b.disabled = d < 0 ? !idx : idx >= list.length - 1;
+            b.innerHTML = I(d < 0 ? 'chevronLeft' : 'chevronRight');
+            b.onclick = function (e) { e.stopPropagation(); go(d); };
+            ov.appendChild(b);
+          });
           document.addEventListener('keydown', onKey);
+          window.addEventListener('resize', placeSoon);
+          place();
+          if (window.ResizeObserver) { ro = new ResizeObserver(placeSoon); ro.observe(m.el); }
         }
         bindBody(); preload();
       },
-      onClose: function () { document.removeEventListener('keydown', onKey); }
+      onClose: function () { document.removeEventListener('keydown', onKey); window.removeEventListener('resize', placeSoon); if (ro) ro.disconnect(); }
     });
   }
 })(window.App);
