@@ -576,7 +576,7 @@
           if (cam) cam.onclick = function () { App.ui.pickFiles({ camera: true }, addFiles); };
           if (fb) fb.onclick = function () { App.ui.pickFiles({}, addFiles); };
           var oc = U.$('.ol-count', view);
-          if (oc) oc.onclick = function () { var sm = U.$('#mvSummary', view); if (sm) sm.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+          if (oc) oc.onclick = function () { var sm = U.$('#mvSummary', view); if (sm) sm.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' }); };
           var ch = U.$('#mvChange', view);
           if (ch) ch.onclick = function () { resetProduct(); render(); };
           var add = U.$('#mvAdd', view);

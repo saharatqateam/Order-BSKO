@@ -1552,7 +1552,7 @@ textarea.dp-ask { min-height: 96px; height: auto; padding: 10px 12px; line-heigh
   .db-head .btn.sm { width: 38px; padding: 0; justify-content: center; }
   .db-sec { margin: 14px 2px 6px; }
   .db-kpi .stat { padding: 8px 10px 7px; }
-  .db-kpi .stat-foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .db-kpi .stat-foot { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .db-alert .db-list .list-row:nth-child(n+6) { display: none; }
   .db-charts .chart-box.db { height: 200px; }
 }
@@ -2360,3 +2360,24 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 .gc-chk input { width: 18px; height: 18px; accent-color: var(--primary, #0b5cad); }
 .gc-signer .form-grid { margin-top: 10px; }
 .gc-signer .form-grid.gc-off { display: none; }
+
+/* ===== v1.16.12 — UX & Motion polish ===== */
+/* จอสัมผัส: ไม่ให้การ์ด "ลอยค้าง" หลังแตะ (hover ติดบน iOS/Android) */
+@media (hover: none) {
+  .co-card:hover:not(:active), .att-it:hover:not(:active), .du-cam:hover:not(:active), .gt-side:hover:not(:disabled):not(:active) { transform: none; }
+}
+/* คีย์บอร์ด: วงโฟกัสชัดเจนทุกปุ่ม/ลิงก์ (ไม่แสดงเมื่อแตะ/คลิก) */
+.btn:focus-visible, .icon-btn:focus-visible, .glass-btn:focus-visible, .nav a:focus-visible, .tabbar a:focus-visible,
+.dp-tabs button:focus-visible, .gc-tabs button:focus-visible, a.stat:focus-visible, .co-card:focus-visible, .dd-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* แท็บใบรับรอง: ยุบเล็กน้อยเมื่อกด + ไอคอนเด้งเมื่อเลือก */
+.gc-tabs button { transition: background .2s var(--ease-out), color .18s ease, box-shadow .2s ease, transform var(--dur-1) var(--ease-out); -webkit-tap-highlight-color: transparent; }
+.gc-tabs button:active { transform: scale(.97); }
+.gc-tabs button.on svg { animation: tabPop .3s var(--ease-spring); }
+/* ปุ่มที่ปิดอยู่: ไม่ยุบ ไม่ตอบสนองการกด */
+.btn:disabled, .icon-btn:disabled { transform: none !important; }
+/* ช่องที่กรอกไม่ครบ: สั่นเบา ๆ ให้เห็นตำแหน่ง */
+.input.invalid, .select.invalid, textarea.invalid { animation: nudge .36s var(--ease-out); }
+@keyframes nudge { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .gc-sheet-card, .gc-tabs button.on svg, .input.invalid, .select.invalid, textarea.invalid { animation: none !important; }
+}

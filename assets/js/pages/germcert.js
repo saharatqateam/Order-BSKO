@@ -503,7 +503,7 @@
       var el = U.$('#' + bad[0], m.el);
       if (el) {
         if (U.$('.gc-wrap', m.el).getAttribute('data-view') !== 'form') setView('form');
-        el.classList.add('invalid'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true });
+        el.classList.add('invalid'); el.scrollIntoView({ block: 'center', behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') }); el.focus({ preventScroll: true });
         el.addEventListener('input', function () { el.classList.remove('invalid'); }, { once: true });
       }
       App.ui.toast(bad[2], 'warn'); return false;

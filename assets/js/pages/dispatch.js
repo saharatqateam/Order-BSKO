@@ -820,7 +820,7 @@
     function send() {
       if (sending) return;
       var text = ta.value, cust = custBox.get();
-      if (D.cfg.companies.indexOf(st.company) < 0) { App.ui.toast('กรุณาเลือกบริษัทของออเดอร์นี้', 'err'); U.$('#dpCos', view).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (D.cfg.companies.indexOf(st.company) < 0) { App.ui.toast('กรุณาเลือกบริษัทของออเดอร์นี้', 'err'); U.$('#dpCos', view).scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'center' }); return; }
       if (!cust.name) { App.ui.toast('กรุณาเลือกหรือพิมพ์ชื่อลูกค้า', 'err'); custIn.classList.add('invalid'); custIn.focus(); return; }
       if (!text.trim()) { App.ui.toast('กรุณาวางข้อความออเดอร์จาก LINE ก่อน', 'err'); ta.focus(); return; }
       var files = st.files.slice(), company = st.company, dueV = due.value, noteV = note.value.trim(), prio = st.priority;
