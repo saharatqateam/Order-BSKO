@@ -240,7 +240,7 @@
       '.co-a{font-size:8pt;color:' + mute + ';margin-top:.8mm;white-space:pre-line;line-height:1.4}' +
       '.meta{flex:none;width:54mm;border-left:.25mm solid ' + line + ';padding:.5mm 0 .5mm 4mm;font-size:8.2pt}' +
       '.meta div{padding:.6mm 0}.meta span{display:block;color:' + mute + ';font-size:6.8pt;font-weight:700;letter-spacing:.09em;text-transform:uppercase;line-height:1.2}' +
-      '.meta b{display:block;font-weight:800;color:' + ink + ';font-size:9.6pt;white-space:nowrap;overflow:hidden;line-height:1.3}.meta b.c{color:' + color + '}' +
+      '.meta b{display:block;font-weight:800;color:' + ink + ';font-size:9.6pt;white-space:nowrap;overflow:hidden;line-height:1.3}' +
       // ชื่อเอกสาร + เครื่องประดับเส้น
       '.ti{text-align:center;padding:3.6mm 0 3.6mm}' +
       '.ti h1{margin:0;font-size:' + (th ? '17pt' : '15.5pt') + ';letter-spacing:' + (th ? '.03em' : '.2em') + ';font-weight:800;color:' + ink + ';line-height:1.2' + (th ? '' : ';padding-left:.2em') + '}' +
@@ -266,7 +266,7 @@
       '.gt caption{text-align:left;font-size:7.6pt;color:' + mute + ';font-weight:600;padding-bottom:1mm;letter-spacing:.02em}' +
       '.gt th{background:' + soft + ';font-weight:600;color:' + mute + ';padding:1.1mm 1.4mm;border-bottom:.2mm solid ' + line + ';border-left:.2mm solid ' + line + ';text-align:center;line-height:1.25;vertical-align:middle}' +
       '.gt td{padding:1.3mm 1.4mm;border-left:.2mm solid ' + line + ';text-align:center;font-weight:700;font-size:9.4pt}' +
-      '.gt th:first-child,.gt td:first-child{border-left:0}.gt td.main{color:' + color + '}.gt .tot{background:' + soft + '}' +
+      '.gt th:first-child,.gt td:first-child{border-left:0}.gt .tot{background:' + soft + '}' +
       '.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:3.6mm;overflow:hidden}' +
       '.ph-g{flex:1 1 0;min-height:0;display:grid;gap:3mm}' +
       '.ph-g.n1{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
