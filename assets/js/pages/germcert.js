@@ -448,7 +448,12 @@
     function validate() {
       var bad = [['gcCoName', v.coName, 'กรุณาระบุชื่อบริษัท'], ['gcLot', v.lot, 'กรุณาระบุ Lot No.'], ['gcCertNo', v.certNo, 'กรุณาระบุเลขที่ใบรับรอง']].filter(function (k) { return !String(k[1] || '').trim(); })[0];
       if (!bad) return true;
-      var el = U.$('#' + bad[0], m.el); if (el) { el.focus(); el.classList.add('invalid'); }
+      var el = U.$('#' + bad[0], m.el);
+      if (el) {
+        if (U.$('.gc-wrap', m.el).getAttribute('data-view') !== 'form') setView('form');
+        el.classList.add('invalid'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true });
+        el.addEventListener('input', function () { el.classList.remove('invalid'); }, { once: true });
+      }
       App.ui.toast(bad[2], 'warn'); return false;
     }
     /** รอให้ตัวอย่างล่าสุด + รูป + ฟอนต์ ในเอกสารโหลดเสร็จ */
@@ -495,10 +500,12 @@
         });
       });
     }
-    function makePdf() {
-      var fr = null;
-      return Promise.all([U.loadScript(VENDOR[0]), U.loadScript(VENDOR[1]), topFonts(), waitPhotos()]).then(captureFrame).then(function (f) {
-        fr = f;
+    /** สร้างไฟล์ PDF A4 เต็มหน้า — step(n) แจ้งความคืบหน้า 0 เตรียม · 1 จัดหน้า · 2 สร้างภาพ · 3 รวมเป็น PDF */
+    function makePdf(step) {
+      var fr = null, say = function (n) { try { step && step(n); } catch (e) {} };
+      say(0);
+      return Promise.all([U.loadScript(VENDOR[0]), U.loadScript(VENDOR[1]), topFonts(), waitPhotos()]).then(function () { say(1); return captureFrame(); }).then(function (f) {
+        fr = f; say(2);
         var page = f.contentDocument.querySelector('.page');
         return Promise.race([
           window.html2canvas(page, { scale: 2.5, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 794, windowHeight: 1123, scrollX: 0, scrollY: 0 }),
@@ -506,53 +513,143 @@
         ]);
       }).then(function (canvas) {
         if (fr) { fr.remove(); fr = null; }
+        say(3);
         var J = window.jspdf && window.jspdf.jsPDF;
         if (!J) throw new Error('โหลดตัวสร้าง PDF ไม่สำเร็จ');
         var pdf = new J({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
         pdf.setProperties({ title: v.certNo, subject: T[v.lang].title, creator: 'BSKO Warehouse' });
-        pdf.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
-        return pdf;
+        var img = canvas.toDataURL('image/jpeg', 0.93);
+        pdf.addImage(img, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        // ภาพย่อสำหรับแสดงในหน้าต่าง "พร้อมแล้ว"
+        var t = document.createElement('canvas'); t.width = 300; t.height = Math.round(300 * canvas.height / canvas.width);
+        t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height);
+        canvas.width = canvas.height = 0;   // คืนหน่วยความจำ (สำคัญบน iPhone)
+        return { pdf: pdf, thumb: t.toDataURL('image/jpeg', 0.85) };
       }).catch(function (e) { if (fr) { fr.remove(); fr = null; } throw e; });
     }
     function fileName() { return String(v.certNo || 'certificate').replace(/[^\w.\-]+/g, '_') + '.pdf'; }
     function setBusy(btn, on, text) { busy = on; App.ui.btnBusy(btn, on, text); }
+
+    /* ---------- มือถือ / iPad: หน้าต่าง "ไฟล์พร้อมแล้ว" ในแอป (ไม่เปิดแท็บใหม่ — Safari บล็อกการส่งไฟล์เข้าแท็บที่เปิดไว้ก่อน) ---------- */
+    var out = null, sheet = null, runId = 0;
+    var STEPS = ['เตรียมฟอนต์และรูปภาพ', 'จัดหน้า A4', 'สร้างภาพความละเอียดสูง', 'รวมเป็นไฟล์ PDF'];
+    function docKey() {
+      return JSON.stringify(fields()) + '|' + v.pics.map(function (id) { return PHOTOS[id] && PHOTOS[id].url ? 1 : 0; }).join('');
+    }
+    function dropOut() { if (out && out.url) URL.revokeObjectURL(out.url); out = null; }
+    function closeSheet() {
+      if (!sheet) return;
+      runId++; var s = sheet; sheet = null; busy = false;
+      s.classList.add('out'); setTimeout(function () { s.remove(); }, 200);
+      var b = U.$('#gcPrint', m.el); if (b) b.focus();
+    }
+    function sheetEl() {
+      if (sheet) return sheet;
+      sheet = U.h('<div class="gc-sheet" role="dialog" aria-modal="true" aria-live="polite"><div class="gc-sheet-card"></div></div>');
+      sheet.addEventListener('click', function (e) {
+        if (e.target === sheet && !busy) closeSheet();
+        if (e.target.closest('[data-sheet-close]')) closeSheet();
+      });
+      m.el.appendChild(sheet);
+      return sheet;
+    }
+    function paintWorking(n) {
+      var c = U.$('.gc-sheet-card', sheetEl());
+      c.innerHTML = '<div class="gc-sh-spin" aria-hidden="true"></div>' +
+        '<h3>กำลังสร้างไฟล์ PDF</h3><p class="gc-sh-sub">' + esc(fileName()) + ' · A4 เต็มหน้า</p>' +
+        '<ol class="gc-steps">' + STEPS.map(function (s, i) {
+          return '<li class="' + (i < n ? 'done' : i === n ? 'now' : '') + '"><span>' + (i < n ? I('check') : i + 1) + '</span>' + s + '</li>';
+        }).join('') + '</ol>' +
+        '<div class="gc-bar"><i style="width:' + Math.round((n + 0.5) / STEPS.length * 100) + '%"></i></div>' +
+        '<button type="button" class="btn ghost gc-sh-cancel" data-sheet-close>ยกเลิก</button>';
+    }
+    function canShareFile(file) {
+      try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
+    }
+    function paintReady() {
+      var c = U.$('.gc-sheet-card', sheetEl()), share = canShareFile(out.file);
+      c.innerHTML = '<div class="gc-sh-thumb"><img src="' + out.thumb + '" alt="ตัวอย่างไฟล์ PDF"><span class="gc-sh-ok">' + I('check') + '</span></div>' +
+        '<h3>ไฟล์ PDF พร้อมแล้ว</h3><p class="gc-sh-sub"><b>' + esc(fileName()) + '</b> · ' + Math.max(1, Math.round(out.blob.size / 1024)) + ' KB · A4 1 หน้า</p>' +
+        '<div class="gc-sh-actions">' +
+        (share ? '<button type="button" class="btn primary lg" id="gcShShare">' + I('print') + ' พิมพ์ หรือ แชร์</button>' : '') +
+        '<a class="btn ' + (share ? '' : 'primary ') + 'lg" id="gcShOpen" href="' + out.url + '" target="_blank" rel="noopener">' + I('external') + ' เปิดไฟล์ PDF</a>' +
+        '<a class="btn lg" id="gcShSave" href="' + out.url + '" download="' + esc(fileName()) + '">' + I('download') + ' บันทึกลงเครื่อง</a>' +
+        '</div>' +
+        '<p class="gc-sh-tip">' + I('info') + '<span>' + (share
+          ? ' แตะ <b>พิมพ์ หรือ แชร์</b> → เลือก <b>พิมพ์</b> (ขนาด A4) · หรือส่งต่อทาง LINE / อีเมล / บันทึกลงไฟล์'
+          : ' เปิดไฟล์แล้วแตะปุ่มแชร์ของเบราว์เซอร์ → <b>พิมพ์</b> (ขนาด A4)') + '</span></p>' +
+        '<button type="button" class="btn ghost gc-sh-cancel" data-sheet-close>เสร็จสิ้น</button>';
+      var sh = U.$('#gcShShare', c);
+      if (sh) sh.onclick = function () {
+        navigator.share({ files: [out.file], title: v.certNo }).catch(function (e) {
+          if (e && e.name !== 'AbortError') App.ui.toast('แชร์ไม่สำเร็จ — ลองแตะ "เปิดไฟล์ PDF" แทน', 'warn');
+        });
+      };
+      var first = U.$('#gcShShare, #gcShOpen', c); if (first) setTimeout(function () { first.focus(); }, 60);
+    }
+    function paintError(msg) {
+      var c = U.$('.gc-sheet-card', sheetEl());
+      c.innerHTML = '<div class="gc-sh-err">' + I('alert') + '</div><h3>สร้างไฟล์ไม่สำเร็จ</h3><p class="gc-sh-sub">' + esc(msg) + '</p>' +
+        '<div class="gc-sh-actions"><button type="button" class="btn primary lg" id="gcShRetry">' + I('refresh') + ' ลองอีกครั้ง</button></div>' +
+        '<button type="button" class="btn ghost gc-sh-cancel" data-sheet-close>ปิด</button>';
+      U.$('#gcShRetry', c).onclick = function () { busy = false; runSheet(); };
+    }
+    function runSheet() {
+      if (busy || !validate()) return;
+      remember();
+      var key = docKey();
+      if (out && out.key === key) { paintReady(); return; }   // ยังไม่ได้แก้ไขอะไร → ใช้ไฟล์เดิม ไม่ต้องสร้างใหม่
+      busy = true; var id = ++runId;
+      paintWorking(0);
+      makePdf(function (n) { if (id === runId) paintWorking(n); }).then(function (r) {
+        if (id !== runId) return;   // ผู้ใช้กดยกเลิกระหว่างสร้าง
+        dropOut();
+        var blob = r.pdf.output('blob'), file = null;
+        try { file = new File([blob], fileName(), { type: 'application/pdf' }); } catch (e) { file = blob; }
+        out = { key: docKey(), blob: blob, file: file, url: URL.createObjectURL(blob), thumb: r.thumb };
+        busy = false; paintReady();
+      }).catch(function (e) {
+        if (id !== runId) return;
+        busy = false; paintError(e && e.message || 'ไม่ทราบสาเหตุ');
+      });
+    }
+
     function doPdf() {
+      if (isTouchDevice()) return runSheet();
       if (busy || !validate()) return;
       remember();
       var btn = U.$('#gcPdf', m.el); setBusy(btn, true, 'กำลังสร้าง PDF…');
-      makePdf().then(function (pdf) { pdf.save(fileName()); App.ui.toast('บันทึก ' + fileName() + ' แล้ว', 'ok'); })
+      makePdf().then(function (r) { r.pdf.save(fileName()); App.ui.toast('บันทึก ' + fileName() + ' แล้ว', 'ok'); })
         .catch(function (e) { App.ui.toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 'err'); })
         .then(function () { setBusy(btn, false); });
     }
     function doPrint() {
+      // มือถือ / iPad: พิมพ์จากไฟล์ PDF ผ่านเมนูแชร์ของระบบ → เต็มขอบกระดาษ ไม่มีลิงก์/หัวกระดาษของเบราว์เซอร์
+      if (isTouchDevice()) return runSheet();
       if (busy || !validate()) return;
       remember();
       var btn = U.$('#gcPrint', m.el);
-      if (isTouchDevice()) {
-        // มือถือ / iPad: พิมพ์จากไฟล์ PDF → เต็มขอบกระดาษ ไม่มีลิงก์/หัวกระดาษของเบราว์เซอร์
-        var w = window.open('', '_blank');
-        if (w) try { w.document.write('<p style="font-family:sans-serif;padding:24px;color:#555">กำลังสร้างไฟล์ PDF สำหรับพิมพ์…</p>'); } catch (x) {}
-        setBusy(btn, true, 'กำลังเตรียม…');
-        makePdf().then(function (pdf) {
-          var url = URL.createObjectURL(pdf.output('blob'));
-          if (w) w.location.href = url; else pdf.save(fileName());
-          setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
-        }).catch(function (e) { try { if (w) w.close(); } catch (x) {} App.ui.toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 'err'); })
-          .then(function () { setBusy(btn, false); });
-        return;
-      }
       setBusy(btn, true, 'กำลังเตรียม…');
       waitPhotos().then(ready).then(function () {
         setBusy(btn, false);
         try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { App.ui.toast('พิมพ์ไม่สำเร็จ: ' + e.message, 'err'); }
       });
     }
+    function setView(vw) {
+      var w = U.$('.gc-wrap', m.el); if (!w) return;
+      w.setAttribute('data-view', vw);
+      U.$$('#gcTabs button', m.el).forEach(function (b) { var on = b.getAttribute('data-v') === vw; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+      U.$('.modal-body', m.el).scrollTop = 0;
+      if (vw === 'prev') { scale(); requestAnimationFrame(scale); }
+    }
 
     App.ui.modal({
       title: 'ออกใบรับรองคุณภาพเมล็ดพันธุ์', subtitle: 'Seed Analysis Certificate · Lot <span class="mono">' + esc(x.lot || '–') + '</span> · ' + esc(x.crop || ''),
       cls: 'gc-modal', sticky: true,
-      body: '<div class="gc-wrap"><div class="gc-form"></div><div class="gc-prev"><div class="gc-prev-in"><iframe class="gc-frame" title="ตัวอย่างใบรับรอง A4"></iframe></div></div></div>',
-      foot: '<span class="muted small gc-foot-note">' + I('file') + ' A4 · 1 หน้า เต็มขอบกระดาษ</span><button class="btn" data-close>ปิด</button>' +
+      body: '<div class="gc-tabs" id="gcTabs" role="tablist"><button type="button" role="tab" data-v="form" class="on" aria-selected="true">' + I('edit') + ' แก้ไขข้อมูล</button>' +
+        '<button type="button" role="tab" data-v="prev" aria-selected="false">' + I('eye') + ' ดูตัวอย่าง A4</button></div>' +
+        '<div class="gc-wrap" data-view="form"><div class="gc-form"></div><div class="gc-prev"><div class="gc-prev-in"><iframe class="gc-frame" title="ตัวอย่างใบรับรอง A4"></iframe></div></div></div>',
+      foot: '<span class="muted small gc-foot-note">' + I('file') + ' A4 · 1 หน้า เต็มขอบกระดาษ</span><button class="btn gc-close" data-close>ปิด</button>' +
         '<button class="btn" id="gcPrint">' + I('print') + ' พิมพ์</button><button class="btn primary" id="gcPdf">' + I('download') + ' บันทึก PDF</button>',
       onOpen: function (mm) {
         m = mm; frame = U.$('.gc-frame', m.el);
@@ -562,12 +659,13 @@
         wantPhotos();
         U.$('#gcPrint', m.el).onclick = doPrint;
         U.$('#gcPdf', m.el).onclick = doPdf;
+        U.$$('#gcTabs button', m.el).forEach(function (b) { b.onclick = function () { setView(b.getAttribute('data-v')); }; });
         scale(); requestAnimationFrame(scale);
         if (window.ResizeObserver) { ro = new ResizeObserver(scale); ro.observe(U.$('.gc-prev', m.el)); } else window.addEventListener('resize', scale);
         // โหลดไลบรารี PDF ล่วงหน้าเบื้องหลัง
         setTimeout(function () { U.loadScript(VENDOR[0]).catch(function () {}); U.loadScript(VENDOR[1]).catch(function () {}); topFonts(); }, 600);
       },
-      onClose: function () { clearTimeout(timer); if (ro) ro.disconnect(); window.removeEventListener('resize', scale); remember(); }
+      onClose: function () { runId++; clearTimeout(timer); if (ro) ro.disconnect(); window.removeEventListener('resize', scale); remember(); setTimeout(dropOut, 60000); }
     });
   }
 
