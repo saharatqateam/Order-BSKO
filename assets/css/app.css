@@ -2398,16 +2398,39 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
   .btn { max-width: 100%; }
   .rep-type > span { min-width: 0; }
 }
-
-/* ===== v1.16.14 — หมวกซานต้าบนตัว O (แสดงเฉพาะ 1 ธ.ค. – 7 ม.ค.) ===== */
-.logo-x { position: relative; display: block; width: fit-content; max-width: 70%; }
-.brand.brand-img .logo-x .bsko-logo { max-width: 100%; }
+/* ===== v1.16.15 — โลโก้เต็มพื้นที่หัวเมนู + หมวกซานต้า (1 ธ.ค. – 7 ม.ค.) แตะแล้วหิมะตก ===== */
+/* โลโก้กว้างเต็มหัวเมนู (เว้นขวาเล็กน้อยให้ปลายหมวกไม่ชนขอบ) ทั้งมือถือและคอม */
+.sidebar .brand.brand-img { display: block; padding: 8px 4px 14px 6px; }
+.brand.brand-img .logo-x { position: relative; display: block; width: 100%; max-width: none; }
+.brand.brand-img .brand-link { display: block; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+.brand.brand-img .brand-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.sidebar .brand.brand-img .logo-x .bsko-logo { display: block; width: 100%; max-width: 100%; height: auto; }
+.xmas .sidebar .brand.brand-img { padding-top: 14px; }
+.xmas .sidebar .brand.brand-img .logo-x { width: 95%; margin-top: 13%; }
+/* หมวก: ปุ่มแยกจากลิงก์โลโก้ (แตะหมวกไม่เปลี่ยนหน้า) */
 .brand.brand-img .xmas-hat { display: none; }
-.xmas .brand.brand-img .xmas-hat { display: block; max-width: none; position: absolute; left: 72.5%; top: -18%; width: 28%; height: auto; pointer-events: none;
-  transform: rotate(13deg); transform-origin: 30% 85%; filter: drop-shadow(0 1.5px 1.5px rgba(15, 27, 51, .18));
+.xmas .brand.brand-img .xmas-hat { display: block; position: absolute; left: 72.5%; top: -18%; width: 28%; padding: 0; margin: 0; border: 0; background: none; cursor: pointer;
+  transform: rotate(13deg); transform-origin: 30% 85%; filter: drop-shadow(0 1.5px 1.5px rgba(15, 27, 51, .18)); -webkit-tap-highlight-color: transparent; touch-action: manipulation;
   animation: hatOn .7s var(--ease-spring) .15s backwards; }
+.xmas .brand.brand-img .xmas-hat img { display: block; width: 100%; max-width: none; height: auto; pointer-events: none; }
+.xmas .brand.brand-img .xmas-hat:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
 @keyframes hatOn { 0% { opacity: 0; transform: translateY(-40%) rotate(-8deg); } 60% { opacity: 1; } 100% { transform: rotate(13deg); } }
-.xmas .brand.brand-img:hover .xmas-hat { animation: hatWiggle .8s ease-in-out; }
+@media (hover: hover) { .xmas .brand.brand-img .xmas-hat:hover { animation: hatWiggle .8s ease-in-out; } }
+.xmas .brand.brand-img .xmas-hat.tap { animation: hatTap .45s var(--ease-spring); }
 @keyframes hatWiggle { 0%, 100% { transform: rotate(13deg); } 30% { transform: rotate(5deg); } 60% { transform: rotate(18deg); } }
-.xmas .sidebar .brand.brand-img { padding-top: 14px; overflow: visible; }
-@media (prefers-reduced-motion: reduce) { .xmas .brand.brand-img .xmas-hat { animation: none !important; } }
+@keyframes hatTap { 0% { transform: rotate(13deg) scale(1); } 35% { transform: rotate(4deg) scale(.88); } 70% { transform: rotate(19deg) scale(1.08); } 100% { transform: rotate(13deg) scale(1); } }
+/* หิมะ: ชั้นบนสุด ไม่บังการแตะ · ใช้แค่ transform/opacity → ลื่นบนมือถือ */
+.snow-layer { position: fixed; inset: 0; z-index: 9999; pointer-events: none; overflow: hidden; contain: strict; }
+.snow-layer i { position: absolute; top: -28px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: 0;
+  box-shadow: 0 0 0 1px rgba(110, 145, 195, .5), 0 1px 4px rgba(30, 60, 110, .32); will-change: transform, opacity;
+  animation: snowFall var(--d) linear var(--dl) forwards; }
+.snow-layer i.g { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; font-style: normal; font-size: var(--s); line-height: 1; color: #fff;
+  font-family: "Segoe UI Symbol", "Apple Symbols", system-ui, sans-serif; color: #F4F9FF; text-shadow: 0 0 1px rgba(50, 90, 150, .9), 0 0 2px rgba(50, 90, 150, .5), 0 1px 5px rgba(30, 60, 110, .4); }
+@keyframes snowFall {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  8% { opacity: var(--o); }
+  50% { transform: translate3d(calc(var(--dx) * -.5), 52vh, 0) rotate(calc(var(--r) * .5)); }
+  88% { opacity: var(--o); }
+  100% { opacity: 0; transform: translate3d(var(--dx), calc(100vh + 40px), 0) rotate(var(--r)); }
+}
+@media (prefers-reduced-motion: reduce) { .xmas .brand.brand-img .xmas-hat { animation: none !important; } .snow-layer { display: none; } }

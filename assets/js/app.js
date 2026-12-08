@@ -3,6 +3,32 @@
   'use strict';
   // ช่วงเทศกาล (1 ธ.ค. – 7 ม.ค.): ใส่หมวกซานต้าบนตัว O ของโลโก้
   (function () { var d = new Date(), m = d.getMonth(); if (m === 11 || (m === 0 && d.getDate() <= 7)) document.documentElement.classList.add('xmas'); })();
+  // แตะ/คลิกหมวก → หิมะตก (แตะย้ำ = หิมะเพิ่ม, จำกัดจำนวนไม่ให้เครื่องหน่วง)
+  (function () {
+    var MAX = 240, PER_TAP = 30;
+    function snow(n) {
+      if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var layer = document.getElementById('snowLayer');
+      if (!layer) { layer = document.createElement('div'); layer.id = 'snowLayer'; layer.className = 'snow-layer'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer); }
+      n = Math.min(n, MAX - layer.childElementCount);
+      var frag = document.createDocumentFragment();
+      for (var i = 0; i < n; i++) {
+        var f = document.createElement('i'), glyph = Math.random() < .3, R = Math.random;
+        if (glyph) { f.className = 'g'; f.textContent = '❄︎'; }
+        f.style.cssText = '--x:' + (R() * 100).toFixed(1) + 'vw;--s:' + (glyph ? 11 + R() * 11 : 4 + R() * 6).toFixed(1) + 'px;--d:' + (4.5 + R() * 4).toFixed(2) + 's;--dl:' + (R() * 1.4).toFixed(2) + 's;--dx:' + ((R() - .5) * 140).toFixed(0) + 'px;--r:' + ((R() - .5) * 540).toFixed(0) + 'deg;--o:' + (.75 + R() * .25).toFixed(2);
+        f.addEventListener('animationend', function () { this.remove(); });
+        frag.appendChild(f);
+      }
+      layer.appendChild(frag);
+    }
+    document.addEventListener('click', function (e) {
+      var hat = e.target.closest && e.target.closest('#xmasHat');
+      if (!hat) return;
+      e.preventDefault(); e.stopPropagation();
+      hat.classList.remove('tap'); void hat.offsetWidth; hat.classList.add('tap');
+      snow(PER_TAP);
+    });
+  })();
   var U = App.util, I = App.icon, S = App.store;
 
   var NAV = [
