@@ -68,6 +68,8 @@
       : remote(tok, action, payload, 0, opt && opt.timeout);
     return p.then(function (r) {
       if (!r || typeof r !== 'object') throw DErr('ข้อมูลตอบกลับไม่ถูกต้อง');
+      // แจ้งเตือนถูกเก็บเข้าคิวที่หลังบ้าน (ตอบเร็ว) → สั่งส่งต่อเบื้องหลังทันที โดยไม่ให้ผู้ใช้รอ
+      if (r.ok && r.data && r.data.nq && !App.api.isLocal()) setTimeout(function () { remote(tok, 'flushNotify', {}, 0, 60000).catch(function () {}); }, 30);
       if (r.ok) return r.data;
       if (r.code === 'AUTH' && action !== 'login' && tok && tok === D.token) signedOut(r.error);
       throw DErr(r.error || 'เกิดข้อผิดพลาด', r.code);
@@ -1372,9 +1374,11 @@
       (list.length ? '<div class="dp-use">' + list.map(function (u) {
         return '<div class="dp-use-r' + (u.status === 'ยกเลิก' ? ' void' : '') + '"><div class="grow"><b>' + esc(u.name) + '</b>' +
           '<div class="muted small"><span class="mono">' + esc(u.code) + '</span>' + (u.lot ? ' · Lot <span class="mono">' + esc(u.lot) + '</span>' : '') + ' · ' + esc(u.empName) + ' · ' + esc(fmtDT(u.at)) + '</div></div>' +
-          '<span class="num nowrap"><b>' + U.num(u.qty) + '</b> ' + esc(u.unit) + '</span>' + usagePill(u.status) + '</div>';
+          '<span class="num nowrap">' + kQty(u) + '</span>' + usagePill(u.status) + '</div>';
       }).join('') + '</div>' : '<p class="muted small">ยังไม่มีบันทึก — บันทึกสินค้าที่หยิบมาแพ็ก ให้ผู้ตัดสต๊อกตรวจย้อนหลังได้</p>') + '</section>';
   }
+  /** จำนวนพร้อมเครื่องหมาย: ใช้ = −, เพิ่ม = + */
+  function kQty(u) { var a = u.kind === 'ADD'; return '<b class="du-k ' + (a ? 'add' : 'use') + '">' + (a ? '+' : '−') + U.num(u.qty) + '</b> ' + esc(u.unit); }
   function usagePill(s) { return '<span class="pill nodot ' + (s === 'ตรวจแล้ว' ? 'in' : s === 'ยกเลิก' ? 'out' : 'low') + '">' + esc(s === 'ยกเลิก' ? 'ลบแล้ว' : s) + '</span>'; }
   function filesHtml(d) {
     var files = d.files || [];
@@ -1786,8 +1790,10 @@
     });
     if (params.for) { st.tab = 'form'; st.taskId = params.for; if (params.company) st.company = params.company; }
     if (!st.company) st.company = BS.company !== 'ALL' ? BS.company : U.storage.get('dpLastCo', '') || D.cfg.companies[0];
+    if (st.kind !== 'ADD') st.kind = 'USE';
+    if (st.f.kind == null) st.f.kind = '';
     var mgr = isMgr();
-    view.innerHTML = head('บันทึกการใช้สินค้า', 'สแกนหรือค้นหาสินค้าที่หยิบมาแพ็ก — ผู้ตัดสต๊อกตรวจสอบย้อนหลังได้ (ไม่ตัดสต๊อกอัตโนมัติ)') +
+    view.innerHTML = head('บันทึกการใช้สินค้า', 'บันทึกสินค้าที่หยิบไปใช้ (−) หรือที่นำมาเพิ่ม (+) — เป็นการบันทึกข้อมูล ผู้ตัดสต๊อกตรวจสอบย้อนหลังได้ (ไม่ตัด/รับเข้าสต๊อกอัตโนมัติ)') +
       '<div class="dp-tabs" id="duTabs" role="tablist"></div><div id="duBody"></div>';
     if (App.pages.scanner && App.pages.scanner.preload) App.pages.scanner.preload();   // โหลดตัวอ่าน Barcode ล่วงหน้า → กดสแกนแล้วเปิดเร็ว
 
@@ -1828,7 +1834,7 @@
         '<button type="button" class="icon-btn du-rm" data-rm="' + i + '" aria-label="ลบ ' + esc(it.name) + '" title="ลบรายการ">' + I('trash') + '</button></div>';
     }
     function drawForm() {
-      var task = st.taskId ? findLite(st.taskId) : null, n = st.items.length;
+      var task = st.taskId ? findLite(st.taskId) : null, n = st.items.length, add = st.kind === 'ADD';
       U.$('#duBody', view).innerHTML = '<div class="du-wrap">' +
         '<div class="du-side">' +
         '<section class="card card-pad du-meta">' +
@@ -1845,14 +1851,17 @@
         '</section></div>' +
         '<div class="du-main">' +
         '<section class="card du-box">' +
-        '<div class="du-box-h"><h3>สินค้าที่นำมาแพ็ก</h3><span class="pill nodot ' + (n ? 'in' : '') + '">' + n + ' รายการ</span>' +
+        '<div class="du-kind" role="radiogroup" aria-label="ประเภทการบันทึก">' +
+          '<button type="button" role="radio" aria-checked="' + !add + '" class="' + (add ? '' : 'on use') + '" data-kind="USE">' + I('minus') + ' บันทึกการใช้ <small>หยิบไปใช้แพ็ก</small></button>' +
+          '<button type="button" role="radio" aria-checked="' + add + '" class="' + (add ? 'on add' : '') + '" data-kind="ADD">' + I('plus') + ' บันทึกการเพิ่ม <small>นำมาเติม / เพิ่มเข้า</small></button></div>' +
+        '<div class="du-box-h"><h3>' + (add ? 'สินค้าที่นำมาเพิ่ม' : 'สินค้าที่นำมาแพ็ก') + '</h3><span class="pill nodot ' + (n ? 'in' : '') + '">' + n + ' รายการ</span>' +
         (n ? '<button type="button" class="btn sm ghost" id="duClear">' + I('trash') + ' ล้างทั้งหมด</button>' : '') + '</div>' +
         (n ? '<div class="du-items" id="duItems">' + st.items.map(itemHtml).join('') + '</div>'
           : '<div class="du-empty">' + I('barcode') + '<b>ยังไม่มีสินค้า</b><span>กด "สแกนด้วยกล้อง" หรือยิงบาร์โค้ด / พิมพ์ค้นหาในช่องด้านบน</span></div>') +
         '<div class="du-note"><label for="duNote">หมายเหตุ <span class="muted">(ไม่บังคับ)</span></label><input class="input" id="duNote" maxlength="500" value="' + esc(st.note) + '" placeholder="เช่น หยิบจากชั้น A2 · ซองเปิดแล้ว"></div>' +
         '</section>' +
         '<div class="du-savebar"><div class="du-who">' + I('shield') + '<span>บันทึกในชื่อ <b>' + esc(D.user.name) + '</b> พร้อมเวลา · ยกเลิกได้พร้อมเหตุผลก่อนผู้ตัดสต๊อกตรวจ</span></div>' +
-        '<button type="button" class="btn primary lg" id="duSave"' + (n ? '' : ' disabled') + '>' + I('check') + ' บันทึก' + (n ? ' ' + n + ' รายการ' : '') + '</button></div>' +
+        '<button type="button" class="btn ' + (add ? 'success' : 'primary') + ' lg" id="duSave"' + (n ? '' : ' disabled') + '>' + I('check') + (add ? ' บันทึกการเพิ่ม' : ' บันทึกการใช้') + (n ? ' ' + n + ' รายการ' : '') + '</button></div>' +
         '</div></div>';
       st.items.forEach(function (it) { it.hot = false; });
       tabs();
@@ -1874,6 +1883,9 @@
       U.$('#duNote', view).oninput = function () { st.note = this.value; };
       U.$('#duSave', view).onclick = save;
       U.$('#duCam', view).onclick = openCam;
+      U.$$('[data-kind]', view).forEach(function (b) {
+        b.onclick = function () { var k = b.getAttribute('data-kind'); if (k !== st.kind) { st.kind = k; st.req = null; drawForm(); } };
+      });
       var clr = U.$('#duClear', view);
       if (clr) clr.onclick = function () {
         App.ui.confirm({ title: 'ล้างรายการทั้งหมด?', body: '<div class="muted">ลบสินค้า ' + st.items.length + ' รายการออกจากฟอร์ม (ยังไม่ได้บันทึก)</div>', okText: 'ล้างทั้งหมด', okClass: 'danger' })
@@ -2080,20 +2092,21 @@
           return;
         }
       }
-      var task = st.taskId ? findLite(st.taskId) : null, company = st.company, taskId = st.taskId;
+      var task = st.taskId ? findLite(st.taskId) : null, company = st.company, taskId = st.taskId, kind = st.kind;
+      var kAdd = kind === 'ADD', sign = kAdd ? '+' : '−';
       App.ui.confirm({
-        title: 'ยืนยันบันทึกการใช้สินค้า', okText: I('check') + ' บันทึก ' + items.length + ' รายการ',
-        body: '<dl class="dp-sum"><dt>บริษัท</dt><dd>' + U.coBadge(company) + '</dd><dt>งานแพ็ก</dt><dd>' + (task ? esc(task.customerName || task.id) : 'ไม่ระบุ') + '</dd><dt>ผู้บันทึก</dt><dd>' + esc(D.user.name) + '</dd></dl>' +
-          '<div class="du-sum">' + items.map(function (x) { return '<div><span><b>' + esc(x.name) + '</b><small class="mono muted">' + esc(x.code) + (x.lot ? ' · Lot ' + esc(x.lot) : '') + '</small></span><b class="num nowrap">' + esc(x.qty) + ' ' + esc(x.unit) + '</b></div>'; }).join('') + '</div>'
+        title: kAdd ? 'ยืนยันบันทึกการเพิ่มสินค้า' : 'ยืนยันบันทึกการใช้สินค้า', okText: I('check') + ' บันทึก ' + items.length + ' รายการ',
+        body: '<dl class="dp-sum"><dt>ประเภท</dt><dd><b class="du-k ' + (kAdd ? 'add' : 'use') + '">' + (kAdd ? 'เพิ่ม (+)' : 'ใช้ (−)') + '</b> <span class="muted small">บันทึกข้อมูลเท่านั้น ไม่ตัด/รับเข้าสต๊อก</span></dd><dt>บริษัท</dt><dd>' + U.coBadge(company) + '</dd><dt>งานแพ็ก</dt><dd>' + (task ? esc(task.customerName || task.id) : 'ไม่ระบุ') + '</dd><dt>ผู้บันทึก</dt><dd>' + esc(D.user.name) + '</dd></dl>' +
+          '<div class="du-sum">' + items.map(function (x) { return '<div><span><b>' + esc(x.name) + '</b><small class="mono muted">' + esc(x.code) + (x.lot ? ' · Lot ' + esc(x.lot) : '') + '</small></span><b class="num nowrap du-k ' + (kAdd ? 'add' : 'use') + '">' + sign + esc(x.qty) + ' ' + esc(x.unit) + '</b></div>'; }).join('') + '</div>'
       }).then(function (ok) {
         if (!ok) return;
         saving = true;
         if (!st.req) st.req = U.uuid();
         var btn = U.$('#duSave', view); App.ui.btnBusy(btn, true, 'กำลังบันทึก…');
-        D.call('addUsage', { company: company, taskId: taskId, note: st.note.trim(), requestId: st.req,
+        D.call('addUsage', { kind: kind, company: company, taskId: taskId, note: st.note.trim(), requestId: st.req,
           items: items.map(function (x) { return { code: x.code, name: x.name, lot: x.lot, qty: String(x.qty).replace(/,/g, ''), unit: x.unit }; }) })
           .then(function (r) {
-            App.ui.toast('บันทึกการใช้สินค้า ' + r.count + ' รายการแล้ว', 'ok');
+            App.ui.toast((kAdd ? 'บันทึกการเพิ่มสินค้า ' : 'บันทึกการใช้สินค้า ') + r.count + ' รายการแล้ว', 'ok');
             st.items = []; st.note = ''; st.req = null;
             if (taskId) { delete D.dcache[taskId]; }
             st.data = null; drawForm(); loadHist();
@@ -2105,8 +2118,8 @@
     /* ---------- ประวัติ / ตรวจสอบ ---------- */
     function loadHist() {
       var f = st.f;
-      return D.call('listUsage', { dateFrom: f.dateFrom, dateTo: f.dateTo, company: f.company, status: f.status, employeeId: f.employeeId, q: f.q })
-        .then(function (d) { st.data = d; st.sel = {}; tabs(); if (st.tab === 'hist') drawHist(); }, function (e) { App.ui.toast(e.message, 'err'); if (st.tab === 'hist') U.$('#duList', view) && (U.$('#duList', view).innerHTML = App.ui.errorBox(e)); });
+      return D.call('listUsage', { dateFrom: f.dateFrom, dateTo: f.dateTo, company: f.company, status: f.status, employeeId: f.employeeId, q: f.q, kind: f.kind })
+        .then(function (d) { st.data = d; st.sel = {}; if (!U.$('#duTabs', view)) return; tabs(); if (st.tab === 'hist') drawHist(); }, function (e) { if (!U.$('#duTabs', view)) return; App.ui.toast(e.message, 'err'); if (st.tab === 'hist') U.$('#duList', view) && (U.$('#duList', view).innerHTML = App.ui.errorBox(e)); });
     }
     function drawHist() {
       var f = st.f, d = st.data;
@@ -2116,11 +2129,12 @@
         '<label class="dp-date"><span>ถึง</span><input class="input" type="date" id="duTo" value="' + esc(f.dateTo) + '"></label>' +
         '<select class="select input" id="duFCo"><option value="">ทุกบริษัท</option>' + D.cfg.companies.map(function (c) { return '<option' + (c === f.company ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
         '<select class="select input" id="duFSt"><option value="">ทุกสถานะ</option>' + ['รอตรวจ', 'ตรวจแล้ว', 'ยกเลิก'].map(function (s) { return '<option value="' + s + '"' + (s === f.status ? ' selected' : '') + '>' + (s === 'ยกเลิก' ? 'ลบแล้ว' : s) + '</option>'; }).join('') + '</select>' +
+        '<select class="select input" id="duFKind"><option value="">ใช้ + เพิ่ม</option><option value="USE"' + (f.kind === 'USE' ? ' selected' : '') + '>เฉพาะการใช้ (−)</option><option value="ADD"' + (f.kind === 'ADD' ? ' selected' : '') + '>เฉพาะการเพิ่ม (+)</option></select>' +
         '<select class="select input" id="duFEmp"><option value="">พนักงานทุกคน</option>' + ((d && d.employees) || []).map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === f.employeeId ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>' +
         '<div id="duList">' + (d ? histHtml(d) : App.ui.loading(5)) + '</div>';
       var deb = U.debounce(function () { f.q = U.$('#duQ', view).value; loadHist(); }, 380);
       U.$('#duQ', view).addEventListener('input', deb);
-      [['duFrom', 'dateFrom'], ['duTo', 'dateTo'], ['duFCo', 'company'], ['duFSt', 'status'], ['duFEmp', 'employeeId']].forEach(function (x) {
+      [['duFrom', 'dateFrom'], ['duTo', 'dateTo'], ['duFCo', 'company'], ['duFSt', 'status'], ['duFKind', 'kind'], ['duFEmp', 'employeeId']].forEach(function (x) {
         U.$('#' + x[0], view).addEventListener('change', function () { f[x[1]] = this.value; st.data = null; U.$('#duList', view).innerHTML = App.ui.loading(5); loadHist(); });
       });
       if (!d) loadHist();
@@ -2128,8 +2142,8 @@
     function histHtml(d) {
       var selN = Object.keys(st.sel).length;
       var tot = d.totals.length ? '<section class="card card-pad du-tot"><div class="dp-sec-t"><h3>สรุปยอดตามสินค้า</h3><span class="muted small">' + esc(fmtDT(d.dateFrom, false)) + ' – ' + esc(fmtDT(d.dateTo, false)) + ' · ไม่รวมรายการที่ลบ</span></div>' +
-        '<div class="table-wrap"><table class="t du-st"><thead><tr><th>บริษัท</th><th>รหัส</th><th>สินค้า</th><th class="r">รวม</th><th class="r">บันทึก</th><th class="r">รอตรวจ</th></tr></thead><tbody>' +
-        d.totals.map(function (t) { return '<tr><td class="du-s-co">' + U.coBadge(t.company) + '</td><td class="mono du-s-code">' + esc(t.code) + '</td><td class="du-s-name" title="' + esc(t.name) + '">' + esc(t.name) + '</td><td class="r num nowrap du-s-qty"><b>' + U.num(t.qty) + '</b> ' + esc(t.unit) + '</td><td class="r num du-s-n">' + t.lines + '</td><td class="r num du-s-p">' + (t.pending ? '<b class="t-warn">' + t.pending + '</b>' : '0') + '</td>' +
+        '<div class="table-wrap"><table class="t du-st"><thead><tr><th>บริษัท</th><th>รหัส</th><th>สินค้า</th><th class="r">รวม (ใช้ − / เพิ่ม +)</th><th class="r">บันทึก</th><th class="r">รอตรวจ</th></tr></thead><tbody>' +
+        d.totals.map(function (t) { return '<tr><td class="du-s-co">' + U.coBadge(t.company) + '</td><td class="mono du-s-code">' + esc(t.code) + '</td><td class="du-s-name" title="' + esc(t.name) + '">' + esc(t.name) + '</td><td class="r num nowrap du-s-qty">' + kQty(t) + '</td><td class="r num du-s-n">' + t.lines + '</td><td class="r num du-s-p">' + (t.pending ? '<b class="t-warn">' + t.pending + '</b>' : '0') + '</td>' +
           '<td class="du-s-sub">' + esc(t.company) + ' · <span class="mono">' + esc(t.code || '–') + '</span> · ' + t.lines + ' บันทึก' + (t.pending ? ' · <b class="t-warn">รอตรวจ ' + t.pending + '</b>' : '') + '</td></tr>'; }).join('') +
         '</tbody></table></div></section>' : '';
       var bar = d.canCheck ? '<div class="du-bar"><span class="muted small">' + (selN ? 'เลือก ' + selN + ' รายการ' : 'ผู้ตัดสต๊อก: เลือกรายการที่ตรวจกับการตัดสต๊อกแล้ว') + '</span>' +
@@ -2142,7 +2156,7 @@
             '<td class="du-c-task">' + U.coBadge(u.company) + (u.taskId ? ' <button class="link" data-task="' + esc(u.taskId) + '">' + esc(u.customer || 'เปิดงาน') + '</button>' : ' <span class="muted">–</span>') + '</td>' +
             '<td class="du-c-prod" title="' + esc(u.name) + '"><b>' + esc(u.name) + '</b><div class="muted small mono du-c-code">' + esc(u.code) + '</div>' + (u.note ? '<div class="muted small du-c-note">' + esc(u.note) + '</div>' : '') + '</td>' +
             '<td class="du-c-sub">' + esc(fmtDT(u.at)) + ' · ' + esc(u.empName) + (u.lot ? ' · Lot ' + esc(u.lot) : '') + (u.customer ? ' · ' + esc(u.customer) : '') + (u.note ? ' · ' + esc(u.note) : '') + '</td>' +
-            '<td class="mono du-c-lot">' + esc(u.lot || '–') + '</td><td class="r num nowrap du-c-qty"><b>' + U.num(u.qty) + '</b> ' + esc(u.unit) + '</td>' +
+            '<td class="mono du-c-lot">' + esc(u.lot || '–') + '</td><td class="r num nowrap du-c-qty">' + kQty(u) + '</td>' +
             '<td class="du-c-st">' + usagePill(u.status) + (u.status === 'ตรวจแล้ว' ? '<div class="muted small">' + esc(u.checkedBy) + ' · ' + esc(fmtDT(u.checkedAt)) + '</div>' : u.status === 'ยกเลิก' ? '<div class="muted small">' + esc(u.voidBy) + ': ' + esc(u.voidReason) + '</div>' : '') + '</td>' +
             '<td class="nowrap du-c-act">' + (u.canVoid ? '<button class="btn sm ghost du-del" data-void="' + esc(u.id) + '" title="ลบ (ต้องกรอก PIN · เก็บประวัติไว้)">' + I('trash') + ' ลบ</button>' : '') +
             (d.canCheck && u.status === 'ตรวจแล้ว' ? '<button class="btn sm ghost" data-uncheck="' + esc(u.id) + '" title="ยกเลิกการตรวจ">' + I('undo') + '</button>' : '') + '</td></tr>';

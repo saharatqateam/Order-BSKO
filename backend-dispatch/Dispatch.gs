@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.06-bsko8';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.08-bsko9';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -82,7 +82,7 @@ const SCHEMA = {
   // สินค้าที่พนักงานนำมาแพ็ก (1 แถว = 1 รายการสินค้า · BatchId = บันทึกครั้งเดียวกัน)
   Usage_Log: ['UsageId', 'BatchId', 'CreatedAt', 'EmployeeId', 'EmployeeName', 'Company', 'TaskId', 'CustomerName',
     'ProductCode', 'ProductName', 'Lot', 'Qty', 'Unit', 'Note', 'Status', 'CheckedBy', 'CheckedAt', 'CheckNote',
-    'VoidBy', 'VoidAt', 'VoidReason'],
+    'VoidBy', 'VoidAt', 'VoidReason', 'Kind'],
   // ข้อผิดพลาดจากหน้าเว็บ (ช่วยหาสาเหตุเมื่อเปิดระบบไม่ได้)
   Client_Log: ['Timestamp', 'Version', 'Stage', 'Message', 'Detail', 'UserAgent'],
   // เครื่องที่เปิดรับแจ้งเตือน (Web Push) — 1 แถว = 1 เบราว์เซอร์/มือถือ
@@ -198,7 +198,8 @@ const ACTIONS = {
   pushKey: pushKey_,
   pushSubscribe: pushSubscribe_,
   pushUnsubscribe: pushUnsubscribe_,
-  pushTest: pushTest_
+  pushTest: pushTest_,
+  flushNotify: function () { return flushNotify_(); }
 };
 
 /* ============================== Diagnostics ============================== */
@@ -445,6 +446,20 @@ function ensureHeader_(name, header) {
   sh.getRange(1, lastCol + 1).setValue(header).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
   sh.getRange(2, lastCol + 1, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@');
   delete MEMO_['tb:' + name];
+}
+/** หัวคอลัมน์นี้ตรวจแล้ว (จำใน cache 6 ชม.) — ไม่ต้องอ่านแถวหัวตารางทุกครั้งที่สั่งงาน/แก้งาน (เร็วขึ้น) */
+function hdrKnown_(name, header) {
+  const k = 'hdr:' + name + ':' + header;
+  if (MEMO_[k]) return true;
+  try { if (CacheService.getScriptCache().get(k)) { MEMO_[k] = true; return true; } } catch (e) {}
+  return false;
+}
+function ensureHeaderOnce_(name, header) {
+  if (hdrKnown_(name, header)) return;
+  ensureHeader_(name, header);
+  const k = 'hdr:' + name + ':' + header;
+  MEMO_[k] = true;
+  try { CacheService.getScriptCache().put(k, '1', 21600); } catch (e) {}
 }
 
 function save_(t, obj) {
@@ -1156,9 +1171,9 @@ function createTask_(user, p) {
     return once_(user, p, function () {
       const id = newId_('T');
       const now = now_();
-      ensureHeader_('Tasks', 'Company');
-      ensureHeader_('Tasks', 'CustomerCode');
-      ensureHeader_('Tasks', 'CustomerName');
+      ensureHeaderOnce_('Tasks', 'Company');
+      ensureHeaderOnce_('Tasks', 'CustomerCode');
+      ensureHeaderOnce_('Tasks', 'CustomerName');
       append_('Tasks', {
         TaskId: id, Company: company, CreatedAt: now, CreatedById: user.id, CreatedByName: user.name,
         AssigneeId: '', AssigneeName: '', RawText: text,
@@ -1176,12 +1191,10 @@ function createTask_(user, p) {
     const subject = '[' + company + '] งานแพ็กใหม่ (ช่วยกันรับผิดชอบ) จาก ' + user.name;
     const body = (priority !== 'ปกติ' ? '[' + priority + '] ' : '') + (customer.name ? 'ลูกค้า: ' + customer.name + '\n' : '') + text.slice(0, 400);
     const packers = notifyTargets_(assignee);
-    notify_(packers, subject, body);
-    // ทุกออเดอร์แจ้งเตือนบนมือถือถึงทุกคนที่เปิดรับไว้ (ผู้ดูแล / สต๊อก / QC ด้วย) — ยกเว้นผู้สั่งงานเอง
-    try {
-      const sent = {}; packers.forEach(function (e) { sent[e.id] = 1; });
-      pushTo_(activeEmployees_().filter(function (e) { return e.id !== user.id && !sent[e.id]; }), { title: subject, body: pushBody_(body) });
-    } catch (x) { console.warn('push all', x); }
+    // ทุกออเดอร์แจ้งเตือนบนมือถือถึงทุกคนที่เปิดรับไว้ (ผู้ดูแล / สต๊อก / QC ด้วย) — ยกเว้นผู้สั่งงานเอง · ส่งเบื้องหลัง (ไม่ให้ผู้สั่งงานรอ)
+    const sent = {}; packers.forEach(function (e) { sent[e.id] = 1; });
+    notify_(packers, subject, body, activeEmployees_().filter(function (e) { return e.id !== user.id && !sent[e.id]; }));
+    if (res && typeof res === 'object') res.nq = true;
   }
   return res;
 }
@@ -1248,13 +1261,15 @@ function updateStatus_(user, p) {
     }
   });
   if (notifyMgr) notify_(managers_().filter(function (e) { return e.id !== user.id; }), notifyMgr.subject, notifyMgr.body);
-  return getTask_(user, p);
+  const out = getTask_(user, p);
+  if (notifyMgr && out && typeof out === 'object') out.nq = true;
+  return out;
 }
 
 function editTask_(user, p) {
   requireMgr_(user);
-  if (p.company !== undefined) withLock_(function () { ensureHeader_('Tasks', 'Company'); });
-  if (p.customerName !== undefined) withLock_(function () { ensureHeader_('Tasks', 'CustomerCode'); ensureHeader_('Tasks', 'CustomerName'); });
+  if (p.company !== undefined && !hdrKnown_('Tasks', 'Company')) withLock_(function () { ensureHeaderOnce_('Tasks', 'Company'); });
+  if (p.customerName !== undefined && !(hdrKnown_('Tasks', 'CustomerCode') && hdrKnown_('Tasks', 'CustomerName'))) withLock_(function () { ensureHeaderOnce_('Tasks', 'CustomerCode'); ensureHeaderOnce_('Tasks', 'CustomerName'); });
   mutateTask_(user, p, function (r) {
     const changes = [];
     if (p.customerName !== undefined) {
@@ -1310,7 +1325,9 @@ function reassignTask_(user, p) {
     log_(r.TaskId, user, 'มอบหมายใหม่', from, ST.WAITING, to, 'จาก ' + prev + (reason ? '\nเหตุผล: ' + reason : ''));
   });
   notify_(notifyTargets_(to), (to.pool ? 'มีงานแพ็กให้กดรับ (ใครรับก่อนได้งาน) จาก ' : 'ได้รับมอบหมายงานแพ็กจาก ') + user.name, text.slice(0, 400));
-  return getTask_(user, p);
+  const out = getTask_(user, p);
+  if (out && typeof out === 'object') out.nq = true;
+  return out;
 }
 
 function cancelTask_(user, p) {
@@ -1473,8 +1490,59 @@ function managers_() {
  * ช่องทางเสริม: อีเมล (Settings NOTIFY_EMAIL=TRUE) และ LINE Messaging API
  * (ตั้ง Script Property ชื่อ LINE_CHANNEL_ACCESS_TOKEN และใส่ LineUserId ในชีต Employees)
  */
-function notify_(emps, subject, body) {
-  if (!emps || !emps.length) return;
+/**
+ * แจ้งเตือนแบบไม่ให้ผู้ใช้รอ: เก็บงานแจ้งเตือนเข้าคิว (cache) แล้วตอบหน้าเว็บทันที
+ * หน้าเว็บเรียก flushNotify ต่อทันทีเบื้องหลัง · ถ้าไม่ได้เรียก pollEvents ของเครื่องใดก็ได้จะส่งให้ภายใน ~30 วินาที
+ * pushOnly: ส่งเฉพาะแจ้งเตือนมือถือ (ไม่ส่งอีเมล/LINE) — รวมเป็นการส่ง Web Push ครั้งเดียว
+ */
+const NQ_KEY = 'notifyQ';
+function notify_(emps, subject, body, pushOnly) {
+  const ids = (emps || []).map(function (e) { return e && e.id; }).filter(Boolean);
+  const push = (pushOnly || []).map(function (e) { return e && e.id; }).filter(Boolean);
+  if (!ids.length && !push.length) return;
+  const job = { ids: ids, push: push, subject: String(subject || '').slice(0, 300), body: String(body || '').slice(0, 1200), at: Date.now() };
+  const lock = LockService.getScriptLock();
+  let queued = false;
+  try {
+    if (lock.tryLock(3000)) {
+      try {
+        const c = CacheService.getScriptCache();
+        let q = []; try { q = JSON.parse(c.get(NQ_KEY) || '[]'); } catch (e) { q = []; }
+        q.push(job);
+        c.put(NQ_KEY, JSON.stringify(q.slice(-40)), 21600);
+        queued = true;
+      } finally { lock.releaseLock(); }
+    }
+  } catch (e) { console.warn('notify queue', e); }
+  if (!queued) sendJob_(job);   // คิวไม่ว่าง → ส่งทันทีแบบเดิม (ไม่ให้แจ้งเตือนหาย)
+}
+
+/** ส่งแจ้งเตือนที่ค้างในคิว (action: flushNotify · และเรียกจาก pollEvents) */
+function flushNotify_() {
+  const c = CacheService.getScriptCache();
+  if (!c.get(NQ_KEY)) return { sent: 0 };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return { sent: 0, busy: true };
+  let q = [];
+  try {
+    try { q = JSON.parse(c.get(NQ_KEY) || '[]'); } catch (e) { q = []; }
+    c.remove(NQ_KEY);
+  } finally { lock.releaseLock(); }
+  q.forEach(function (job) { try { sendJob_(job); } catch (e) { console.warn('notify send', e); } });
+  return { sent: q.length };
+}
+
+function sendJob_(job) {
+  const byId = {};
+  activeEmployees_().forEach(function (e) { byId[e.id] = e; });
+  const emps = job.ids.map(function (id) { return byId[id]; }).filter(Boolean);
+  const extra = job.push.map(function (id) { return byId[id]; }).filter(Boolean);
+  notifyNow_(emps, job.subject, job.body, extra);
+}
+
+function notifyNow_(emps, subject, body, pushExtra) {
+  emps = emps || [];
+  if (!emps.length && !(pushExtra && pushExtra.length)) return;
   let st = {}, url = '', lineToken = '';
   try {
     st = settings_();
@@ -1498,9 +1566,9 @@ function notify_(emps, subject, body) {
       } catch (x) { console.warn('line', x); }
     }
   });
-  // แจ้งเตือนเข้ามือถือ (Web Push) — แสดงแค่ 3 บรรทัดแรกบนหน้าจอล็อก
+  // แจ้งเตือนเข้ามือถือ (Web Push) — แสดงแค่ 3 บรรทัดแรกบนหน้าจอล็อก · ส่งครั้งเดียวรวมผู้รับเฉพาะ push
   try {
-    pushTo_(emps, { title: subject, body: pushBody_(body) });
+    pushTo_(emps.concat(pushExtra || []), { title: subject, body: pushBody_(body) });
   } catch (x) { console.warn('push', x); }
 }
 
@@ -1769,6 +1837,8 @@ function pushTo_(emps, msg) {
 
 /** หน้าเว็บเรียกทุก POLL_SECONDS วินาที — คืนเหตุการณ์ใหม่ที่เกี่ยวกับผู้ใช้ */
 function pollEvents_(user, p) {
+  // ส่งแจ้งเตือนที่ค้างคิว (กรณีหน้าเว็บที่สั่งงานปิดไปก่อนเรียก flushNotify) — คิวว่าง = อ่าน cache ครั้งเดียว
+  try { flushNotify_(); } catch (e) { console.warn('flush in poll', e); }
   const since = Number(p.sinceRow) || 0;
   // ทางลัด: ไม่มีบันทึกใหม่ตั้งแต่ครั้งก่อน → ตอบทันทีโดยไม่ต้องเปิดชีต (หน้าเว็บถามทุก 30 วินาที)
   const known = Number(CacheService.getScriptCache().get('logLast') || 0);
@@ -1909,6 +1979,7 @@ function usageOut_(u, user) {
     code: s_(u.ProductCode), name: s_(u.ProductName), lot: s_(u.Lot), qty: Number(u.Qty) || 0, unit: s_(u.Unit), note: s_(u.Note),
     status: st, checkedBy: s_(u.CheckedBy), checkedAt: s_(u.CheckedAt), checkNote: s_(u.CheckNote),
     voidBy: s_(u.VoidBy), voidAt: s_(u.VoidAt), voidReason: s_(u.VoidReason),
+    kind: s_(u.Kind) === USAGE_KIND.ADD ? 'ADD' : 'USE',
     // ลบ (= ยกเลิก เก็บประวัติไว้): ผู้ตัดสต๊อกลบได้ทุกรายการที่ยังไม่ถูกลบ · เจ้าของรายการลบได้เฉพาะที่ยังไม่ตรวจและบันทึกวันนี้
     canVoid: st !== USAGE_ST.VOID && (isMgr_(user) || (st === USAGE_ST.PENDING && own && s_(u.CreatedAt).slice(0, 10) === today_()))
   };
@@ -1920,8 +1991,12 @@ function cleanQty_(v) {
   return Math.round(n * 1000) / 1000;
 }
 
-/** บันทึกสินค้าที่นำมาแพ็ก (หลายรายการต่อครั้ง) — ทุกคนที่เข้าสู่ระบบบันทึกได้ · requestId กันบันทึกซ้ำ */
+/** ประเภทบันทึก (คอลัมน์ Kind): ใช้ไป / เพิ่มเข้า — เป็นการบันทึกข้อมูลเท่านั้น ไม่ตัดหรือรับเข้าสต๊อกจริง */
+const USAGE_KIND = { USE: 'ใช้', ADD: 'เพิ่ม' };
+
+/** บันทึกสินค้าที่นำมาแพ็ก / ที่เพิ่มเข้า (หลายรายการต่อครั้ง) — ทุกคนที่เข้าสู่ระบบบันทึกได้ · requestId กันบันทึกซ้ำ */
 function addUsage_(user, p) {
+  const kind = p.kind === 'ADD' ? USAGE_KIND.ADD : USAGE_KIND.USE;
   const company = cleanCompany_(p.company);
   const raw = Array.isArray(p.items) ? p.items : [];
   if (!raw.length) throw err_('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ');
@@ -1945,17 +2020,18 @@ function addUsage_(user, p) {
         customer = s_(r.CustomerName);
       }
       ensureSheet_('Usage_Log');
+      ensureHeaderOnce_('Usage_Log', 'Kind');
       const batch = newId_('U'), now = now_();
       const rows = items.map(function (it, i) {
         return {
           UsageId: batch + '-' + (i + 1), BatchId: batch, CreatedAt: now, EmployeeId: user.id, EmployeeName: user.name,
           Company: company, TaskId: taskId, CustomerName: customer, ProductCode: it.code, ProductName: it.name,
-          Lot: it.lot, Qty: it.qty, Unit: it.unit, Note: note, Status: USAGE_ST.PENDING
+          Lot: it.lot, Qty: it.qty, Unit: it.unit, Note: note, Status: USAGE_ST.PENDING, Kind: kind
         };
       });
       appendMany_('Usage_Log', rows);
       if (taskId) {
-        log_(taskId, user, 'บันทึกการใช้สินค้า', '', '', null, items.map(function (it) {
+        log_(taskId, user, kind === USAGE_KIND.ADD ? 'บันทึกการเพิ่มสินค้า' : 'บันทึกการใช้สินค้า', '', '', null, items.map(function (it) {
           return (it.code ? it.code + ' ' : '') + it.name + (it.lot ? ' · Lot ' + it.lot : '') + ' × ' + it.qty + (it.unit ? ' ' + it.unit : '');
         }).join('\n'));
       }
@@ -1990,6 +2066,7 @@ function listUsage_(user, f) {
     if (company && s_(u.Company) !== company) return false;
     if (f.employeeId && s_(u.EmployeeId) !== f.employeeId) return false;
     if (f.status && (s_(u.Status) || USAGE_ST.PENDING) !== f.status) return false;
+    if (f.kind && (s_(u.Kind) === USAGE_KIND.ADD ? 'ADD' : 'USE') !== f.kind) return false;
     if (q) {
       const hay = [u.ProductCode, u.ProductName, u.Lot, u.EmployeeName, u.CustomerName, u.TaskId, u.Note, u.BatchId].map(s_).join('\n').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
@@ -2001,8 +2078,8 @@ function listUsage_(user, f) {
   const tot = {};
   list.forEach(function (u) {
     if (u.status === USAGE_ST.VOID) return;
-    const k = u.company + '|' + u.code + '|' + u.unit;
-    const t = tot[k] || (tot[k] = { company: u.company, code: u.code, name: u.name, unit: u.unit, qty: 0, lines: 0, pending: 0 });
+    const k = u.kind + '|' + u.company + '|' + u.code + '|' + u.unit;
+    const t = tot[k] || (tot[k] = { kind: u.kind, company: u.company, code: u.code, name: u.name, unit: u.unit, qty: 0, lines: 0, pending: 0 });
     t.qty = Math.round((t.qty + u.qty) * 1000) / 1000; t.lines++;
     if (u.status === USAGE_ST.PENDING) t.pending++;
   });
@@ -2010,7 +2087,7 @@ function listUsage_(user, f) {
   usageRows_().forEach(function (u) { if (s_(u.EmployeeId)) people[s_(u.EmployeeId)] = s_(u.EmployeeName); });
   return {
     dateFrom: from, dateTo: to, matched: list.length, rows: list.slice(0, 1000),
-    totals: Object.keys(tot).map(function (k) { return tot[k]; }).sort(function (a, b) { return a.code < b.code ? -1 : 1; }),
+    totals: Object.keys(tot).map(function (k) { return tot[k]; }).sort(function (a, b) { return a.kind !== b.kind ? (a.kind === "USE" ? -1 : 1) : a.code < b.code ? -1 : 1; }),
     employees: Object.keys(people).map(function (id) { return { id: id, name: people[id] }; }),
     statuses: USAGE_ST, canCheck: isMgr_(user)
   };
@@ -2084,6 +2161,7 @@ function summary_() {
   const all = blank(), by = {};
   COMPANIES.forEach(function (c) { by[c] = blank(); });
   const load = {}; let pool = 0;
+  const due = [];
   const cutoff30 = daysAgo_(30);
   const helpers = helperIndex_();
   const names = {};
@@ -2117,6 +2195,11 @@ function summary_() {
       if (mins !== null && mins < 24 * 60) o.packMin.push(mins);
     });
     if (!done) {
+      // กำหนดส่ง (Dead Line) สำหรับปฏิทินหน้าภาพรวม — ส่งเฉพาะรหัสงาน บริษัท วันที่ สถานะ (ไม่มีชื่อลูกค้า/รายละเอียดงาน)
+      const dueDay = s_(r.DueDate).slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dueDay) && dueDay >= daysAgo_(60)) {
+        due.push({ id: s_(r.TaskId), company: co, due: dueDay, status: st, priority: s_(r.Priority), overdue: overdue });
+      }
       // งานส่วนกลาง: ยังไม่มีคนเริ่ม = รอคนเริ่ม · งานที่เริ่มแล้วนับให้ทุกคนที่ร่วมทำ
       const hs = helpersOf_(r, helpers);
       if (st === ST.WAITING || !hs.length) pool++;
@@ -2135,7 +2218,8 @@ function summary_() {
   const workload = Object.keys(load).map(function (id) { return { name: names[id] || 'ไม่ทราบชื่อ', open: load[id] }; })
     .sort(function (a, b) { return b.open - a.open; }).slice(0, 8);
 
-  const out = { generatedAt: now_(), version: APP_VERSION, days: days, all: all, byCompany: by, pool: pool, workload: workload };
+  due.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
+  const out = { generatedAt: now_(), version: APP_VERSION, days: days, all: all, byCompany: by, pool: pool, workload: workload, due: due.slice(0, 300) };
   cachePut_(key, out, 120);
   return out;
 }

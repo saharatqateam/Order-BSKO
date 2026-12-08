@@ -4,6 +4,28 @@
   var U = App.util;
   var listeners = {};
 
+  /* พจนานุกรมค้นหา ไทย ↔ อังกฤษ (ชนิดพืช / สินค้า / หน่วย) — 1 แถว = คำที่หมายถึงสิ่งเดียวกัน
+     หมายเหตุ: Cucumber ในระบบไม่ได้หมายถึงแตงกวาเสมอไป (เช่น แตงร้าน) · พิมพ์ "แตง" จะได้ทั้ง cucumber และ watermelon */
+  var SYNONYMS = [
+    ['cucumber', 'แตงกวา', 'แตงร้าน'], ['watermelon', 'แตงโม'], ['melon', 'เมล่อน', 'แคนตาลูป', 'cantaloupe'],
+    ['chili', 'chilli', 'chile', 'pepper', 'hotpepper', 'พริก'], ['jalapeno', 'jalapeño', 'จาราปิโน่', 'ฮาลาเปโญ'],
+    ['marigold', 'ดาวเรือง'], ['okra', 'กระเจี๊ยบ', 'กระเจี๊ยบเขียว'], ['tomato', 'มะเขือเทศ'], ['eggplant', 'brinjal', 'มะเขือ'],
+    ['corn', 'maize', 'ข้าวโพด'], ['sweetcorn', 'ข้าวโพดหวาน'], ['waxycorn', 'ข้าวโพดข้าวเหนียว'], ['babycorn', 'ข้าวโพดฝักอ่อน'],
+    ['kale', 'chinesekale', 'คะน้า'], ['lettuce', 'salad', 'ผักสลัด', 'ผักกาดหอม', 'สลัด'], ['celery', 'ขึ้นฉ่าย', 'คื่นฉ่าย', 'คื่นฉาย'],
+    ['coriander', 'cilantro', 'ผักชี'], ['shallot', 'หอมแดง'], ['onion', 'หอม', 'หอมใหญ่'], ['celosia', 'สร้อยไก่'],
+    ['longbean', 'yardlongbean', 'ถั่วฝักยาว'], ['bean', 'ถั่ว'], ['pumpkin', 'ฟักทอง'], ['bittergourd', 'มะระ'],
+    ['radish', 'หัวไชเท้า', 'ผักกาดหัว'], ['cauliflower', 'กะหล่ำดอก'], ['cabbage', 'กะหล่ำ', 'กะหล่ำปลี'],
+    ['kangkong', 'morningglory', 'ผักบุ้ง'], ['luffa', 'gourd', 'บวบ'], ['basil', 'โหระพา', 'กะเพรา'], ['spinach', 'ผักโขม'],
+    ['bokchoy', 'pakchoi', 'กวางตุ้ง'], ['chinesecabbage', 'ผักกาดขาว'], ['mustard', 'ผักกาด'], ['sunflower', 'ทานตะวัน'],
+    ['zinnia', 'บานชื่น'], ['cosmos', 'ดาวกระจาย'], ['papaya', 'มะละกอ'], ['rice', 'ข้าว'],
+    ['seed', 'seeds', 'เมล็ด', 'เมล็ดพันธุ์'], ['sample', 'samples', 'ตัวอย่าง'], ['fertilizer', 'ปุ๋ย'], ['plastic', 'พลาสติก'],
+    ['net', 'insectnet', 'มุ้ง', 'มุ้งกันแมลง'], ['trap', 'กับดัก', 'ดักแมลง'], ['drip', 'น้ำหยด', 'สายน้ำหยด'], ['filter', 'กรอง', 'ตัวกรอง'],
+    ['rope', 'เชือก'], ['soil', 'ดิน'], ['enzyme', 'เอนไซม์'], ['bio', 'ชีวภาพ'],
+    ['kg', 'kilo', 'kilogram', 'กิโล', 'กิโลกรัม', 'กก'], ['g', 'gram', 'grams', 'กรัม'], ['l', 'liter', 'litre', 'ลิตร'],
+    ['ml', 'มล', 'มิลลิลิตร'], ['pack', 'แพ็ค', 'แพค', 'แพ็ก', 'ซอง'], ['bottle', 'ขวด'], ['roll', 'ม้วน']
+  ];
+  var SYN_IDX = null;
+
   var S = App.store = {
     snapshot: null,
     loading: false,
@@ -78,21 +100,44 @@
       return c ? c.code + ' – ' + c.thaiName : (code || '–');
     },
 
-    /** ค้นหาแบบ instant: รหัส ชื่อ หรือ barcode */
+    /**
+     * ค้นหาแบบ instant: รหัส ชื่อ หรือ barcode — เข้าใจทั้งไทยและอังกฤษ (เช่น พิมพ์ cucumber เจอ "แตงร้าน…", พิมพ์ ดาวเรือง เจอ "Marigold…")
+     * หลายคำ = ต้องพบทุกคำ (คำละภาษาก็ได้ เช่น "okra 800")
+     */
     search: function (q, opts) {
       opts = opts || {};
       var nq = U.norm(q);
       if (!nq) return [];
       var list = S.products(opts.company);
-      var exact = [], starts = [], contains = [];
+      var tokens = String(q).toLowerCase().split(/[\s,]+/).map(U.norm).filter(Boolean);
+      var alts = tokens.map(S.synonyms);
+      var exact = [], starts = [], contains = [], fuzzy = [];
       list.forEach(function (p) {
         var code = U.norm(p.code), bc = U.norm(p.barcode), name = U.norm(p.name);
         if (code === nq || (bc && bc === nq)) exact.push(p);
         else if (code.indexOf(nq) === 0 || (bc && bc.indexOf(nq) === 0)) starts.push(p);
         else if (name.indexOf(nq) >= 0 || code.indexOf(nq) >= 0) contains.push(p);
+        else {
+          var hay = name + ' ' + code + ' ' + bc;
+          if (alts.every(function (a) { return a.some(function (v) { return hay.indexOf(v) >= 0; }); })) fuzzy.push(p);
+        }
       });
-      var out = exact.concat(starts, contains);
+      var out = exact.concat(starts, contains, fuzzy);
       return opts.limit ? out.slice(0, opts.limit) : out;
+    },
+    /** คำที่มีความหมายเดียวกัน (ไทย ↔ อังกฤษ) ของคำค้น 1 คำ — คืนค่าแบบ U.norm แล้ว */
+    synonyms: function (t) {
+      var out = [t];
+      if (!SYN_IDX) {
+        SYN_IDX = SYNONYMS.map(function (g) { return g.map(U.norm); });
+      }
+      var thai = /[฀-๿]/.test(t);
+      SYN_IDX.forEach(function (g) {
+        // คำค้นตรงกับคำในกลุ่ม (หรือพิมพ์ต้นคำ ≥ 3 ตัวอักษร เช่น cucu → cucumber) → ใช้ทุกคำในกลุ่ม
+        var hit = g.some(function (w) { return w === t || (t.length >= (thai ? 2 : 3) && w.indexOf(t) === 0); });
+        if (hit) g.forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
+      });
+      return out;
     },
     /** หาสินค้าแบบตรงตัวจาก barcode / product code (สำหรับเครื่องสแกน) */
     findExact: function (code, company) {

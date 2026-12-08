@@ -10,7 +10,10 @@
     ['รับสินค้าเข้า (Stock In)', 0, 1, 1],
     ['ตัดสต๊อก (Stock Out)', 0, 1, 1],
     ['ลงทะเบียน Barcode / กลับรายการ', 0, 1, 1],
-    ['แก้ไขข้อมูลสินค้า / เปลี่ยน PIN / ตั้งค่า', 0, 0, 1]
+    ['แก้ไขรายละเอียดสินค้า (ชนิด รหัส หน่วย Lot No. Minimum Stock)', 0, 1, 1],
+    ['เพิ่ม / แก้ไขกิจกรรมในปฏิทิน', 0, 1, 1],
+    ['ดูลิงก์ Google Sheets (กรอก PIN ทุกครั้ง)', 0, 1, 1],
+    ['เปลี่ยน PIN / ตั้งค่าระบบ', 0, 0, 1]
   ];
 
   App.pages.settings = {
@@ -46,6 +49,9 @@
         (S.can('settings.edit') ? '<div class="section-title">เปลี่ยน PIN ร่วมของพนักงาน (Admin)</div><div class="card card-pad"><div class="form-grid"><div class="field"><label>PIN ใหม่ (4–12 หลัก)</label><input class="input" id="stPin1" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password"></div>' +
           '<div class="field"><label>ยืนยัน PIN ใหม่</label><input class="input" id="stPin2" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password"></div></div>' +
           '<button class="btn primary" id="stPinSave" style="margin-top:14px">เปลี่ยน PIN</button></div>' : '') +
+
+        '<div class="section-title">ลิงก์ Google Sheets (ข้อมูลหลังบ้าน)</div>' +
+        '<div class="card card-pad" id="stSheets"></div>' +
 
         '<div class="section-title">ข้อมูลระบบ</div>' +
         '<div class="grid g-4">' +
@@ -97,6 +103,28 @@
           App.ui.toast('เปลี่ยน PIN เรียบร้อย — แจ้งพนักงานผู้มีสิทธิ์', 'ok');
         }).catch(function (e) { App.ui.toast(e.message, 'err'); }).finally(function () { App.ui.btnBusy(ps, false); });
       };
+      /* ลิงก์ชีต: กรอก PIN ทุกครั้ง (ตรวจที่ Backend · นับครั้งผิด) · แสดงเฉพาะในหน้านี้ ไม่เก็บลงเครื่อง · ออกจากหน้า = ซ่อน */
+      var shBox = U.$('#stSheets', view);
+      function sheetsLocked() {
+        shBox.innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div class="grow" style="min-width:220px">' +
+          '<b>' + I('lock') + ' ลิงก์ชีตทุกไฟล์ที่ระบบดึงข้อมูลมาใช้</b><div class="muted small" style="margin-top:4px">สำหรับ Staff — ต้องกรอก PIN ทุกครั้งจึงจะแสดงลิงก์ · การเปิดไฟล์ยังต้องมีสิทธิ์ในบัญชี Google ของผู้ใช้ · บันทึกผู้ขอและเวลาใน Audit Log</div></div>' +
+          '<button class="btn primary" id="stShOpen">' + I('lock') + ' กรอก PIN เพื่อแสดงลิงก์</button></div>';
+        U.$('#stShOpen', shBox).onclick = function () {
+          App.ui.pin('แสดงลิงก์ Google Sheets', {
+            title: 'กรอก PIN เพื่อดูลิงก์ชีต',
+            submit: function (pin) { return App.api.call('sheetLinks', { pin: pin, clientId: S.getClientId(), operator: S.operator() }); }
+          }).then(function (r) { if (r && r.links && view.isConnected) sheetsShow(r.links); });
+        };
+      }
+      function sheetsShow(links) {
+        shBox.innerHTML = '<div class="sh-links">' + links.map(function (l) {
+          return '<a class="sh-link" href="' + U.esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + I('external') +
+            '<div class="grow"><b>' + U.esc(l.name) + '</b><div class="muted small">' + U.esc(l.desc || '') + '</div></div></a>';
+        }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="btn sm" id="stShHide">' + I('lock') + ' ซ่อนลิงก์</button></div>';
+        U.$('#stShHide', shBox).onclick = sheetsLocked;
+      }
+      sheetsLocked();
+
       return S.on('session', function () { App.refreshView(); });
     }
   };

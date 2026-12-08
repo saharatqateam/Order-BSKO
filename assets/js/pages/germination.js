@@ -12,7 +12,7 @@
     ['sweet corn', 'Sweet Corn', 'ข้าวโพดหวาน'], ['waxy corn', 'Waxy Corn', 'ข้าวโพดข้าวเหนียว'], ['baby corn', 'Baby Corn', 'ข้าวโพดฝักอ่อน'],
     ['hot pepper', 'Hot Pepper', 'พริก'], ['jalapeno', 'Jalapeño', 'พริกฮาลาเปโญ'], ['yard long bean', 'Yard Long Bean', 'ถั่วฝักยาว'],
     ['chinese kale', 'Chinese Kale', 'คะน้า'], ['watermelon', 'Watermelon', 'แตงโม'], ['melon', 'Melon', 'เมล่อน'],
-    ['cucumber', 'Cucumber', 'แตงกวา'], ['marigold', 'Marigold', 'ดาวเรือง'], ['shallot', 'Shallot', 'หอมแดง'],
+    ['cucumber', 'Cucumber', 'แตง'], ['marigold', 'Marigold', 'ดาวเรือง'], ['shallot', 'Shallot', 'หอมแดง'],
     ['okra', 'Okra', 'กระเจี๊ยบเขียว'], ['tomato', 'Tomato', 'มะเขือเทศ'], ['pumpkin', 'Pumpkin', 'ฟักทอง'],
     ['radish', 'Radish', 'หัวไชเท้า'], ['cauliflower', 'Cauliflower', 'กะหล่ำดอก'], ['celery', 'Celery', 'ขึ้นฉ่าย'],
     ['coriander', 'Coriander', 'ผักชี'], ['kangkong', 'Kangkong', 'ผักบุ้ง'], ['lettuce', 'Lettuce', 'ผักกาดหอม'],
@@ -214,7 +214,7 @@
     var href = function (id) { return 'https://drive.google.com/open?id=' + encodeURIComponent(id); };
     var cell = function (k, v, cls) { return '<div class="gt-kv' + (cls ? ' ' + cls : '') + '"><span>' + k + '</span><b>' + v + '</b></div>'; };
     var n = function (v) { return v == null ? '–' : U.num(v); };
-    function sub(x) { return '<span class="mono">' + U.esc(x.lot || '–') + '</span> · ' + U.esc(dateTxt(x)) + (x.pics.length ? ' · ' + x.pics.length + ' รูป' : ''); }
+    function sub(x) { return 'Lot <span class="mono gt-sub-lot">' + U.esc(x.lot || '–') + '</span> · ' + U.esc(dateTxt(x)) + (x.pics.length ? ' · ' + x.pics.length + ' รูป' : ''); }
     function body(x) {
       var b = band(x.germ), extra = x.links || [];
       // รูปที่ 1 = รูปผลความงอก (สำคัญที่สุด) แสดงใหญ่ · รูปอื่นเป็นแถวเล็กด้านล่าง
@@ -232,12 +232,13 @@
       var links = extra.length ? '<div class="gt-links">' + extra.map(function (u, i) { return '<a class="btn sm" href="' + U.esc(u) + '" target="_blank" rel="noopener">' + I('external') + ' ลิงก์รูป ' + (i + 1) + '</a>'; }).join('') + '</div>' : '';
       return '<div class="gt-detail"><div class="gt-media">' + photos + links + '</div>' +
         '<div class="gt-info">' +
+        '<div class="gt-lotbig"><span>Lot No.</span><b class="mono">' + U.esc(x.lot || '–') + '</b></div>' +
         '<div class="gt-hero ' + b + '"><div><div class="muted small">Germination</div><div class="gt-big">' + pct(x.germ) + '</div></div>' +
         '<span class="gt-tag ' + b + '">' + (b === 'good' ? 'ผ่านเกณฑ์' : b === 'fair' ? 'ต่ำกว่าเกณฑ์' : b === 'low' ? 'ต่ำมาก' : 'ไม่มีผล') + '</span></div>' +
         '<div class="gt-grid">' +
         cell('Abnormal Seedling', n(x.abnormal)) + cell('Fresh Seed', n(x.fresh)) + cell('Hard Seed', n(x.hard)) + cell('Dead Seed', n(x.dead)) +
         cell('Date of testing', U.esc(dateTxt(x))) + cell('Number of days', x.days == null ? '–' : U.num(x.days) + ' วัน') +
-        cell('Lot No.', '<span class="mono">' + U.esc(x.lot || '–') + '</span>') + cell('ชนิดพืช', U.esc(x.sp || species(x.crop)) + (TH[x.sp] ? ' · ' + TH[x.sp] : '')) +
+        cell('ชนิดพืช', U.esc(x.sp || species(x.crop)) + (TH[x.sp] ? ' · ' + TH[x.sp] : '')) +
         (x.note ? cell('Note', U.esc(x.note), 'full') : '') +
         '</div></div></div>';
     }

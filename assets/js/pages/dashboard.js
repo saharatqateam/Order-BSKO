@@ -55,6 +55,53 @@
       }).join('') + '</tbody></table>' : '<div class="db-empty muted small">ยังไม่มีการแปลงสินค้า PD-PI</div>') + '</div>';
   }
 
+  /**
+   * คงเหลือจริงรวมตามชื่อสินค้า + หน่วย (ไม่สนรหัสสินค้า)
+   * ชื่อเทียบแบบไม่สนตัวพิมพ์/ช่องว่างซ้ำ · หน่วยต่างกัน = คนละบรรทัด (ไม่บวกต่างหน่วย)
+   */
+  function nameGroups(products) {
+    var g = {}, list = [];
+    products.forEach(function (p) {
+      var nk = String(p.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      var uk = String(p.unit || '').trim().toLowerCase();
+      if (!nk) return;
+      var k = nk + '\u0001' + uk;
+      var x = g[k];
+      if (!x) { x = g[k] = { name: String(p.name).trim().replace(/\s+/g, ' '), unit: String(p.unit || '').trim(), total: 0, items: [], cos: {} }; list.push(x); }
+      x.total += Number(p.balance) || 0;
+      x.items.push(p); x.cos[p.company] = 1;
+    });
+    list.forEach(function (x) { x.total = Math.round(x.total * 1e6) / 1e6; x.hay = U.norm(x.name + ' ' + x.items.map(function (p) { return p.code; }).join(' ')); });
+    return list.sort(function (a, b) { return b.items.length - a.items.length || a.name.localeCompare(b.name, 'th'); });
+  }
+
+  function bindNames(view, groups) {
+    var listEl = U.$('#dbNamesList', view), q = U.$('#dbNamesQ', view), open = {};
+    function draw() {
+      var s = q.value.trim(), rows = groups;
+      if (s) {
+        var alts = String(s).toLowerCase().split(/[\s,]+/).map(U.norm).filter(Boolean).map(S.synonyms);
+        rows = groups.filter(function (x) { return alts.every(function (a) { return a.some(function (v) { return x.hay.indexOf(v) >= 0; }); }); });
+      }
+      var shown = rows.slice(0, s ? 80 : 40);
+      listEl.innerHTML = shown.length ? shown.map(function (x, i) {
+        var k = x.name + '|' + x.unit, on = open[k];
+        return '<div class="db-nm' + (on ? ' on' : '') + '"><button type="button" class="list-row click db-nm-h" data-k="' + U.esc(k) + '">' +
+          '<div class="grow"><div class="t1">' + U.esc(x.name) + '</div><div class="t2">' + x.items.length + ' รหัส · ' + Object.keys(x.cos).sort().join(', ') + '</div></div>' +
+          '<div class="num nowrap db-nm-q' + (x.total <= 0 ? ' neg' : '') + '">' + U.qtyUnit(x.total, x.unit) + '</div></button>' +
+          (on ? '<div class="db-nm-d">' + x.items.map(function (p) {
+            return '<a href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '"><span>' + U.coBadge(p.company) + ' <span class="mono">' + U.esc(p.code) + '</span></span><span class="num">' + U.qtyUnit(p.balance, p.unit) + '</span></a>';
+          }).join('') + '</div>' : '') + '</div>';
+      }).join('') + (rows.length > shown.length ? '<div class="db-empty muted small">แสดง ' + shown.length + ' จาก ' + rows.length + ' ชื่อ — พิมพ์ค้นหาเพื่อกรอง</div>' : '')
+        : '<div class="db-empty muted small">ไม่พบชื่อสินค้าที่ค้นหา</div>';
+      U.$$('.db-nm-h', listEl).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-k'); open[k] = !open[k]; draw(); }; });
+    }
+    q.oninput = U.debounce ? U.debounce(draw, 120) : draw;
+    draw();
+    var go = U.$('.db-names-go', view);
+    if (go) go.onclick = function () { U.$('#dbNames', view).scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(function () { q.focus({ preventScroll: true }); }, 400); };
+  }
+
   App.pages.dashboard = {
     title: 'Dashboard',
     render: function (view) {
@@ -64,11 +111,10 @@
       var d = snap.dashboard, series = d.series[co] || d.series.ALL, last = d.days.length - 1;
       var low = products.filter(function (p) { return p.stockStatus === 'LOW'; });
       var out = products.filter(function (p) { return p.stockStatus === 'OUT'; });
-      var ex = (d.lotExpiry && (d.lotExpiry[co] || d.lotExpiry.ALL)) || { expired: 0, d30: 0, d90: 0, later: 0, none: 0 };
-      var expiring = (d.expiring && (d.expiring[co] || d.expiring.ALL)) || [];
-      var coLabel = co === 'ALL' ? 'ทั้ง 4 บริษัท' : co + ' · ' + S.companyInfo(co).name;
+      var coLabel = co === 'ALL' ? 'ทุกบริษัท' : co + ' · ' + S.companyInfo(co).name;
       var companies = S.companies().filter(function (c) { return c.status === 'ACTIVE'; });
       var txn30 = sum(series.inCount) + sum(series.outCount);
+      var groups = nameGroups(products);
 
       var alertN = low.length + out.length;
       var TOP =
@@ -84,7 +130,9 @@
         stat('ตัดออกวันนี้', U.int(series.outCount[last]), 'รายการ · 30 วัน ' + U.int(sum(series.outCount)), 'out', 'red', '#/transactions?type=OUT&range=today') +
         stat('ใกล้หมด', U.int(low.length), '≤ Minimum Stock', 'alert', 'amber', '#/inventory?status=LOW') +
         stat('หมดสต๊อก', U.int(out.length), 'ยอด ≤ 0', 'x', 'red', '#/inventory?status=OUT') +
-        stat('Lot ใกล้หมดอายุ', U.int(ex.expired + ex.d30 + ex.d90), (ex.expired ? '<span style="color:var(--danger);font-weight:600">หมดอายุแล้ว ' + ex.expired + '</span> · ' : '') + 'ภายใน 90 วัน', 'calendar', ex.expired ? 'red' : 'amber', '#/reports') +
+        '<button type="button" class="card stat db-names-go">' +
+          '<div class="stat-top"><span>รวมตามชื่อสินค้า</span><span class="stat-ic">' + I('layers') + '</span></div>' +
+          '<div class="stat-val">' + U.int(groups.length) + '</div><div class="stat-foot">ชื่อ + หน่วย · ไม่แยกรหัส</div></button>' +
         '</div>' +
 
         // การ์ดบริษัท: แสดงเฉพาะตอนดูทุกบริษัท (เลือกบริษัทแล้วไม่จำเป็น)
@@ -98,6 +146,10 @@
             '<div class="db-co-m"><span style="color:var(--success)">+' + U.int(se.inCount[last]) + '</span> <span style="color:var(--danger)">−' + U.int(se.outCount[last]) + '</span> วันนี้' +
             (lo ? ' · <span class="pill low">' + lo + '</span>' : '') + (ou ? ' <span class="pill out">' + ou + '</span>' : '') + '</div></div></div>';
         }).join('') + '</div>') +
+
+        // ปฏิทินประจำเดือน: กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
+        sec('calendar', 'ปฏิทินประจำเดือน') +
+        '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
 
         // งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
         sec('clipboard', 'งานแพ็ก & ผลตรวจความงอก') +
@@ -123,7 +175,6 @@
                 '<div class="hb-track"><span style="width:' + Math.max(3, x.count / mx * 100).toFixed(1) + '%;background:' + U.coColor(x.company) + '"></span></div></a>';
             }).join('') + '</div>';
           })() + '</div>' +
-        card('chExp', 'อายุ Lot คงเหลือ', 'จำนวน Lot ที่ยังมียอด แยกตามวันหมดอายุ / ตรวจซ้ำ') +
         docMonthCard(d, co, coLabel) + convCard(d, co, coLabel) +
         '</div>';
 
@@ -137,13 +188,11 @@
         }).join('') : '<div class="db-empty muted small">' + I('check') + ' ไม่มีสินค้าที่ต้องแจ้งเตือน</div>') + '</div></div>' +
 
         '<div class="db-side">' +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">Lot ใกล้หมดอายุ</h3><div class="card-sub">ภายใน 90 วัน · เรียงตามวันหมดอายุ</div></div></div><div class="db-list">' +
-        (expiring.length ? expiring.map(function (x) {
-          var expd = x.expiry < U.ymd();
-          return '<a class="list-row click" href="#/product/' + x.company + '/' + encodeURIComponent(x.code) + '"><span class="lot-tag">' + U.esc(x.lot) + '</span>' +
-            '<div class="grow"><div class="t1">' + U.esc(x.name) + '</div><div class="t2">' + x.company + ' · คงเหลือ ' + U.num(x.balance) + ' ' + U.esc(x.unit) + '</div></div>' +
-            '<span class="lq' + (expd ? ' bad' : '') + '">' + (expd ? 'หมดอายุ ' : '') + U.date(x.expiry) + '</span></a>';
-        }).join('') : '<div class="db-empty muted small">ไม่มี Lot ที่จะหมดอายุภายใน 90 วัน' + (ex.none ? ' · ' + ex.none + ' Lot ยังไม่ระบุวันหมดอายุ' : '') + '</div>') + '</div></div>' +
+        '<div class="card db-names" id="dbNames"><div class="card-head"><div><h3 class="card-title">คงเหลือจริงรวมตามชื่อสินค้า</h3>' +
+        '<div class="card-sub">' + U.int(groups.length) + ' ชื่อ · จาก ' + U.int(products.length) + ' รหัส · ' + U.esc(coLabel) + '</div></div></div>' +
+        '<input class="input db-names-q" id="dbNamesQ" type="search" placeholder="ค้นหาชื่อสินค้า (ไทย / English)" autocomplete="off">' +
+        '<div class="db-list db-names-list" id="dbNamesList"></div>' +
+        '<div class="db-note">' + I('info') + '<span>หมายเหตุ: คำนวณจาก<b>ชื่อสินค้าและหน่วย</b> — รวมยอดคงเหลือของทุกรหัสที่ชื่อและหน่วยตรงกัน ไม่แยกตามรหัสสินค้า (หน่วยต่างกันแสดงแยกบรรทัด)</span></div></div>' +
 
         '<div class="card"><div class="card-head"><div><h3 class="card-title">ธุรกรรมล่าสุด</h3></div>' +
         '<a class="btn sm" href="#/transactions">ทั้งหมด ' + I('chevronRight') + '</a></div><div class="db-list">' +
@@ -168,9 +217,11 @@
         el.onclick = go; el.onkeydown = function (e) { if (e.key === 'Enter') go(); };
       });
 
-      drawCharts({ d: d, series: series, all: all, companies: companies, co: co, ex: ex });
+      bindNames(view, groups);
+      drawCharts({ d: d, series: series, all: all, companies: companies, co: co });
       var stopMods = mods(view, co);
-      return function () { destroyCharts(); stopMods(); };
+      var stopCal = App.calendar ? App.calendar.mount(U.$('#dbCal', view), co) : function () {};
+      return function () { destroyCharts(); stopMods(); stopCal(); };
     }
   };
 
@@ -228,8 +279,11 @@
     var good = withG.filter(function (r) { return r.germ >= G.GOOD; }).length;
     var low = withG.filter(function (r) { return r.germ < G.FAIR; }).length;
     var pctGood = withG.length ? Math.round(good / withG.length * 100) : 0;
-    // แสดงเฉพาะรายการที่ไม่ผ่านเกณฑ์ (ถ้าผ่านทั้งหมดไม่ต้องแสดงรายการ)
-    var worst = withG.filter(function (r) { return r.germ < G.GOOD; }).sort(function (a, b) { return a.germ - b.germ; }).slice(0, 3);
+    // ผลตรวจ 5 รายการล่าสุด (ใหม่สุดก่อน)
+    var latest = rows.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
+      var x = a.r.date || '', y = b.r.date || '';
+      return x < y ? 1 : x > y ? -1 : a.i - b.i;
+    }).slice(0, 5).map(function (o) { return o.r; });
     var last = rows[0].date ? U.date(rows[0].date + 'T12:00:00+07:00') : (rows[0].dateText || '–');
     var first = !box.getAttribute('data-drawn'); box.setAttribute('data-drawn', '1');
     box.classList.toggle('anim', first);
@@ -241,11 +295,12 @@
       mini('ต่ำกว่า ' + G.FAIR + '%', low, 'red', '#/germination') +
       '</div>' +
       '<div class="db-gbar" title="สัดส่วนผลตรวจเดือนนี้"><i class="good" style="width:' + pctGood + '%"></i><i class="fair" style="width:' + (withG.length ? Math.round((withG.length - good - low) / withG.length * 100) : 0) + '%"></i><i class="low" style="width:' + (withG.length ? Math.round(low / withG.length * 100) : 0) + '%"></i></div>' +
-      (worst.length ? '<div class="db-sub-t">ต่ำกว่าเกณฑ์ ' + G.GOOD + '% เดือนนี้</div><div class="db-list">' + worst.map(function (r) {
-        var b = r.germ >= G.GOOD ? 'good' : r.germ >= G.FAIR ? 'fair' : 'low';
-        return '<a class="list-row click" href="#/germination"><div class="grow"><div class="t1">' + U.esc(r.crop || r.sp) + '</div><div class="t2">Lot <span class="mono">' + U.esc(r.lot || '–') + '</span></div></div>' +
-          '<span class="db-germ ' + b + ' num">' + (Math.round(r.germ * 10) / 10) + '%</span></a>';
-      }).join('') + '</div>' : '');
+      '<div class="db-sub-t">ผลตรวจ 5 รายการล่าสุด</div><div class="db-list">' + latest.map(function (r) {
+        var b = r.germ == null ? '' : r.germ >= G.GOOD ? 'good' : r.germ >= G.FAIR ? 'fair' : 'low';
+        var dt = r.date ? U.date(r.date + 'T12:00:00+07:00') : (r.dateText || '');
+        return '<a class="list-row click" href="#/germination"><div class="grow"><div class="t1">' + U.esc(r.crop || r.sp) + '</div><div class="t2">Lot <span class="mono">' + U.esc(r.lot || '–') + '</span>' + (dt ? ' · ' + U.esc(dt) : '') + '</div></div>' +
+          '<span class="db-germ ' + b + ' num">' + (r.germ == null ? '–' : (Math.round(r.germ * 10) / 10) + '%') + '</span></a>';
+      }).join('') + '</div>';
   }
 
   /** เติมการ์ดสรุป: แสดงข้อมูลในเครื่องทันที แล้วโหลดล่าสุดเบื้องหลัง */
@@ -333,17 +388,5 @@
           ticks: { color: function (c) { return o.co !== 'ALL' && cos[c.index] === o.co ? '#172B4D' : '#64748B'; }, font: { weight: '600' } } } } }
     }));
 
-    // 4) อายุ Lot คงเหลือ
-    var ex = o.ex, labels = ['หมดอายุแล้ว', '≤ 30 วัน', '31–90 วัน', '> 90 วัน', 'ไม่ระบุ'];
-    var vals = [ex.expired, ex.d30, ex.d90, ex.later, ex.none];
-    var boxExp = document.getElementById('chExp');
-    if (!boxExp) return;
-    if (!sum(vals)) boxExp.parentNode.innerHTML = '<div class="db-empty muted small">ยังไม่มี Lot ที่มียอดคงเหลือ — รับสินค้าเข้าพร้อมระบุ Lot และวันหมดอายุเพื่อติดตามที่นี่</div>';
-    else charts.push(new Chart(boxExp, {
-      type: 'bar',
-      data: { labels: labels, datasets: [{ label: 'Lot', data: vals, backgroundColor: ['#DC2626', '#F97316', '#F59E0B', '#16A34A', '#94A3B8'], borderRadius: 4, maxBarThickness: 30 }] },
-      options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: Object.assign({}, tipBase, { callbacks: { label: function (c) { return ' ' + U.int(c.parsed.y) + ' Lot'; } } }) },
-        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0 } }, y: { grid: grid, border: { display: false }, beginAtZero: true, ticks: intTick } } }
-    }));
   }
 })(window.App);

@@ -11,6 +11,8 @@
       var cached = S.product(company, code);
 
       view.innerHTML = '<a class="back-link" href="#/inventory">' + I('chevronLeft') + ' รายการสินค้า</a><div id="pdBody">' + App.ui.loading(8) + '</div>';
+      // เปิดเร็ว: แสดงข้อมูลสินค้าจาก snapshot ทันที แล้วค่อยเติมประวัติ/Lot จาก Backend
+      if (cached) { data = { product: cached, history: [], lots: [], partial: true }; draw(); }
       load();
 
       function load() {
@@ -19,6 +21,7 @@
           data = d; draw();
         }).catch(function (e) {
           if (!alive) return;
+          if (data && data.partial) return App.ui.toast('โหลดประวัติสินค้าไม่สำเร็จ: ' + e.message, 'err', 5000);
           U.$('#pdBody', view).innerHTML = App.ui.errorBox(e, 'pdRetry');
           var r = U.$('#pdRetry', view); if (r) r.onclick = load;
         });
@@ -43,7 +46,7 @@
           '<div class="actions" style="margin-top:16px">' +
           '<a class="btn success" href="#/stock-in?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '">' + I('in') + ' รับเข้า</a>' +
           '<a class="btn danger" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '">' + I('out') + ' ตัดสต๊อก</a>' +
-          (!p.barcode ? '<button class="btn" id="pdBarcode">' + I('barcode') + ' ลงทะเบียน Barcode</button>' : '') +
+          '<button class="btn" id="pdEdit" title="แก้ไขชื่อ ประเภท รหัส หน่วย Minimum Stock (ต้องยืนยัน PIN)">' + I('edit') + ' แก้ไขรายละเอียด</button>' +
           '<button class="btn ghost pd-del" id="pdDelete" title="ลบสินค้า (ต้องกรอก PIN ทุกครั้ง)">' + I('trash') + ' ลบสินค้า</button>' +
           '</div></div>' +
           '<div class="pd-stock"><div class="muted small">Current Stock</div><div class="n' + (p.balance < 0 ? ' neg' : '') + '">' + U.num(p.balance) + '<span class="n-u">' + U.esc(p.unit) + '</span></div><div style="margin-top:8px">' + U.pill(p.stockStatus) + '</div></div></div>' +
@@ -56,6 +59,7 @@
           cell('Storage Location', p.location || '–') + cell('Product Status', p.status) +
           '</div></div>' +
 
+          (data.partial ? '<div class="section-title">Stock by Lot · Transaction History</div><div class="card">' + App.ui.loading(4) + '</div>' :
           lotsSection(p, data.lots || []) +
 
           '<div class="section-title">Transaction History</div>' +
@@ -71,27 +75,141 @@
                 '<td data-m="meta" class="nowrap">' + U.dateTime(t.ts) + '</td>' +
                 '<td data-m="title" class="mono nowrap">' + U.esc(t.id) + (t.relatedId ? ' <span class="pill neutral nodot">ย้อนกลับ ' + U.esc(t.relatedId) + '</span>' : '') + (reversed[t.id] ? ' <span class="pill neutral nodot">ถูกกลับรายการ</span>' : '') + '</td>' +
                 '<td data-m="hide"><span class="type ' + t.type + '">' + t.type + '</span></td>' +
-                '<td data-m="meta">' + U.lotLabel(t) + '</td>' +
+                '<td data-m="meta">' + U.lotLabel(t) +
+                  (t.origLot && t.origLot !== t.lot ? ' <span class="muted small" title="Lot No. เดิมตอนบันทึก">(เดิม ' + U.esc(t.origLot) + ')</span>' : '') +
+                  (t.origCode && t.origCode !== t.code ? ' <span class="muted small" title="รหัสสินค้าเดิมตอนบันทึก">รหัสเดิม ' + U.esc(t.origCode) + '</span>' : '') + '</td>' +
                 '<td data-m="right" class="r num" style="font-weight:700;color:' + (t.type === 'IN' ? 'var(--success)' : 'var(--danger)') + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '</td>' +
                 '<td data-m="meta" class="r num">คงเหลือ ' + U.num(t.after) + '</td>' +
                 '<td data-m="meta">' + U.esc(t.operator) + '</td>' +
                 '<td data-m="meta" class="muted">' + U.esc([t.ref, t.remark].filter(Boolean).join(' · ') || '–') + '</td>' +
                 '<td data-m="hide" class="r">' + (canRev ? '<button class="btn sm ghost" data-rev="' + U.esc(t.id) + '" title="สร้างรายการย้อนกลับ">' + I('undo') + '</button>' : '') + '</td></tr>';
             }).join('') + '</tbody></table></div>'
-            : App.ui.empty('ไม่มีประวัติการเคลื่อนไหว', 'ยอดคงเหลือเท่ากับ Opening Stock', 'history')) + '</div>';
+            : App.ui.empty('ไม่มีประวัติการเคลื่อนไหว', 'ยอดคงเหลือเท่ากับ Opening Stock', 'history')) + '</div>');
 
+        if (data.partial) {
+          U.$('#pdEdit', view).onclick = U.$('#pdDelete', view).onclick = function () { App.ui.toast('กำลังโหลดข้อมูลล่าสุด…', 'info'); };
+          return;
+        }
         U.$('#hFrom', view).onchange = function () { hf.from = this.value; draw(); };
         U.$('#hTo', view).onchange = function () { hf.to = this.value; draw(); };
         U.$('#hType', view).value = hf.type;
         U.$('#hType', view).onchange = function () { hf.type = this.value; draw(); };
-        var bc = U.$('#pdBarcode', view);
-        if (bc) bc.onclick = function () { App.pages.scanner.registerFlow(p, null, function () { load(); }); };
+        U.$('#pdEdit', view).onclick = function () { editFlow(p); };
         U.$('#pdDelete', view).onclick = function () { deleteFlow(p); };
+        U.$$('[data-lotrename]', view).forEach(function (b) {
+          b.onclick = function () { renameLot(p, (data.lots || [])[+b.getAttribute('data-lotrename')]); };
+        });
         U.$$('[data-rev]', view).forEach(function (b) {
           b.onclick = function () { App.pages.transactions.reverseFlow(data.history.filter(function (t) { return t.id === b.getAttribute('data-rev'); })[0], load); };
         });
         U.$$('[data-lotedit]', view).forEach(function (b) {
           b.onclick = function () { editLot(p, (data.lots || [])[+b.getAttribute('data-lotedit')]); };
+        });
+      }
+
+      /**
+       * แก้ไขรายละเอียดสินค้า (Staff / PIN) — ชื่อ ประเภท รหัส หน่วย Minimum Stock ที่เก็บ สถานะ
+       * เปลี่ยนรหัส: Backend บันทึก Code_Changes แล้ว map ประวัติเดิมตอนอ่าน (ไม่แก้ไขแถวประวัติเดิม) · รหัสเดิมนำกลับมาใช้ไม่ได้
+       */
+      function editFlow(p) {
+        App.ui.requirePermission('product.edit', 'กรอก PIN เพื่อแก้ไขรายละเอียดสินค้า').then(function (ok) {
+          if (!ok || !alive) return;
+          var busy = false, v = function (x) { return x == null ? '' : U.esc(String(x)); };
+          var units = {};
+          S.products('ALL').forEach(function (x) { if (x.unit) units[x.unit] = 1; });
+          var cats = S.categories().filter(function (c) { return c.status !== 'INACTIVE' || c.code === p.category; });
+          App.ui.modal({
+            title: 'แก้ไขรายละเอียดสินค้า',
+            subtitle: U.esc(p.company + ' · ' + p.code + ' · ' + p.name),
+            wide: true, sticky: true,
+            body: '<div class="form-grid c2">' +
+              '<div class="field"><label for="peCode">รหัสสินค้า</label><input class="input mono" id="peCode" maxlength="40" value="' + v(p.code) + '" autocomplete="off"></div>' +
+              '<div class="field"><label for="peCat">ชนิดสินค้า (Category)</label><select class="select" id="peCat">' +
+                cats.map(function (c) { return '<option value="' + U.esc(c.code) + '"' + (c.code === p.category ? ' selected' : '') + '>' + U.esc(c.code + ' – ' + c.thaiName) + '</option>'; }).join('') + '</select></div>' +
+              '<div class="field full"><label for="peName">ชื่อสินค้า</label><input class="input" id="peName" maxlength="200" value="' + v(p.name) + '"></div>' +
+              '<div class="field"><label for="peUnit">หน่วย</label><input class="input" id="peUnit" list="peDlUnit" maxlength="30" value="' + v(p.unit) + '"></div>' +
+              '<div class="field"><label for="peMin">Minimum Stock</label><input class="input num" id="peMin" inputmode="decimal" maxlength="12" placeholder="ไม่กำหนด" value="' + v(p.minStock) + '"></div>' +
+              '<div class="field"><label for="peLoc">ที่เก็บ</label><input class="input" id="peLoc" maxlength="80" value="' + v(p.location) + '"></div>' +
+              '<div class="field"><label for="peStatus">สถานะสินค้า</label><select class="select" id="peStatus"><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option></select></div>' +
+              '<div class="field"><label for="peOp">ผู้แก้ไข <span class="req">*</span></label><input class="input" id="peOp" maxlength="100" value="' + U.esc(S.operator()) + '"></div>' +
+              '<div class="field" id="peReasonF" hidden><label for="peReason">เหตุผลที่เปลี่ยนรหัส <span class="req">*</span></label><input class="input" id="peReason" maxlength="200" placeholder="เช่น รหัสพิมพ์ผิด / ปรับตามมาตรฐานใหม่"></div>' +
+              '</div><div class="hint" style="margin-top:10px">' + I('shield') + ' Lot No. แก้ได้ที่ปุ่ม ' + I('edit') + ' ในตาราง Stock by Lot · การเปลี่ยนรหัสไม่แก้ไขประวัติเดิม (ระบบจับคู่รหัสเดิม → ใหม่ให้อัตโนมัติ) และรหัสเดิมจะนำกลับมาใช้ไม่ได้ · บันทึกผู้แก้ไขและเวลาใน Audit Log</div>' +
+              '<datalist id="peDlUnit">' + Object.keys(units).sort().map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>',
+            foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="peSave">' + I('check') + ' บันทึก</button>',
+            onOpen: function (m) {
+              var $ = function (s) { return m.el.querySelector(s); };
+              $('#peStatus').value = p.status || 'ACTIVE';
+              $('#peCode').oninput = function () { $('#peReasonF').hidden = this.value.trim().toUpperCase() === String(p.code).toUpperCase(); };
+              $('#peSave').onclick = function () {
+                if (busy) return;
+                var newCode = $('#peCode').value.trim(), op = $('#peOp').value.trim(), reason = $('#peReason').value.trim();
+                var codeChanged = newCode.toUpperCase() !== String(p.code).toUpperCase();
+                var minV = $('#peMin').value.trim();
+                if (!$('#peName').value.trim()) return App.ui.toast('กรุณาระบุชื่อสินค้า', 'warn');
+                if (!$('#peUnit').value.trim()) return App.ui.toast('กรุณาระบุหน่วย', 'warn');
+                if (minV !== '' && !(Number(minV) >= 0)) return App.ui.toast('Minimum Stock ต้องเป็นตัวเลข ≥ 0', 'warn');
+                if (!op) { $('#peOp').focus(); return App.ui.toast('กรุณาระบุชื่อผู้แก้ไข', 'warn'); }
+                if (codeChanged && !reason) { $('#peReason').focus(); return App.ui.toast('กรุณาระบุเหตุผลที่เปลี่ยนรหัส', 'warn'); }
+                S.operator(op);
+                var body = {
+                  token: S.token(), operator: op, company: p.company, code: p.code,
+                  name: $('#peName').value.trim(), unit: $('#peUnit').value.trim(), category: $('#peCat').value,
+                  minStock: minV, location: $('#peLoc').value.trim(), status: $('#peStatus').value
+                };
+                if (codeChanged) { body.newCode = newCode; body.reason = reason; }
+                busy = true; App.ui.btnBusy($('#peSave'), true, 'กำลังบันทึก…');
+                App.api.call('updateProduct', body).then(function (r) {
+                  m.close(true);
+                  var nc = (r && r.code) || p.code;
+                  App.ui.toast(r && r.changes && r.changes.length ? 'บันทึกแล้ว: ' + r.changes.join(', ') : 'ไม่มีการเปลี่ยนแปลง', 'ok', 4000);
+                  if (nc !== p.code) { alive = false; location.hash = '#/product/' + encodeURIComponent(p.company) + '/' + encodeURIComponent(nc); }
+                  S.load(true).catch(function () {});
+                }).catch(function (e) {
+                  busy = false; App.ui.btnBusy($('#peSave'), false);
+                  App.ui.toast(e.message, 'err', 5000);
+                });
+              };
+            }
+          });
+        });
+      }
+
+      /** เปลี่ยน Lot No. — ประวัติเดิมไม่ถูกแก้ไข (Backend จับคู่ Lot เดิม → ใหม่ตอนอ่าน) · Lot เดิมนำกลับมาใช้ไม่ได้ */
+      function renameLot(p, L) {
+        if (!L || !L.lot) return;
+        App.ui.requirePermission('lot.edit', 'กรอก PIN เพื่อเปลี่ยน Lot No.').then(function (ok) {
+          if (!ok || !alive) return;
+          var busy = false;
+          App.ui.modal({
+            title: 'เปลี่ยน Lot No.',
+            subtitle: U.esc(p.company + ' · ' + p.code + ' · Lot ' + L.lot) + ' · คงเหลือ ' + U.num(L.balance) + ' ' + U.esc(p.unit),
+            sticky: true,
+            body: '<div class="field"><label for="lrNew">Lot No. ใหม่ <span class="req">*</span></label><input class="input mono" id="lrNew" maxlength="40" value="' + U.esc(L.lot) + '" autocomplete="off"></div>' +
+              '<div class="field"><label for="lrReason">เหตุผล <span class="req">*</span></label><input class="input" id="lrReason" maxlength="200" placeholder="เช่น พิมพ์ Lot ผิด"></div>' +
+              '<div class="field"><label for="lrOp">ผู้แก้ไข <span class="req">*</span></label><input class="input" id="lrOp" maxlength="100" value="' + U.esc(S.operator()) + '"></div>' +
+              '<div class="hint">' + I('shield') + ' ยอดคงเหลือ ข้อมูล Lot และประวัติจะย้ายไปอยู่ใต้ Lot ใหม่ · แถวประวัติเดิมไม่ถูกแก้ไข (แสดง "เดิม …" กำกับ) · Lot เดิมนำกลับมาใช้ไม่ได้</div>',
+            foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="lrSave">' + I('check') + ' เปลี่ยน Lot No.</button>',
+            onOpen: function (m) {
+              var $ = function (s) { return m.el.querySelector(s); };
+              $('#lrSave').onclick = function () {
+                if (busy) return;
+                var nl = $('#lrNew').value.trim(), reason = $('#lrReason').value.trim(), op = $('#lrOp').value.trim();
+                if (!nl || nl === L.lot) { $('#lrNew').focus(); return App.ui.toast('กรุณาระบุ Lot No. ใหม่', 'warn'); }
+                if (!reason) { $('#lrReason').focus(); return App.ui.toast('กรุณาระบุเหตุผล', 'warn'); }
+                if (!op) { $('#lrOp').focus(); return App.ui.toast('กรุณาระบุชื่อผู้แก้ไข', 'warn'); }
+                S.operator(op);
+                busy = true; App.ui.btnBusy($('#lrSave'), true, 'กำลังบันทึก…');
+                App.api.call('renameLot', { token: S.token(), operator: op, company: p.company, code: p.code, lot: L.lot, newLot: nl, reason: reason }).then(function () {
+                  App.ui.toast('เปลี่ยน Lot ' + L.lot + ' → ' + nl + ' แล้ว', 'ok', 4000);
+                  m.close(true);
+                  load();
+                }).catch(function (e) {
+                  busy = false; App.ui.btnBusy($('#lrSave'), false);
+                  App.ui.toast(e.message, 'err', 5000);
+                });
+              };
+            }
+          });
         });
       }
 
@@ -218,7 +336,8 @@
                 '<td data-m="meta">' + (qualityHtml(p, L) || '<span class="muted">–</span>') + '</td>' +
                 '<td data-m="hide" class="r num">' + U.num(L.opening + L.inQty) + '</td><td data-m="hide" class="r num">' + U.num(L.outQty) + '</td>' +
                 '<td data-m="right" class="r num">' + U.qtyUnit(L.balance, p.unit) + '</td>' +
-                '<td data-m="acts" class="r nowrap">' + (L.lot ? '<button class="btn sm" data-lotedit="' + ix + '" title="แก้ไขข้อมูล Lot">' + I('tag') + ' ข้อมูล Lot</button> ' : '') +
+                '<td data-m="acts" class="r nowrap">' + (L.lot ? '<button class="btn sm" data-lotedit="' + ix + '" title="แก้ไขข้อมูล Lot">' + I('tag') + ' ข้อมูล Lot</button> ' +
+                  '<button class="btn sm ghost" data-lotrename="' + ix + '" title="เปลี่ยน Lot No. (ประวัติเดิมไม่ถูกแก้ไข)">' + I('edit') + '</button> ' : '') +
                 (L.balance > 0 ? '<a class="btn sm" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '&lot=' + encodeURIComponent(L.lot) + '">' + I('out') + ' ตัด</a>' : '') + '</td></tr>';
             }).join('') + '</tbody></table></div>'
             : App.ui.empty('ยังไม่มี Lot คงเหลือ', 'รับสินค้าเข้าพร้อมระบุ Lot No. เพื่อติดตามสต๊อกแยกตาม Lot', 'layers')) + '</div>';

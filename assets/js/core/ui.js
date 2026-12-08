@@ -158,7 +158,14 @@
   /** ต้องมีสิทธิ์ perm ก่อนทำงานต่อ → Promise<boolean> */
   UI.requirePermission = function (perm, reason) {
     if (S.can(perm)) return Promise.resolve(true);
-    if (S.isStaff()) { UI.toast('สิทธิ์ปัจจุบันไม่สามารถทำรายการนี้ได้', 'err'); return Promise.resolve(false); }
+    if (S.isStaff()) {
+      // สิทธิ์ที่จำไว้ในเครื่องอาจเก่ากว่าเซิร์ฟเวอร์ (เช่น เพิ่งเพิ่มสิทธิ์ให้ Staff) → ถามสิทธิ์ล่าสุดจาก Backend ก่อนปฏิเสธ
+      return App.api.call('checkSession', { token: S.token() }).then(function (r) {
+        if (r && r.valid && r.permissions) { S.session.permissions = r.permissions; S.setSession(S.session); }
+        if (S.can(perm)) return true;
+        UI.toast('สิทธิ์ปัจจุบันไม่สามารถทำรายการนี้ได้', 'err'); return false;
+      }, function () { UI.toast('สิทธิ์ปัจจุบันไม่สามารถทำรายการนี้ได้', 'err'); return false; });
+    }
     return UI.pin(reason).then(function (s) { return !!s && S.can(perm); });
   };
 

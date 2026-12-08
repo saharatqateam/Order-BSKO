@@ -149,10 +149,10 @@
     var c = U.$('#bellCount');
     c.textContent = list.length > 99 ? '99+' : list.length;
     c.classList.toggle('hidden', !list.length);
-    U.$('#bellDrop').innerHTML = '<div style="padding:10px 10px 6px;display:flex;justify-content:space-between;align-items:center"><b>การแจ้งเตือนสต๊อก</b><span class="muted small">' + low.length + ' ใกล้หมด · ' + (list.length - low.length) + ' หมด</span></div>' +
-      (list.length ? list.sort(function (a, b) { return (a.stockStatus === 'LOW' ? 0 : 1) - (b.stockStatus === 'LOW' ? 0 : 1) || a.balance - b.balance; }).slice(0, 12).map(function (p) {
+    U.$('#bellDrop').innerHTML = '<div class="bd-head"><b>การแจ้งเตือนสต๊อก' + (S.company !== 'ALL' ? ' · ' + U.esc(S.company) : '') + '</b><span class="muted small">' + low.length + ' ใกล้หมด · ' + (list.length - low.length) + ' หมด</span></div>' +
+      (list.length ? list.sort(function (a, b) { return (a.stockStatus === 'LOW' ? 0 : 1) - (b.stockStatus === 'LOW' ? 0 : 1) || a.balance - b.balance; }).slice(0, 30).map(function (p) {
         return '<a class="dd-item" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coBadge(p.company) + '<div class="grow"><div class="t">' + U.esc(p.name) + '</div><div class="muted small">คงเหลือ ' + U.num(p.balance) + ' ' + U.esc(p.unit) + '</div></div>' + U.pill(p.stockStatus) + '</a>';
-      }).join('') + '<a class="dd-item" href="#/inventory?status=ALERT" style="justify-content:center;font-weight:600;color:var(--primary)">ดูทั้งหมด ' + list.length + ' รายการ</a>'
+      }).join('') + '<a class="bd-foot" href="#/inventory?status=ALERT">ดูทั้งหมด ' + U.int(list.length) + ' รายการ</a>'
         : '<div class="dd-empty">' + I('check') + '<div>ไม่มีสินค้าที่ต้องแจ้งเตือน</div></div>');
   }
 

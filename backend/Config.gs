@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.11.4',
+  APP_VERSION: '1.15.0',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -71,7 +71,9 @@ var CONFIG = {
     AUDIT: 'Audit_Log',
     ISSUES: 'Import_Issues',
     LOTS: 'Lots',
-    ATTACHMENTS: 'Attachments'
+    ATTACHMENTS: 'Attachments',
+    CALENDAR: 'Calendar',
+    RENAMES: 'Code_Changes'
   },
 
   // ไฟล์แนบ (รูป / เอกสาร) ของออเดอร์รับเข้า–ตัดออก — เก็บใน Google Drive ของเจ้าของสคริปต์ (ไม่แชร์สาธารณะ)
@@ -92,6 +94,12 @@ var CONFIG = {
     Users: ['User ID', 'Name', 'Role', 'Status'],
     Categories: ['Category Code', 'Category Name', 'Thai Name', 'Status'],
     Audit_Log: ['Timestamp', 'Event', 'Role', 'Client', 'Detail'],
+    // ปฏิทินกิจกรรม / ตารางทำความสะอาดคลัง (ไม่ลบแถว — ยกเลิกด้วย Status) · Done Dates = วันที่ทำเสร็จแล้ว (คั่นด้วย ,)
+    Calendar: ['Event ID', 'Date', 'Title', 'Type', 'Company', 'Repeat', 'Until', 'Note', 'Status',
+      'Created At', 'Created By', 'Updated At', 'Updated By', 'Done Dates'],
+    // ประวัติการเปลี่ยนรหัสสินค้า / Lot No. — ไม่แก้แถวประวัติเดิม ระบบอ่านรหัสเดิมเป็นรหัสใหม่ตามตารางนี้
+    // Kind = CODE (Old/New = รหัสสินค้า) | LOT (Product Code = รหัสขณะเปลี่ยน · Old/New = Lot No.)
+    Code_Changes: ['Changed At', 'Company Code', 'Kind', 'Product Code', 'Old Value', 'New Value', 'Changed By', 'Role', 'Reason'],
     Import_Issues: ['Row In Master1', 'Company Code', 'Product Code', 'Product Name', 'Unit', 'Quantity', 'Issue', 'Logged At'],
     // ทะเบียน Lot (ข้อมูลประจำ Lot — ไม่ใช่ยอดสต๊อก ยอดคำนวณจาก Transactions เสมอ)
     Lots: ['Company Code', 'Product Code', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Expiry / Retest Date',
@@ -105,7 +113,10 @@ var CONFIG = {
     ['BSI', 'Bhalsar International', 'พัลซาร์ อินเตอร์เนชั่นแนล', 'ACTIVE'],
     ['KSI', 'Kengkosodai International', 'เค็งโคโซได อินเตอร์เนชั่นแนล', 'ACTIVE'],
     ['SPK', 'Suwanphingkarn', 'สุวรรณ์พิงคาร', 'ACTIVE'],
-    ['OBI', 'Orbi Bioscience', 'ออร์บิ ไบโอไซเอนซ์', 'ACTIVE']
+    ['OBI', 'Orbi Bioscience', 'ออร์บิ ไบโอไซเอนซ์', 'ACTIVE'],
+    // สต๊อกพิเศษนอกเหนือ 4 บริษัท (เพิ่มลงชีต Companies ให้อัตโนมัติถ้ายังไม่มี)
+    ['SMP', 'Sample Stock', 'สต๊อก Sample (เมล็ดพันธุ์ + Bio)', 'ACTIVE'],
+    ['PAR', 'Parent Seed Stock', 'สต๊อกเมล็ดพ่อแม่พันธุ์', 'ACTIVE']
   ],
 
   CATEGORIES: [
@@ -121,6 +132,6 @@ var CONFIG = {
  */
 var PERMISSIONS = {
   VIEWER: ['read'],
-  STAFF: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.delete'],
-  ADMIN: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.edit', 'settings.edit', 'product.delete']
+  STAFF: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.edit', 'product.delete', 'calendar.edit'],
+  ADMIN: ['read', 'stock.in', 'stock.out', 'barcode.register', 'txn.reverse', 'product.create', 'lot.edit', 'product.edit', 'settings.edit', 'product.delete', 'calendar.edit']
 };

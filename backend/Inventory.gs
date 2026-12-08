@@ -26,14 +26,55 @@ function loadProducts_(includeDeleted) {
     .filter(function (p) { return p.company && p.code && (includeDeleted || p.status !== 'DELETED'); });
 }
 
+/* ---------- เปลี่ยนรหัสสินค้า / Lot No. (ไม่แก้แถวประวัติเดิม) ----------
+ * แถวใน Transactions ยังเก็บรหัส/Lot เดิมตามที่บันทึกจริง — ตอนอ่านข้อมูลระบบแปลงเป็นรหัส/Lot ปัจจุบันตามชีต Code_Changes
+ * ทุกการคำนวณยอด (รวม/แยก Lot/รายงาน) จึงต่อเนื่องกับประวัติเดิมครบ */
+var RENAMES_ = null;
+function resetRenames_() { RENAMES_ = null; }
+function renames_() {
+  if (RENAMES_) return RENAMES_;
+  var out = { code: {}, lot: {} }, rows = [];
+  try { if (ss_().getSheetByName(CONFIG.SHEETS.RENAMES)) rows = readRows_(CONFIG.SHEETS.RENAMES); } catch (e) { rows = []; }
+  var lots = [];
+  rows.forEach(function (r) {
+    var co = str_(r[1]).toUpperCase(), kind = str_(r[2]).toUpperCase(), oldV = normCode_(r[4]), newV = normCode_(r[5]);
+    if (!co || !oldV || !newV) return;
+    if (kind === 'CODE') out.code[co + '|' + oldV.toUpperCase()] = newV;
+    else if (kind === 'LOT') lots.push({ co: co, code: normCode_(r[3]), oldV: oldV, newV: newV });
+  });
+  RENAMES_ = out;
+  lots.forEach(function (x) { out.lot[x.co + '|' + mapCode_(x.co, x.code).toUpperCase() + '|' + lotKey_(x.oldV)] = x.newV; });
+  return out;
+}
+/** รหัสปัจจุบันของรหัสที่บันทึกไว้ (ตามลำดับการเปลี่ยน A→B→C) */
+function mapCode_(company, code) {
+  var R = renames_(), c = code, n = 0;
+  while (c && R.code[company + '|' + String(c).toUpperCase()] && n++ < 20) c = R.code[company + '|' + String(c).toUpperCase()];
+  return c;
+}
+/** Lot ปัจจุบันของ Lot ที่บันทึกไว้ (code = รหัสปัจจุบันแล้ว) */
+function mapLot_(company, code, lot) {
+  if (!lot) return lot;
+  var R = renames_(), l = lot, n = 0, k = company + '|' + String(code).toUpperCase() + '|';
+  while (R.lot[k + lotKey_(l)] && n++ < 20) l = R.lot[k + lotKey_(l)];
+  return l;
+}
+/** รหัส/Lot นี้เคยถูกเปลี่ยนไปแล้ว (ห้ามนำกลับมาใช้ใหม่ — ประวัติเดิมผูกกับค่านี้) */
+function isRetiredCode_(company, code) { return !!renames_().code[company + '|' + String(code).toUpperCase()]; }
+function isRetiredLot_(company, code, lot) { return !!renames_().lot[company + '|' + String(code).toUpperCase() + '|' + lotKey_(lot)]; }
+
 function txnFromRow_(r) {
   var ts = toDate_(r[1]);
+  var co0 = str_(r[2]).toUpperCase(), code0 = normCode_(r[3]), lot0 = normCode_(r[17]);
+  var code1 = mapCode_(co0, code0), lot1 = mapLot_(co0, code1, lot0);
   return {
     id: str_(r[0]),
     ts: ts ? ts.toISOString() : '',
     day: ts ? fmtDate_(ts, 'yyyy-MM-dd') : '',
-    company: str_(r[2]).toUpperCase(),
-    code: normCode_(r[3]),
+    company: co0,
+    code: code1,
+    origCode: code1 !== code0 ? code0 : '',
+    origLot: lot1 !== lot0 ? lot0 : '',
     type: str_(r[4]).toUpperCase(),
     qty: num_(r[5]) || 0,
     before: num_(r[6]),
@@ -46,7 +87,7 @@ function txnFromRow_(r) {
     requestId: str_(r[13]),
     relatedId: str_(r[14]),
     role: str_(r[15]),
-    lot: normCode_(r[17]),
+    lot: lot1,
     crop: str_(r[18]),
     variety: str_(r[19]),
     receivedDate: dayStr_(r[20]),
@@ -186,9 +227,28 @@ function effectiveMin_(p) {
 
 /** อ่านข้อมูลบริษัท / ประเภทสินค้า */
 function loadCompanies_() {
-  return readRows_(CONFIG.SHEETS.COMPANIES).map(function (r) {
+  var seen = {};
+  var list = readRows_(CONFIG.SHEETS.COMPANIES).map(function (r) {
     return { code: str_(r[0]).toUpperCase(), name: str_(r[1]), thaiName: str_(r[2]), status: (str_(r[3]) || 'ACTIVE').toUpperCase() };
-  }).filter(function (c) { return c.code; });
+  }).filter(function (c) { if (!c.code || seen[c.code]) return false; seen[c.code] = 1; return true; });
+  // สต๊อกที่เพิ่มใน CONFIG ภายหลัง (เช่น SMP / PAR) → เติมลงชีต Companies ให้อัตโนมัติครั้งแรก (ไม่แก้แถวเดิม)
+  var missing = CONFIG.COMPANIES.filter(function (c) { return !seen[c[0]]; });
+  if (missing.length) {
+    try {
+      var lock = LockService.getScriptLock();
+      if (lock.tryLock(5000)) {
+        try {
+          var sh = sheet_(CONFIG.SHEETS.COMPANIES);
+          var have = {};
+          readRows_(CONFIG.SHEETS.COMPANIES).forEach(function (r) { have[str_(r[0]).toUpperCase()] = 1; });
+          var add = missing.filter(function (c) { return !have[c[0]]; });
+          if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, 4).setValues(add);
+        } finally { lock.releaseLock(); }
+      }
+    } catch (e) { console.warn('ensure companies', e); }
+    missing.forEach(function (c) { list.push({ code: c[0], name: c[1], thaiName: c[2], status: c[3] }); });
+  }
+  return list;
 }
 
 function loadCategories_() {
@@ -391,6 +451,7 @@ function apiGetProduct_(p) {
   var company = str_(p.company).toUpperCase(), code = normCode_(p.code);
   var snap = getSnapshot_(false);
   var prod = findProductInList_(snap.products, company, code);
+  if (!prod && mapCode_(company, code) !== code) { code = mapCode_(company, code); prod = findProductInList_(snap.products, company, code); }   // ลิงก์/ป้ายรหัสเดิม
   if (!prod) throw appError_('NOT_FOUND', 'ไม่พบสินค้า ' + company + ' / ' + code);
   var history = loadTransactions_().filter(function (t) { return t.company === company && t.code === code; }).reverse();
   // ยอดล่าสุดจริงจากธุรกรรม (กรณี cache ยังไม่อัปเดต)
@@ -415,7 +476,8 @@ function apiFindProduct_(p) {
   var company = str_(p.company).toUpperCase();
   var matches = getSnapshot_(false).products.filter(function (x) {
     if (company && company !== 'ALL' && x.company !== company) return false;
-    return (x.barcode && x.barcode.toUpperCase() === q) || x.code.toUpperCase() === q;
+    var q2 = mapCode_(x.company, q).toUpperCase();   // สแกนป้ายรหัสเดิม → สินค้ารหัสใหม่
+    return (x.barcode && x.barcode.toUpperCase() === q) || x.code.toUpperCase() === q || x.code.toUpperCase() === q2;
   });
   return { query: q, matches: matches };
 }

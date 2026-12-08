@@ -20,7 +20,7 @@ window.APP_CONFIG = {
     html2pdf: 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'
   },
   // สีหลักจากโลโก้แต่ละบริษัท
-  COMPANY_COLORS: { BSI: '#2E3192', KSI: '#E9781E', SPK: '#0B5A3A', OBI: '#0596CF' },
+  COMPANY_COLORS: { BSI: '#2E3192', KSI: '#E9781E', SPK: '#0B5A3A', OBI: '#0596CF', SMP: '#9333EA', PAR: '#B45309' },
   COMPANY_LOGOS: { BSI: 'assets/img/logos/bsi.png', KSI: 'assets/img/logos/ksi.png', SPK: 'assets/img/logos/spk.png', OBI: 'assets/img/logos/obi.png' },
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. เมื่อรับเข้า (ต้องตรงกับ Backend)
   LOT_CATEGORIES: ['SEED', 'BIO'],
