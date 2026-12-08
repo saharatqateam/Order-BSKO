@@ -67,7 +67,6 @@
     en: {
       title: 'SEED ANALYSIS CERTIFICATE', subtitle: 'Report on Seed Quality Analysis',
       certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Sample Identification', results: 'Test Results',
-      statement: 'This is to certify that the seed sample identified below has been analysed by the issuing company, and that the results obtained are as follows.',
       sci: 'Botanical Name', crop: 'Crop (Species)', variety: 'Variety / Cultivar', lot: 'Seed Lot No.', qty: 'Certified Quantity', seeds: 'Number of Seeds Tested',
       testDate: 'Date of Test', days: 'Test Duration', method: 'Test Method', temp: 'Test Temperature', daysU: 'days',
       phys: 'Physical Purity', gen: 'Genetic Purity', germ: 'Germination', germBreak: 'Germination Analysis — % by number of seeds',
@@ -79,7 +78,6 @@
     th: {
       title: 'ใบรับรองคุณภาพเมล็ดพันธุ์', subtitle: 'Seed Analysis Certificate',
       certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออกใบรับรอง', sample: 'รายละเอียดตัวอย่างเมล็ดพันธุ์', results: 'ผลการตรวจวิเคราะห์',
-      statement: 'บริษัทขอรับรองว่า ตัวอย่างเมล็ดพันธุ์ตามรายละเอียดด้านล่างนี้ ได้รับการตรวจวิเคราะห์คุณภาพแล้ว โดยมีผลการตรวจวิเคราะห์ดังต่อไปนี้',
       sci: 'ชื่อวิทยาศาสตร์', crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'รุ่นเมล็ดพันธุ์ (Lot No.)', qty: 'ปริมาณที่รับรอง', seeds: 'จำนวนเมล็ดที่ใช้ทดสอบ',
       testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ', method: 'วิธีการทดสอบ', temp: 'อุณหภูมิที่ใช้ทดสอบ', daysU: 'วัน',
       phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', germ: 'ความงอก', germBreak: 'รายละเอียดผลการทดสอบความงอก — ร้อยละโดยจำนวนเมล็ด',
@@ -102,7 +100,8 @@
   function tempTxt(t) {
     var s = String(t || '').replace(/°|º|องศา(เซลเซียส)?|celsius|\bc\b/gi, '').trim();
     if (!s) return '';
-    return s.replace(/\s*[-–~]\s*/g, '–') + ' °C';
+    // ช่วงอุณหภูมิ: 20-30, 20<->30, 20 ~ 30, 20 to 30, 20 ถึง 30, 20→30 → "20–30"
+    return s.replace(/\s*(<\s*-*\s*>|<?-+>?|[–—~→]|\bto\b|ถึง)\s*/gi, '–').replace(/–+/g, '–') + ' °C';
   }
   /** ปริมาณที่รับรอง: น้ำหนัก (kg / g) หรือจำนวนเมล็ด */
   var QTY_UNITS = { kg: { th: 'กิโลกรัม', en: 'kg' }, g: { th: 'กรัม', en: 'g' }, seeds: { th: 'เมล็ด', en: 'seeds' } };
@@ -179,7 +178,7 @@
     var F = function (pt) { return ' data-fit="' + pt + '"'; };
 
     // รายละเอียดตัวอย่าง: ชื่อวิทยาศาสตร์เต็มแถว · ที่เหลือ 2 คู่ต่อแถว · แสดงเฉพาะช่องที่กรอก
-    var sciRow = v.sci ? '<tr><th>' + L.sci + '</th><td colspan="3"' + F(9.6) + '><span class="sci">' + sciHtml(v.sci) + '</span></td></tr>' : '';
+    var sciRow = v.sci ? '<tr><th>' + L.sci + '</th><td colspan="3"' + F(9.2) + '><span class="sci">' + sciHtml(v.sci) + '</span></td></tr>' : '';
     var info = [
       [L.crop, esc(v.crop)], [L.variety, esc(v.variety)],
       [L.lot, v.lot ? '<b class="mono">' + esc(v.lot) + '</b>' : ''], [L.qty, esc(qtyTxt(v.qty, v.qtyUnit, v.lang))],
@@ -190,8 +189,8 @@
     var plain = function (h) { return String(h).replace(/<[^>]*>/g, '').replace(/&[a-z#0-9]+;/gi, 'x'); };
     var wide = function (p) { return plain(p[1]).length > (th ? 34 : 30); };
     var row = function (a, b) {
-      return '<tr><th' + F(8.4) + '>' + a[0] + '</th><td' + (b ? '' : ' colspan="3"') + F(9.4) + '>' + a[1] + '</td>' +
-        (b ? '<th' + F(8.4) + '>' + b[0] + '</th><td' + F(9.4) + '>' + b[1] + '</td>' : '') + '</tr>';
+      return '<tr><th' + F(8) + '>' + a[0] + '</th><td' + (b ? '' : ' colspan="3"') + F(9) + '>' + a[1] + '</td>' +
+        (b ? '<th' + F(8) + '>' + b[0] + '</th><td' + F(9) + '>' + b[1] + '</td>' : '') + '</tr>';
     };
     var infoRows = sciRow, held = null;
     info.forEach(function (p) {
@@ -202,7 +201,7 @@
     // ผลการตรวจวิเคราะห์หลัก
     var kpis = [[L.phys, v.purity], [L.gen, v.genPurity], [L.germ, v.germ]].filter(function (k) { return num(k[1]) != null; });
     var kpiHtml = kpis.length ? '<div class="kpi" style="grid-template-columns:repeat(' + kpis.length + ',minmax(0,1fr))">' + kpis.map(function (k) {
-      return '<div><span' + F(8.2) + '>' + k[0] + '</span><b>' + pctTxt(k[1]) + '</b></div>';
+      return '<div><span' + F(7.6) + '>' + k[0] + '</span><b>' + pctTxt(k[1]) + '</b></div>';
     }).join('') + '</div>' : '';
     var gb = [[L.normal, v.germ], [L.abnormal, v.abnormal], [L.fresh, v.fresh], [L.hard, v.hard], [L.dead, v.dead]];
     var germTbl = '<table class="gt"><caption>' + L.germBreak + '</caption><tr>' + gb.map(function (g) { return '<th>' + g[0] + '</th>'; }).join('') +
@@ -211,8 +210,8 @@
     // ผู้ลงนาม (เลือกแสดงได้)
     var sig = function (lbl, name, pos) {
       return '<div class="sig"><div class="sig-sp"></div><div class="sig-line"></div>' +
-        '<div class="sig-name"' + F(9.2) + '>' + (name ? '(' + esc(name) + ')' : '(' + '&nbsp;'.repeat(44) + ')') + '</div>' +
-        (pos ? '<div class="sig-pos"' + F(8.4) + '>' + esc(pos) + '</div>' : '') +
+        '<div class="sig-name"' + F(8.8) + '>' + (name ? '(' + esc(name) + ')' : '(' + '&nbsp;'.repeat(44) + ')') + '</div>' +
+        (pos ? '<div class="sig-pos"' + F(8) + '>' + esc(pos) + '</div>' : '') +
         '<div class="sig-lbl"><b>' + lbl + '</b> · ' + L.date + ' ' + esc(fmtDate(v.issueDate, v.lang)) + '</div></div>';
     };
     var sigs = [];
@@ -228,65 +227,64 @@
     var css =
       '@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
       'body{font-family:"Sarabun","Noto Sans Thai",sans-serif;color:' + ink + ';-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-font-smoothing:antialiased}' +
-      '.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:13mm 15mm 10mm;display:flex;flex-direction:column;position:relative;overflow:hidden}' +
+      '.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:12mm 15mm 9.5mm;display:flex;flex-direction:column;position:relative;overflow:hidden}' +
       '.page>*{flex:none;position:relative}.grow{flex:1 1 0}' +
       // กรอบเส้นคู่ (สีบริษัท + เส้นบาง) และแถบสีบนสุด
       '.frame{position:absolute!important;left:6mm;right:6mm;top:6mm;bottom:6mm;border:.55mm solid ' + color + '}' +
       '.frame:after{content:"";position:absolute;left:1.1mm;right:1.1mm;top:1.1mm;bottom:1.1mm;border:.2mm solid ' + ink + ';opacity:.55}' +
       '.wm{position:absolute!important;left:50mm;top:100mm;width:110mm;height:110mm;object-fit:contain;opacity:.04}' +
       // หัวเอกสาร
-      '.hd{display:flex;align-items:center;gap:4.5mm;padding:1mm 0 3.6mm;border-bottom:.25mm solid ' + line + '}' +
-      '.hd .lg{width:18mm;height:18mm;object-fit:contain;flex:none}.co{flex:1 1 auto;min-width:0}' +
-      '.co-n{font-size:15pt;font-weight:800;line-height:1.15;color:' + ink + ';white-space:nowrap;overflow:hidden;letter-spacing:' + (th ? '0' : '.015em') + '}' +
-      '.co-a{font-size:8pt;color:' + mute + ';margin-top:1mm;white-space:pre-line;line-height:1.4}' +
+      '.hd{display:flex;align-items:center;gap:4.5mm;padding:.5mm 0 3mm;border-bottom:.25mm solid ' + line + '}' +
+      '.hd .lg{width:17mm;height:17mm;object-fit:contain;flex:none}.co{flex:1 1 auto;min-width:0}' +
+      '.co-n{font-size:14.5pt;font-weight:800;line-height:1.15;color:' + ink + ';white-space:nowrap;overflow:hidden;letter-spacing:' + (th ? '0' : '.015em') + '}' +
+      '.co-a{font-size:8pt;color:' + mute + ';margin-top:.8mm;white-space:pre-line;line-height:1.4}' +
       '.meta{flex:none;width:54mm;border-left:.25mm solid ' + line + ';padding:.5mm 0 .5mm 4mm;font-size:8.2pt}' +
-      '.meta div{padding:.6mm 0}.meta span{display:block;color:' + mute + ';font-size:6.9pt;font-weight:700;letter-spacing:.09em;text-transform:uppercase;line-height:1.2}' +
-      '.meta b{display:block;font-weight:800;color:' + ink + ';font-size:10pt;white-space:nowrap;overflow:hidden;line-height:1.3}.meta b.c{color:' + color + '}' +
+      '.meta div{padding:.6mm 0}.meta span{display:block;color:' + mute + ';font-size:6.8pt;font-weight:700;letter-spacing:.09em;text-transform:uppercase;line-height:1.2}' +
+      '.meta b{display:block;font-weight:800;color:' + ink + ';font-size:9.6pt;white-space:nowrap;overflow:hidden;line-height:1.3}.meta b.c{color:' + color + '}' +
       // ชื่อเอกสาร + เครื่องประดับเส้น
-      '.ti{text-align:center;padding:5mm 0 3.2mm}' +
-      '.ti h1{margin:0;font-size:' + (th ? '19pt' : '17.5pt') + ';letter-spacing:' + (th ? '.03em' : '.2em') + ';font-weight:800;color:' + ink + ';line-height:1.2' + (th ? '' : ';padding-left:.2em') + '}' +
-      '.orn{display:flex;align-items:center;justify-content:center;gap:2.2mm;margin:2mm auto 1.6mm;width:78mm}' +
+      '.ti{text-align:center;padding:3.6mm 0 3.6mm}' +
+      '.ti h1{margin:0;font-size:' + (th ? '17pt' : '15.5pt') + ';letter-spacing:' + (th ? '.03em' : '.2em') + ';font-weight:800;color:' + ink + ';line-height:1.2' + (th ? '' : ';padding-left:.2em') + '}' +
+      '.orn{display:flex;align-items:center;justify-content:center;gap:2.2mm;margin:1.6mm auto 1.3mm;width:70mm}' +
       '.orn i{flex:1;height:.3mm;background:' + color + '}.orn s{width:1.8mm;height:1.8mm;background:' + color + ';transform:rotate(45deg);flex:none}' +
-      '.ti p{margin:0;font-size:8.6pt;color:' + mute + ';letter-spacing:.2em;text-transform:uppercase;padding-left:.2em}' +
-      '.stm{font-size:8.8pt;color:' + mute + ';text-align:center;line-height:1.5;margin:0 8mm 4.2mm;text-wrap:balance}' +
+      '.ti p{margin:0;font-size:7.6pt;color:' + mute + ';letter-spacing:.2em;text-transform:uppercase;padding-left:.2em}' +
       // หัวข้อส่วน: ตัวพิมพ์ใหญ่ห่าง + เส้นยาวถึงขอบ
-      'h2{font-size:8.8pt;margin:0 0 1.8mm;font-weight:800;letter-spacing:' + (th ? '.02em' : '.12em') + ';text-transform:uppercase;color:' + ink + ';display:flex;align-items:center;gap:2.4mm;white-space:nowrap}' +
+      'h2{font-size:8.2pt;margin:0 0 1.5mm;font-weight:800;letter-spacing:' + (th ? '.02em' : '.12em') + ';text-transform:uppercase;color:' + ink + ';display:flex;align-items:center;gap:2.4mm;white-space:nowrap}' +
       'h2:before{content:"";width:1.6mm;height:1.6mm;background:' + color + ';transform:rotate(45deg);flex:none;margin-left:.4mm}' +
       'h2:after{content:"";flex:1;height:.2mm;background:' + line + '}' +
       'table{width:100%;border-collapse:collapse;table-layout:fixed}' +
-      '.info{font-size:9.4pt;border-top:.45mm solid ' + ink + ';border-bottom:.45mm solid ' + ink + '}' +
-      '.info th{text-align:left;font-weight:600;color:' + mute + ';padding:1.7mm 2.6mm;border-bottom:.2mm solid ' + line + ';font-size:8.4pt;background:' + soft + '}' +
-      '.info td{padding:1.7mm 2.6mm;border-bottom:.2mm solid ' + line + ';font-weight:600}' +
+      '.info{font-size:9pt;border-top:.45mm solid ' + ink + ';border-bottom:.45mm solid ' + ink + '}' +
+      '.info th{text-align:left;font-weight:600;color:' + mute + ';padding:1.25mm 2.6mm;border-bottom:.2mm solid ' + line + ';font-size:8pt;background:' + soft + '}' +
+      '.info td{padding:1.25mm 2.6mm;border-bottom:.2mm solid ' + line + ';font-weight:600}' +
       '.info tr:last-child th,.info tr:last-child td{border-bottom:0}' +
       '[data-fit]{white-space:nowrap;overflow:hidden}.fit-wrap{white-space:normal!important}' +
       '.sci{font-weight:600}.sci i{font-weight:600}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.98em;letter-spacing:.02em}' +
-      '.sec{margin-top:4.6mm}' +
-      '.kpi{display:grid;gap:2.5mm;margin-bottom:3mm}.kpi div{padding:2.4mm 3.6mm 2.2mm;border:.25mm solid ' + line + ';border-top:.9mm solid ' + color + ';background:#fff;min-width:0}' +
-      '.kpi span{display:block;font-size:8.2pt;color:' + mute + ';font-weight:700;letter-spacing:' + (th ? '0' : '.06em') + ';text-transform:uppercase}' +
-      '.kpi b{display:block;font-size:21pt;font-weight:800;line-height:1.12;color:' + ink + ';letter-spacing:-.01em}' +
-      '.gt{font-size:8.4pt;border-top:.45mm solid ' + ink + ';border-bottom:.45mm solid ' + ink + '}' +
-      '.gt caption{text-align:left;font-size:7.8pt;color:' + mute + ';font-weight:600;padding-bottom:1.2mm;letter-spacing:.02em}' +
-      '.gt th{background:' + soft + ';font-weight:600;color:' + mute + ';padding:1.5mm 1.4mm;border-bottom:.2mm solid ' + line + ';border-left:.2mm solid ' + line + ';text-align:center;line-height:1.25;vertical-align:middle}' +
-      '.gt td{padding:1.7mm 1.4mm;border-left:.2mm solid ' + line + ';text-align:center;font-weight:700;font-size:10.4pt}' +
+      '.sec{margin-top:3.6mm}' +
+      '.kpi{display:grid;gap:2.5mm;margin-bottom:2.6mm}.kpi div{display:flex;align-items:baseline;justify-content:space-between;gap:3mm;padding:1.8mm 3.4mm;border:.25mm solid ' + line + ';border-top:.9mm solid ' + color + ';background:#fff;min-width:0}' +
+      '.kpi span{display:block;min-width:0;font-size:7.6pt;color:' + mute + ';font-weight:700;letter-spacing:' + (th ? '0' : '.06em') + ';text-transform:uppercase}' +
+      '.kpi b{display:block;flex:none;font-size:15pt;font-weight:800;line-height:1.1;color:' + ink + ';letter-spacing:-.01em}' +
+      '.gt{font-size:7.8pt;border-top:.45mm solid ' + ink + ';border-bottom:.45mm solid ' + ink + '}' +
+      '.gt caption{text-align:left;font-size:7.6pt;color:' + mute + ';font-weight:600;padding-bottom:1mm;letter-spacing:.02em}' +
+      '.gt th{background:' + soft + ';font-weight:600;color:' + mute + ';padding:1.1mm 1.4mm;border-bottom:.2mm solid ' + line + ';border-left:.2mm solid ' + line + ';text-align:center;line-height:1.25;vertical-align:middle}' +
+      '.gt td{padding:1.3mm 1.4mm;border-left:.2mm solid ' + line + ';text-align:center;font-weight:700;font-size:9.4pt}' +
       '.gt th:first-child,.gt td:first-child{border-left:0}.gt td.main{color:' + color + '}.gt .tot{background:' + soft + '}' +
-      '.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:4.6mm;overflow:hidden}' +
+      '.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:3.6mm;overflow:hidden}' +
       '.ph-g{flex:1 1 0;min-height:0;display:grid;gap:3mm}' +
       '.ph-g.n1{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
       '.ph-g.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
       '.ph-g.n3{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.ph-g.n3 .m{grid-row:1 / span 2}' +
       '.ph-wait{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:' + soft + ';color:' + mute + ';font-size:9pt;border:.25mm dashed ' + line + '}' +
       '.cell{position:relative;min-height:0;min-width:0}.fit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}' +
-      '.fit img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border:.25mm solid ' + line + ';padding:.8mm;background:#fff}' +
-      '.rm{margin-top:3.6mm;font-size:8.8pt;line-height:1.45;white-space:pre-line;border-left:.8mm solid ' + color + ';padding:.6mm 0 .6mm 3mm;background:' + soft + '}.rm b{font-weight:700}' +
-      '.sigs{display:flex;justify-content:' + (sigs.length > 1 ? 'space-between' : 'flex-end') + ';gap:14mm;margin-top:4.6mm;text-align:center;font-size:8.8pt}' +
-      '.sig{width:70mm;min-width:0}.sig-sp{height:13mm}.sig-line{border-top:.25mm solid ' + ink + ';margin:0 3mm}' +
+      '.fit img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border:.25mm solid ' + line + ';padding:.6mm;background:#fff}' +
+      '.rm{margin-top:3mm;font-size:8.4pt;line-height:1.45;white-space:pre-line;border-left:.8mm solid ' + color + ';padding:.6mm 0 .6mm 3mm;background:' + soft + '}.rm b{font-weight:700}' +
+      '.sigs{display:flex;justify-content:' + (sigs.length > 1 ? 'space-between' : 'flex-end') + ';gap:14mm;margin-top:2.6mm;text-align:center;font-size:8.4pt}' +
+      '.sig{width:70mm;min-width:0}.sig-sp{height:11mm}.sig-line{border-top:.25mm solid ' + ink + ';margin:0 3mm}' +
       '.sig-name{margin-top:1.4mm;font-weight:700}.sig-pos{color:' + mute + '}.sig-lbl{color:' + mute + ';font-size:7.8pt;margin-top:.5mm}.sig-lbl b{color:' + ink + ';font-weight:700}' +
-      '.ft{margin-top:4mm;padding-top:2.2mm;border-top:.25mm solid ' + line + ';font-size:6.8pt;color:#6f7889;display:flex;justify-content:space-between;align-items:flex-end;gap:6mm;line-height:1.45}' +
+      '.ft{margin-top:3mm;padding-top:2mm;border-top:.25mm solid ' + line + ';font-size:6.8pt;color:#6f7889;display:flex;justify-content:space-between;align-items:flex-end;gap:6mm;line-height:1.45}' +
       '.ft .r{white-space:nowrap;text-align:right;font-weight:700;color:' + mute + '}' +
       '@media print{.page{margin:0}}';
     // ข้อความที่ต้องอยู่บรรทัดเดียว: ย่อตัวอักษรทีละน้อยจนพอดีความกว้าง (ไม่เล็กกว่า 72%) · ถ้ายังยาวเกิน → ยอมขึ้นบรรทัดใหม่แทนการตัดทิ้ง
     var fitJs = 'function fitOne(n,s){var m=s*.72;n.classList.remove("fit-wrap");n.style.fontSize=s+"pt";while(n.scrollWidth>n.clientWidth+1&&s>m){s-=.2;n.style.fontSize=s+"pt";}if(n.scrollWidth>n.clientWidth+1)n.classList.add("fit-wrap");}' +
-      'function fitName(){var c=document.querySelector(".co-n");if(c)fitOne(c,15);document.querySelectorAll(".meta b").forEach(function(n){fitOne(n,10);});' +
+      'function fitName(){var c=document.querySelector(".co-n");if(c)fitOne(c,14.5);document.querySelectorAll(".meta b").forEach(function(n){fitOne(n,9.6);});' +
       'document.querySelectorAll("[data-fit]").forEach(function(n){fitOne(n,parseFloat(n.getAttribute("data-fit")));});}' +
       'fitName();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitName);window.addEventListener("load",fitName);';
     return '<!DOCTYPE html><html lang="' + v.lang + '"><head><meta charset="utf-8"><title>' + esc(v.certNo) + '</title>' +
@@ -298,7 +296,6 @@
       '<div class="co"><div class="co-n">' + esc(v.coName) + '</div>' + (v.coAddr ? '<div class="co-a">' + esc(v.coAddr) + '</div>' : '') + '</div>' +
       '<div class="meta"><div><span>' + L.certNo + '</span><b class="c">' + esc(v.certNo) + '</b></div><div><span>' + L.issued + '</span><b>' + esc(fmtDate(v.issueDate, v.lang)) + '</b></div></div></div>' +
       '<div class="ti"><h1>' + L.title + '</h1><div class="orn"><i></i><s></s><i></i></div><p>' + L.subtitle + '</p></div>' +
-      '<div class="stm">' + L.statement + '</div>' +
       '<h2>' + L.sample + '</h2><table class="info"><colgroup><col style="width:19%"><col style="width:31%"><col style="width:20%"><col style="width:30%"></colgroup>' + infoRows + '</table>' +
       '<div class="sec"><h2>' + L.results + '</h2>' + kpiHtml + germTbl + '</div>' +
       photos +
