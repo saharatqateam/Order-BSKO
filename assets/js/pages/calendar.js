@@ -141,10 +141,12 @@
             var od = x.due.some(function (t) { return t.overdue; });
             items.unshift(chip('due' + (od ? ' late' : ''), 'ส่งงานแพ็ก ' + x.due.length));
           }
-          var more = items.length > 3 ? '<span class="cal-more">+' + (items.length - 3) + '</span>' : '';
-          var dots = x.ev.map(function (o) { return '<i class="' + (TYPES[o.ev.type] ? TYPES[o.ev.type].cls : 'other') + (o.done ? ' done' : '') + '"></i>'; }).join('') + (x.due.length ? '<i class="due"></i>' : '');
-          cells.push('<button type="button" class="cal-cell' + (ds === today ? ' today' : '') + (ds < today ? ' past' : '') + (items.length ? ' has' : '') + '" data-day="' + ds + '" aria-label="' + thDate(ds) + (items.length ? ' · ' + items.length + ' รายการ' : '') + '">' +
-            '<span class="cal-d">' + d + '</span><span class="cal-items">' + items.slice(0, 3).join('') + more + '</span><span class="cal-dots">' + dots + '</span></button>');
+          // ช่องวันแบบกะทัดรัด: เลขวัน + จุดสีตามประเภท (รายละเอียดอยู่ในรายการด้านข้าง / กดดูรายวัน)
+          var dots = (x.due.length ? '<i class="due' + (x.due.some(function (t) { return t.overdue; }) ? ' late' : '') + '"></i>' : '') +
+            x.ev.slice(0, 3).map(function (o) { return '<i class="' + (TYPES[o.ev.type] ? TYPES[o.ev.type].cls : 'other') + (o.done ? ' done' : '') + '"></i>'; }).join('');
+          var tip = (x.due.length ? ['ส่งงานแพ็ก ' + x.due.length + ' งาน'] : []).concat(x.ev.map(function (o) { return (o.done ? '✓ ' : '') + o.ev.title; }));
+          cells.push('<button type="button" class="cal-cell' + (ds === today ? ' today' : '') + (ds < today ? ' past' : '') + (items.length ? ' has' : '') + '" data-day="' + ds + '" title="' + U.esc(tip.join('\n')) + '" aria-label="' + thDate(ds) + (items.length ? ' · ' + items.length + ' รายการ' : '') + '">' +
+            '<span class="cal-d">' + d + '</span><span class="cal-dots">' + dots + '</span></button>');
         }
         while (cells.length % 7) cells.push('<div class="cal-cell out"></div>');
 
@@ -156,19 +158,24 @@
           map[ds].ev.forEach(function (o) { if (!o.done) agenda.push({ d: ds, html: chip(TYPES[o.ev.type] ? TYPES[o.ev.type].cls : 'other', (TYPES[o.ev.type] || TYPES.OTHER).label) + ' ' + U.esc(o.ev.title) }); });
         });
 
+        var thisMonth = r.ym === today.slice(0, 7);
         box.innerHTML =
+          '<div class="cal-wrap"><div class="cal-main">' +
           '<div class="cal-head"><div class="cal-nav">' +
-          '<button class="btn sm ghost" data-nav="-1" aria-label="เดือนก่อน">' + I('chevronLeft') + '</button>' +
+          '<button class="icon-btn cal-nb" data-nav="-1" aria-label="เดือนก่อน">' + I('chevronLeft') + '</button>' +
           '<h3 class="card-title">' + TH_MONTH[cur.m - 1] + ' ' + (cur.y + 543) + '</h3>' +
-          '<button class="btn sm ghost" data-nav="1" aria-label="เดือนถัดไป">' + I('chevronRight') + '</button>' +
-          (r.ym !== today.slice(0, 7) ? '<button class="btn sm" data-nav="0">วันนี้</button>' : '') + '</div>' +
-          '<div class="cal-legend"><span><i class="task"></i>งานที่ต้องทำ</span><span><i class="clean"></i>ทำความสะอาดคลัง</span><span><i class="other"></i>อื่น ๆ</span><span><i class="due"></i>กำหนดส่งงานแพ็ก</span></div>' +
-          '<button class="btn sm primary" id="calAdd">' + I('plus') + ' เพิ่มกิจกรรม</button></div>' +
+          '<button class="icon-btn cal-nb" data-nav="1" aria-label="เดือนถัดไป">' + I('chevronRight') + '</button>' +
+          (thisMonth ? '' : '<button class="btn sm ghost" data-nav="0">วันนี้</button>') + '</div>' +
+          '<button class="btn sm primary" id="calAdd">' + I('plus') + '<span class="hide-s"> เพิ่ม</span></button></div>' +
           (err ? '<div class="db-empty muted small">โหลดกิจกรรมไม่ได้ — ' + U.esc(err.message) + ' <button class="btn sm ghost" id="calRetry">' + I('refresh') + ' ลองใหม่</button></div>' : '') +
           '<div class="cal-grid' + (events === null && !err ? ' loading' : '') + '">' + TH_DOW.map(function (w, i) { return '<div class="cal-dow' + (i === 0 || i === 6 ? ' we' : '') + '">' + w + '</div>'; }).join('') + cells.join('') + '</div>' +
-          (agenda.length ? '<div class="cal-agenda"><div class="db-sub-t">กำลังจะถึงในเดือนนี้</div>' + agenda.slice(0, 8).map(function (a) {
-            return '<button type="button" class="cal-ag" data-day="' + a.d + '"><span class="cal-ag-d">' + (+a.d.slice(8)) + ' ' + TH_MONTH[+a.d.slice(5, 7) - 1].slice(0, 3) + '.</span><span class="grow">' + a.html + '</span></button>';
-          }).join('') + (agenda.length > 8 ? '<div class="muted small" style="padding:4px 2px">และอีก ' + (agenda.length - 8) + ' รายการ</div>' : '') + '</div>' : '');
+          '<div class="cal-legend"><span><i class="task"></i>งาน</span><span><i class="clean"></i>ทำความสะอาด</span><span><i class="other"></i>อื่น ๆ</span><span><i class="due"></i>ส่งงานแพ็ก</span></div>' +
+          '</div><div class="cal-side"><div class="db-sub-t">' + (thisMonth ? 'กำลังจะถึง' : 'รายการเดือนนี้') + (agenda.length ? ' · ' + agenda.length : '') + '</div>' +
+          (agenda.length ? '<div class="cal-agenda">' + agenda.slice(0, 7).map(function (a) {
+            return '<button type="button" class="cal-ag" data-day="' + a.d + '"><span class="cal-ag-d"><b>' + (+a.d.slice(8)) + '</b><small>' + TH_MONTH[+a.d.slice(5, 7) - 1].slice(0, 3) + '.</small></span><span class="grow">' + a.html + '</span></button>';
+          }).join('') + (agenda.length > 7 ? '<div class="muted small cal-more">และอีก ' + (agenda.length - 7) + ' รายการ — กดวันที่ในปฏิทินเพื่อดู</div>' : '') + '</div>'
+            : '<div class="cal-none muted small">' + I('check') + ' ไม่มีกิจกรรมที่กำลังจะถึง</div>') +
+          '</div></div>';
 
         U.$$('[data-nav]', box).forEach(function (b) {
           b.onclick = function () {

@@ -2181,3 +2181,50 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 .du-k.add { color: #15803D; }
 
 .field[hidden] { display: none; }
+
+/* ===== 1.15.1 ปฏิทินแบบกะทัดรัด: ปฏิทินเล็ก + รายการด้านข้าง ===== */
+.db-cal { padding: 12px 14px; }
+.cal-wrap { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.cal-main { min-width: 0; }
+.cal-head { margin-bottom: 6px; gap: 6px; flex-wrap: nowrap; justify-content: space-between; }
+.cal-nav { gap: 2px; }
+.cal-nav .card-title { min-width: 118px; font-size: 14.5px; }
+.cal-nb { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; }
+.cal-nb svg { width: 16px; height: 16px; }
+.cal-head #calAdd { margin-left: 0; }
+.cal-grid { gap: 2px; }
+.cal-dow { font-size: 11px; padding: 0 0 2px; }
+.cal-cell { min-height: 0; height: 40px; border: 0; border-radius: 8px; background: transparent; padding: 3px 0 0; align-items: center; justify-content: flex-start; gap: 2px; }
+.cal-cell.out { border: 0; opacity: 0; }
+.cal-cell:hover:not(.out) { background: var(--bg, #F4F6FA); }
+.cal-cell.has:not(.today) { background: #F6F8FB; }
+.cal-cell.today { box-shadow: none; background: transparent; }
+.cal-d { align-self: center; font-size: 12.5px; font-weight: 600; line-height: 22px; min-width: 22px; text-align: center; }
+.cal-cell.today .cal-d { padding: 0; border-radius: 999px; }
+.cal-items { display: none; }
+.cal-dots { display: flex; justify-content: center; gap: 2px; height: 6px; }
+.cal-dots i { width: 5px; height: 5px; }
+.cal-legend { margin: 6px 0 0; gap: 8px; font-size: 11px; order: 0; width: auto; }
+.cal-legend i { width: 6px; height: 6px; }
+.cal-side { min-width: 0; border-left: 1px solid var(--border); padding-left: 16px; align-self: stretch; }
+.cal-side .db-sub-t { margin-top: 2px; }
+.cal-agenda { margin-top: 6px; gap: 2px; }
+.cal-ag { border: 0; background: transparent; box-shadow: none; padding: 5px 6px; gap: 10px; font-size: 13px; border-radius: 8px; }
+.cal-ag:hover { background: var(--bg, #F4F6FA); }
+.cal-ag-d { min-width: 34px; display: flex; flex-direction: column; align-items: center; line-height: 1.05; color: var(--primary); }
+.cal-ag-d b { font-size: 15px; }
+.cal-ag-d small { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.cal-ag .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-ag .cal-chip { font-size: 10.5px; padding: 0 5px; margin-right: 4px; }
+.cal-more { padding: 4px 6px; }
+.cal-none { display: flex; gap: 6px; align-items: center; padding: 10px 4px; }
+.cal-none svg { width: 14px; height: 14px; color: var(--success); }
+@media (max-width: 760px) {
+  .cal-wrap { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .cal-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 8px; }
+  .cal-cell { height: 38px; }
+}
+/* หน้าต่างคงเหลือรวมตามชื่อ */
+.modal .db-names-q { margin: 0 0 8px; width: 100%; }
+.modal .db-names-list { max-height: min(56vh, 520px); overflow: auto; margin: 0 -6px; }
+.modal .db-note { border-top: 1px solid var(--border); margin-top: 8px; padding: 10px 0 0; }

@@ -75,8 +75,25 @@
     return list.sort(function (a, b) { return b.items.length - a.items.length || a.name.localeCompare(b.name, 'th'); });
   }
 
-  function bindNames(view, groups) {
-    var listEl = U.$('#dbNamesList', view), q = U.$('#dbNamesQ', view), open = {};
+  /** คงเหลือรวมตามชื่อ + หน่วย — เปิดเป็นหน้าต่างจากการ์ด "รวมตามชื่อสินค้า" (ไม่กินพื้นที่หน้าภาพรวม) */
+  function bindNames(view, groups, nCodes, coLabel) {
+    var go = U.$('.db-names-go', view);
+    if (go) go.onclick = function () {
+      App.ui.modal({
+        title: 'คงเหลือจริงรวมตามชื่อสินค้า', wide: true,
+        subtitle: U.int(groups.length) + ' ชื่อ · จาก ' + U.int(nCodes) + ' รหัส · ' + U.esc(coLabel),
+        body: '<input class="input db-names-q" id="dbNamesQ" type="search" placeholder="ค้นหาชื่อสินค้า (ไทย / English)" autocomplete="off">' +
+          '<div class="db-list db-names-list" id="dbNamesList"></div>' +
+          '<div class="db-note">' + I('info') + '<span>หมายเหตุ: คำนวณจาก<b>ชื่อสินค้าและหน่วย</b> — รวมยอดคงเหลือของทุกรหัสที่ชื่อและหน่วยตรงกัน ไม่แยกตามรหัสสินค้า (หน่วยต่างกันแสดงแยกบรรทัด)</span></div>',
+        onOpen: function (m) {
+          m.el.addEventListener('click', function (e) { if (e.target.closest('.db-nm-d a')) m.close(); });
+          namesList(m.el, groups);
+        }
+      });
+    };
+  }
+  function namesList(root, groups) {
+    var listEl = U.$('#dbNamesList', root), q = U.$('#dbNamesQ', root), open = {};
     function draw() {
       var s = q.value.trim(), rows = groups;
       if (s) {
@@ -98,8 +115,7 @@
     }
     q.oninput = U.debounce ? U.debounce(draw, 120) : draw;
     draw();
-    var go = U.$('.db-names-go', view);
-    if (go) go.onclick = function () { U.$('#dbNames', view).scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(function () { q.focus({ preventScroll: true }); }, 400); };
+    if (window.matchMedia('(pointer:fine)').matches) setTimeout(function () { q.focus(); }, 60);
   }
 
   App.pages.dashboard = {
@@ -188,12 +204,6 @@
         }).join('') : '<div class="db-empty muted small">' + I('check') + ' ไม่มีสินค้าที่ต้องแจ้งเตือน</div>') + '</div></div>' +
 
         '<div class="db-side">' +
-        '<div class="card db-names" id="dbNames"><div class="card-head"><div><h3 class="card-title">คงเหลือจริงรวมตามชื่อสินค้า</h3>' +
-        '<div class="card-sub">' + U.int(groups.length) + ' ชื่อ · จาก ' + U.int(products.length) + ' รหัส · ' + U.esc(coLabel) + '</div></div></div>' +
-        '<input class="input db-names-q" id="dbNamesQ" type="search" placeholder="ค้นหาชื่อสินค้า (ไทย / English)" autocomplete="off">' +
-        '<div class="db-list db-names-list" id="dbNamesList"></div>' +
-        '<div class="db-note">' + I('info') + '<span>หมายเหตุ: คำนวณจาก<b>ชื่อสินค้าและหน่วย</b> — รวมยอดคงเหลือของทุกรหัสที่ชื่อและหน่วยตรงกัน ไม่แยกตามรหัสสินค้า (หน่วยต่างกันแสดงแยกบรรทัด)</span></div></div>' +
-
         '<div class="card"><div class="card-head"><div><h3 class="card-title">ธุรกรรมล่าสุด</h3></div>' +
         '<a class="btn sm" href="#/transactions">ทั้งหมด ' + I('chevronRight') + '</a></div><div class="db-list">' +
         (function () {
@@ -217,7 +227,7 @@
         el.onclick = go; el.onkeydown = function (e) { if (e.key === 'Enter') go(); };
       });
 
-      bindNames(view, groups);
+      bindNames(view, groups, products.length, coLabel);
       drawCharts({ d: d, series: series, all: all, companies: companies, co: co });
       var stopMods = mods(view, co);
       var stopCal = App.calendar ? App.calendar.mount(U.$('#dbCal', view), co) : function () {};
