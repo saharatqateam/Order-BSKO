@@ -2400,13 +2400,13 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 }
 /* ===== v1.16.15 — โลโก้เต็มพื้นที่หัวเมนู + หมวกซานต้า (1 ธ.ค. – 7 ม.ค.) แตะแล้วหิมะตก ===== */
 /* โลโก้กว้างเต็มหัวเมนู (เว้นขวาเล็กน้อยให้ปลายหมวกไม่ชนขอบ) ทั้งมือถือและคอม */
-.sidebar .brand.brand-img { display: block; padding: 8px 4px 14px 10px; }
-.brand.brand-img .logo-x { position: relative; display: block; width: 86%; max-width: none; }
+.sidebar .brand.brand-img { display: block; padding: 6px 7px 12px; }
+.brand.brand-img .logo-x { position: relative; display: block; width: 80%; max-width: none; margin: 0 auto; }
 .brand.brand-img .brand-link { display: block; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
 .brand.brand-img .brand-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 .sidebar .brand.brand-img .logo-x .bsko-logo { display: block; width: 100%; max-width: 100%; height: auto; }
-.xmas .sidebar .brand.brand-img { padding-top: 14px; }
-.xmas .sidebar .brand.brand-img .logo-x { width: 84%; margin-top: 11%; }
+.xmas .sidebar .brand.brand-img { padding-top: 2px; }
+.xmas .sidebar .brand.brand-img .logo-x { width: 77%; margin: 8% auto 0; }
 /* หมวก: ปุ่มแยกจากลิงก์โลโก้ (แตะหมวกไม่เปลี่ยนหน้า) */
 .brand.brand-img .xmas-hat { display: none; }
 .xmas .brand.brand-img .xmas-hat { display: block; position: absolute; left: 72.5%; top: -18%; width: 28%; padding: 0; margin: 0; border: 0; background: none; cursor: pointer;
