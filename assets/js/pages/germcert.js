@@ -91,9 +91,54 @@
   function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return u; } }
   /** รูปจาก Google Drive ผ่าน lh3 (อนุญาต CORS → นำไปสร้าง PDF ได้) */
   function photo(id, w) { return 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w' + (w || 1600); }
+  /** ดาวน์โหลดรูปครั้งเดียวต่อรูป → blob URL ในเครื่อง ใช้ซ้ำทั้งตัวอย่าง / PDF / พิมพ์
+      (ลดคำขอไป Google จนไม่โดนจำกัด 429 · blob เป็น same-origin → html2canvas ใส่รูปใน PDF ได้เสมอ) */
+  var PHOTOS = {};
+  function loadPhoto(id) {
+    var c = PHOTOS[id];
+    if (c && (c.url || c.p)) return c.p || Promise.resolve(c.url);
+    c = PHOTOS[id] = { url: '', failed: false, p: null };
+    var attempt = function (n) {
+      return fetch(photo(id, 1600), { mode: 'cors', credentials: 'omit' }).then(function (r) {
+        if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+        return r.blob();
+      }).catch(function (e) {
+        if (n >= 4) throw e;
+        return new Promise(function (r) { setTimeout(r, 1200 * Math.pow(2, n)); }).then(function () { return attempt(n + 1); });
+      });
+    };
+    c.p = attempt(0).then(function (b) { c.url = URL.createObjectURL(b); c.p = null; return c.url; },
+      function (e) { c.failed = true; c.p = null; delete PHOTOS[id].p; throw e; });
+    return c.p;
+  }
   function thumb(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 240); }
   function loadCo() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { return {}; } }
   function saveCo(all) { try { localStorage.setItem(STORE_KEY, JSON.stringify(all)); } catch (e) {} }
+  /** html2canvas วาดตัวอักษรบน canvas ของหน้าหลัก → ต้องโหลดฟอนต์ Sarabun ในหน้าหลักด้วย
+      (ไม่งั้น canvas ใช้ฟอนต์สำรองที่กว้างกว่า → คำชนกัน/ช่องว่างหาย) */
+  var FONT_URL = 'https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,400;0,600;0,700;0,800;1,600&display=swap';
+  var fontsP = null;
+  function topFonts() {
+    if (fontsP) return fontsP;
+    if (!document.getElementById('gcFonts')) {
+      var l = document.createElement('link'); l.id = 'gcFonts'; l.rel = 'stylesheet'; l.href = FONT_URL; document.head.appendChild(l);
+    }
+    var sample = 'กขคงabcABC0123';
+    var linkReady = new Promise(function (r) {
+      var l = document.getElementById('gcFonts');
+      if (l.sheet) return r();
+      l.addEventListener('load', r, { once: true }); l.addEventListener('error', r, { once: true }); setTimeout(r, 6000);
+    });
+    fontsP = linkReady.then(function () {
+      if (!document.fonts || !document.fonts.load) return;
+      return Promise.race([
+        Promise.all(['400', '600', '700', '800'].map(function (w) { return document.fonts.load(w + ' 16px Sarabun', sample); })
+          .concat([document.fonts.load('italic 600 16px Sarabun', sample)])),
+        new Promise(function (r) { setTimeout(r, 8000); })
+      ]);
+    }).catch(function () {});
+    return fontsP;
+  }
   function isTouchDevice() {
     var ua = navigator.userAgent || '';
     return /iPad|iPhone|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -141,7 +186,10 @@
     if (v.sig1on) sigs.push(sig(L.testedBy, v.sig1n, v.sig1p));
     if (v.sig2on) sigs.push(sig(L.approvedBy, v.sig2n, v.sig2p));
     var photos = pics.length ? '<div class="ph"><h2>' + L.photos + '</h2><div class="ph-g n' + pics.length + '">' + pics.map(function (id, k) {
-      return '<div class="cell' + (k ? '' : ' m') + '"><div class="fit"><img crossorigin="anonymous" onerror="gcRetry(this)" data-id="' + esc(id) + '" data-w="' + (k ? 1000 : 1600) + '" src="' + esc(photo(id, k ? 1000 : 1600)) + '" alt=""></div></div>';
+      var src = PHOTOS[id] && PHOTOS[id].url;   // รูปที่ดาวน์โหลดไว้แล้ว (blob ในเครื่อง) — ไม่โหลดซ้ำทุกครั้งที่แก้ไข
+      return '<div class="cell' + (k ? '' : ' m') + '"><div class="fit">' +
+        (src ? '<img src="' + esc(src) + '" alt="">' : '<div class="ph-wait">' + (PHOTOS[id] && PHOTOS[id].failed ? (th ? 'โหลดรูปไม่สำเร็จ' : 'Photo unavailable') : (th ? 'กำลังโหลดรูป…' : 'Loading photo…')) + '</div>') +
+        '</div></div>';
     }).join('') + '</div></div>' : '<div class="grow"></div>';
 
     var css =
@@ -175,6 +223,7 @@
       '.ph-g.n1{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
       '.ph-g.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
       '.ph-g.n3{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.ph-g.n3 .m{grid-row:1 / span 2}' +
+      '.ph-wait{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:' + soft + ';color:' + mute + ';font-size:9pt;border:.25mm dashed ' + line + ';border-radius:1mm}' +
       '.cell{position:relative;min-height:0;min-width:0}.fit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}' +
       '.fit img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border:.25mm solid ' + line + ';border-radius:1mm}' +
       '.rm{margin-top:3.5mm;font-size:8.8pt;line-height:1.45;white-space:pre-line;border-left:.8mm solid ' + line + ';padding:.5mm 0 .5mm 3mm}.rm b{font-weight:700}' +
@@ -190,7 +239,6 @@
     return '<!DOCTYPE html><html lang="' + v.lang + '"><head><meta charset="utf-8"><title>' + esc(v.certNo) + '</title>' +
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
       '<link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,400;0,600;0,700;0,800;1,600&display=swap" rel="stylesheet">' +
-      '<script>function gcRetry(im){var n=+(im.getAttribute("data-r")||0);if(n>=3)return;im.setAttribute("data-r",n+1);setTimeout(function(){im.src="https://lh3.googleusercontent.com/d/"+encodeURIComponent(im.getAttribute("data-id"))+"=w"+(+im.getAttribute("data-w")+n+1);},800*(n+1));}</script>' +
       '<style>' + css + '</style></head><body><div class="page"><div class="band"></div>' +
       '<div class="hd">' + (logo ? '<img src="' + esc(abs(logo)) + '" alt="">' : '') +
       '<div class="co"><div class="co-n">' + esc(v.coName) + '</div>' + (v.coAddr ? '<div class="co-a">' + esc(v.coAddr) + '</div>' : '') + '</div>' +
@@ -310,6 +358,25 @@
       clearTimeout(timer);
       timer = setTimeout(function () { timer = 0; if (frame) frame.srcdoc = docHtml(fields()); }, 180);
     }
+    /** โหลดรูปที่เลือกครั้งเดียว (เก็บเป็น blob) แล้ววาดตัวอย่างใหม่ */
+    function wantPhotos() {
+      v.pics.forEach(function (id) {
+        var had = PHOTOS[id] && PHOTOS[id].url;
+        if (!had) loadPhoto(id).then(preview, preview);
+      });
+    }
+    /** รอรูปที่เลือกทั้งหมด (สูงสุด 15 วินาที) — ถ้ามีรูปที่เพิ่งโหลดเสร็จ วาดตัวอย่างใหม่ทันที */
+    function waitPhotos() {
+      var before = v.pics.filter(function (id) { return PHOTOS[id] && PHOTOS[id].url; }).length;
+      var hadFail = v.pics.some(function (id) { return PHOTOS[id] && PHOTOS[id].failed; });
+      return Promise.race([
+        Promise.all(v.pics.map(function (id) { return loadPhoto(id).catch(function () {}); })),
+        new Promise(function (r) { setTimeout(r, hadFail ? 5000 : 15000); })
+      ]).then(function () {
+        var after = v.pics.filter(function (id) { return PHOTOS[id] && PHOTOS[id].url; }).length;
+        if (after !== before && frame) { clearTimeout(timer); timer = -1; }   // บังคับให้ ready() วาดใหม่ด้วย blob URL
+      });
+    }
     function scale() {
       var box = U.$('.gc-prev', m.el); if (!box || !frame) return;
       var cs = getComputedStyle(box), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
@@ -368,6 +435,7 @@
             v.pics.push(id);
           } else v.pics = v.pics.filter(function (x) { return x !== id; });
           cb.parentNode.classList.toggle('on', cb.checked);
+          if (cb.checked) wantPhotos();
           preview();
         };
       });
@@ -405,21 +473,46 @@
       });
     }
     /** สร้างไฟล์ PDF A4 (เต็มหน้า) จากเอกสารตัวอย่าง */
+    /** สำเนาเอกสารขนาดจริง (ไม่ถูกย่อ) นอกจอ — Safari (iPad/iPhone) วัดตำแหน่งตัวอักษรผิดถ้าวาดจากตัวอย่างที่ถูก scale */
+    function captureFrame() {
+      var f = document.createElement('iframe');
+      f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+      f.style.cssText = 'position:fixed;left:-20000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none;transform:none;zoom:1';
+      var fv = fields(), okPics = fv.pics.filter(function (id) { return PHOTOS[id] && PHOTOS[id].url; });
+      if (okPics.length < fv.pics.length) App.ui.toast('โหลดรูปไม่สำเร็จ ' + (fv.pics.length - okPics.length) + ' รูป — ไฟล์นี้จะไม่มีรูปนั้น ลองใหม่อีกครั้งภายหลัง', 'warn');
+      fv.pics = okPics;
+      var html = docHtml(fv).replace('</style>', 'body,.page{font-kerning:none;font-variant-ligatures:none;text-rendering:optimizeSpeed;-webkit-text-size-adjust:none;text-size-adjust:none}</style>');
+      return new Promise(function (resolve) {
+        f.addEventListener('load', function () { resolve(f); }, { once: true });
+        f.srcdoc = html; document.body.appendChild(f);
+      }).then(function (fr) {
+        var d = fr.contentDocument, imgs = Array.prototype.slice.call(d.images);
+        var wait = imgs.map(function (im) { return im.complete && im.naturalWidth ? null : new Promise(function (r) { im.addEventListener('load', r); setTimeout(r, 6000); }); }).filter(Boolean);
+        var fonts = d.fonts && d.fonts.ready ? d.fonts.ready : Promise.resolve();
+        return Promise.race([Promise.all(wait.concat([fonts])), new Promise(function (r) { setTimeout(r, 9000); })]).then(function () {
+          try { fr.contentWindow.fitName && fr.contentWindow.fitName(); } catch (e) {}
+          return new Promise(function (r) { setTimeout(function () { r(fr); }, 120); });   // ให้ฟอนต์จัดหน้าเสร็จ
+        });
+      });
+    }
     function makePdf() {
-      return Promise.all([U.loadScript(VENDOR[0]), U.loadScript(VENDOR[1])]).then(ready).then(function (d) {
-        var page = d.querySelector('.page');
+      var fr = null;
+      return Promise.all([U.loadScript(VENDOR[0]), U.loadScript(VENDOR[1]), topFonts(), waitPhotos()]).then(captureFrame).then(function (f) {
+        fr = f;
+        var page = f.contentDocument.querySelector('.page');
         return Promise.race([
-          window.html2canvas(page, { scale: 2.5, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 794, windowHeight: 1123 }),
+          window.html2canvas(page, { scale: 2.5, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 794, windowHeight: 1123, scrollX: 0, scrollY: 0 }),
           new Promise(function (_, j) { setTimeout(function () { j(new Error('ใช้เวลานานเกินไป กรุณาลองใหม่')); }, 45000); })
         ]);
       }).then(function (canvas) {
+        if (fr) { fr.remove(); fr = null; }
         var J = window.jspdf && window.jspdf.jsPDF;
         if (!J) throw new Error('โหลดตัวสร้าง PDF ไม่สำเร็จ');
         var pdf = new J({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
         pdf.setProperties({ title: v.certNo, subject: T[v.lang].title, creator: 'BSKO Warehouse' });
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
         return pdf;
-      });
+      }).catch(function (e) { if (fr) { fr.remove(); fr = null; } throw e; });
     }
     function fileName() { return String(v.certNo || 'certificate').replace(/[^\w.\-]+/g, '_') + '.pdf'; }
     function setBusy(btn, on, text) { busy = on; App.ui.btnBusy(btn, on, text); }
@@ -449,7 +542,7 @@
         return;
       }
       setBusy(btn, true, 'กำลังเตรียม…');
-      ready().then(function () {
+      waitPhotos().then(ready).then(function () {
         setBusy(btn, false);
         try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { App.ui.toast('พิมพ์ไม่สำเร็จ: ' + e.message, 'err'); }
       });
@@ -466,12 +559,13 @@
         U.$('.gc-form', m.el).innerHTML = formHtml();
         bindForm();
         frame.srcdoc = docHtml(fields());
+        wantPhotos();
         U.$('#gcPrint', m.el).onclick = doPrint;
         U.$('#gcPdf', m.el).onclick = doPdf;
         scale(); requestAnimationFrame(scale);
         if (window.ResizeObserver) { ro = new ResizeObserver(scale); ro.observe(U.$('.gc-prev', m.el)); } else window.addEventListener('resize', scale);
         // โหลดไลบรารี PDF ล่วงหน้าเบื้องหลัง
-        setTimeout(function () { U.loadScript(VENDOR[0]).catch(function () {}); U.loadScript(VENDOR[1]).catch(function () {}); }, 600);
+        setTimeout(function () { U.loadScript(VENDOR[0]).catch(function () {}); U.loadScript(VENDOR[1]).catch(function () {}); topFonts(); }, 600);
       },
       onClose: function () { clearTimeout(timer); if (ro) ro.disconnect(); window.removeEventListener('resize', scale); remember(); }
     });

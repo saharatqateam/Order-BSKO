@@ -16,7 +16,7 @@
   --success: #16A34A; --success-50: #EAF7EF;
   --warning: #F59E0B; --warning-50: #FEF5E6; --warning-700: #B45309;
   --danger: #DC2626;  --danger-50: #FDECEC;
-  --c-bsi: #2E3192; --c-ksi: #E9781E; --c-spk: #0B5A3A; --c-obi: #0596CF;
+  --c-bsi: #6CBF3F; --c-ksi: #E9781E; --c-spk: #0B5A3A; --c-obi: #0596CF;
   --radius: 12px; --radius-sm: 8px; --radius-lg: 16px;
   --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
   --shadow-lg: 0 12px 32px -8px rgba(16, 24, 40, .18), 0 4px 8px -4px rgba(16, 24, 40, .08);
@@ -626,7 +626,7 @@ body { background: linear-gradient(165deg, #EFF3F9 0%, #E4EAF2 55%, #E9EEF6 100%
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(40% 32% at 6% 4%, rgba(46, 49, 146, .15), transparent 70%),
+    radial-gradient(40% 32% at 6% 4%, rgba(108, 191, 63, .16), transparent 70%),
     radial-gradient(34% 28% at 98% 8%, rgba(233, 120, 30, .13), transparent 70%),
     radial-gradient(42% 34% at 92% 96%, rgba(5, 150, 207, .14), transparent 70%),
     radial-gradient(38% 30% at 4% 92%, rgba(11, 90, 58, .12), transparent 70%);
@@ -1373,7 +1373,7 @@ textarea.dp-ask { min-height: 96px; height: auto; padding: 10px 12px; line-heigh
 .dp-v-cap b { color: #fff; font-size: 14.5px; }
 .dp-viewer .icon-btn { background: rgba(255, 255, 255, .12); border-color: transparent; box-shadow: none; color: #fff; }
 .dp-v-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 56px; }
-.dp-v-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.dp-v-stage img { position: absolute; top: 0; bottom: 0; left: 56px; right: 56px; margin: auto; width: auto; height: auto; max-width: calc(100% - 112px); max-height: 100%; object-fit: contain; border-radius: 6px; }   /* absolute = ขนาดไม่เกินพื้นที่จริง (iPad Safari) */
 .dp-v-arr { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; color: #fff; background: rgba(255, 255, 255, .14); }
 .dp-v-arr.l { left: 8px; } .dp-v-arr.r { right: 8px; }
 .dp-v-load { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
@@ -1424,6 +1424,7 @@ textarea.dp-ask { min-height: 96px; height: auto; padding: 10px 12px; line-heigh
   .dp-stepper > div span { font-size: 10.5px; }
   .dp-mgr-row { grid-template-columns: minmax(0, 1fr); }
   .dp-v-stage { padding: 0 8px; }
+  .dp-v-stage img { left: 8px; right: 8px; max-width: calc(100% - 16px); }
   .dp-v-arr { display: none; }
 }
 
