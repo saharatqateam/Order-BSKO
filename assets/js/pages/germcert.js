@@ -39,31 +39,54 @@
     'Coriander': 'Coriandrum sativum L.', 'Kangkong': 'Ipomoea aquatica Forssk.', 'Lettuce': 'Lactuca sativa L.',
     'Celosia': 'Celosia argentea L.', 'Eggplant': 'Solanum melongena L.', 'Bitter Gourd': 'Momordica charantia L.'
   };
+  /** ชื่อวิทยาศาสตร์ตามหลักสากล (ICN): ตัวเอียงเฉพาะสกุล ชนิด และชื่อระดับต่ำกว่าชนิด
+   *  ตัวตรง: ชื่อผู้ตั้ง (L., (Thunb.) Matsum. & Nakai), คำบอกระดับ (subsp., var., f.), เครื่องหมาย ×, ชื่อพันธุ์ปลูก 'X' / Group
+   *  เช่น Brassica oleracea var. alboglabra (L.H.Bailey) Musil → <i>Brassica oleracea</i> var. <i>alboglabra</i> (L.H.Bailey) Musil */
+  var RANK = /^(subsp|ssp|var|subvar|f|forma|subf|convar|nothosubsp|nothovar|aff|cf)\.?$/i;
+  function sciHtml(s) {
+    var tk = String(s || '').trim().split(/\s+/).filter(Boolean), out = [], want = 'genus', cv = false;
+    tk.forEach(function (w) {
+      var it = false;
+      if (cv) { cv = false; }                                                    // ชื่อพันธุ์ปลูกหลัง cv. → ตัวตรง
+      else if (w === '×' || w === 'x' && want === 'epithet') { }                 // เครื่องหมายลูกผสม
+      else if (/^cv\.$/i.test(w)) cv = true;
+      else if (/^spp?\.$/i.test(w)) want = null;                                 // sp. / spp.
+      else if (RANK.test(w) && want !== 'genus') want = 'epithet';               // คำบอกระดับ → คำถัดไปเอียง
+      else if (want === 'genus' && /^×?[A-Z][a-zë-]+$/.test(w)) { it = true; want = 'epithet'; }
+      else if (want === 'epithet' && /^×?[a-zë][a-zë-]+$/.test(w)) { it = true; want = null; }
+      else want = null;                                                          // ชื่อผู้ตั้ง / & / ex / Group
+      out.push(it ? '<i>' + esc(w) + '</i>' : esc(w));
+    });
+    return out.join(' ').replace(/<\/i> <i>/g, ' ');
+  }
   var TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
   var EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+  /** ถ้อยคำบนใบรับรอง — ทางการ ตามรูปแบบรายงานผลวิเคราะห์เมล็ดพันธุ์สากล (ISTA-style) */
   var T = {
     en: {
-      title: 'SEED ANALYSIS CERTIFICATE', subtitle: 'Certificate of Seed Quality',
-      certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Sample Particulars', results: 'Analysis Results',
-      sci: 'Scientific Name', crop: 'Crop / Kind', variety: 'Variety', lot: 'Lot No.', qty: 'Certified Quantity', seeds: 'Seeds Tested',
-      testDate: 'Date of Testing', days: 'Test Duration', method: 'Germination Method', temp: 'Temperature', daysU: 'days',
-      phys: 'Physical Purity', gen: 'Genetic Purity', germ: 'Germination', germBreak: 'Germination Analysis (%)',
-      normal: 'Normal Seedlings', abnormal: 'Abnormal Seedlings', fresh: 'Fresh Ungerminated', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
-      photos: 'Test Photographs', remarks: 'Remarks', testedBy: 'Tested by', approvedBy: 'Approved by', date: 'Date',
-      foot: 'The results in this certificate relate only to the sample tested. This certificate shall not be reproduced except in full without written approval of the issuing company.',
+      title: 'SEED ANALYSIS CERTIFICATE', subtitle: 'Report on Seed Quality Analysis',
+      certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Sample Identification', results: 'Test Results',
+      statement: 'This is to certify that the seed sample identified below has been analysed by the issuing company, and that the results obtained are as follows.',
+      sci: 'Botanical Name', crop: 'Crop (Species)', variety: 'Variety / Cultivar', lot: 'Seed Lot No.', qty: 'Certified Quantity', seeds: 'Number of Seeds Tested',
+      testDate: 'Date of Test', days: 'Test Duration', method: 'Test Method', temp: 'Test Temperature', daysU: 'days',
+      phys: 'Physical Purity', gen: 'Genetic Purity', germ: 'Germination', germBreak: 'Germination Analysis — % by number of seeds',
+      normal: 'Normal Seedlings', abnormal: 'Abnormal Seedlings', fresh: 'Fresh Ungerminated Seeds', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
+      photos: 'Photographic Record of Test', remarks: 'Remarks', testedBy: 'Seed Analyst', approvedBy: 'Authorized Signatory', date: 'Date',
+      foot: 'The results stated in this certificate relate solely to the sample as received and tested. This certificate shall not be reproduced except in full without the written approval of the issuing company.',
       page: 'Page 1 of 1', method0: 'Between Paper (BP)'
     },
     th: {
       title: 'ใบรับรองคุณภาพเมล็ดพันธุ์', subtitle: 'Seed Analysis Certificate',
-      certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออก', sample: 'ข้อมูลตัวอย่าง', results: 'ผลการวิเคราะห์',
-      sci: 'ชื่อวิทยาศาสตร์', crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'Lot No.', qty: 'ปริมาณเมล็ดพันธุ์ที่รับรอง', seeds: 'จำนวนเมล็ดที่ทดสอบ',
-      testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ', method: 'วิธีทดสอบความงอก', temp: 'อุณหภูมิ', daysU: 'วัน',
-      phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', germ: 'ความงอก', germBreak: 'รายละเอียดการทดสอบความงอก (%)',
+      certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออกใบรับรอง', sample: 'รายละเอียดตัวอย่างเมล็ดพันธุ์', results: 'ผลการตรวจวิเคราะห์',
+      statement: 'บริษัทขอรับรองว่า ตัวอย่างเมล็ดพันธุ์ตามรายละเอียดด้านล่างนี้ ได้รับการตรวจวิเคราะห์คุณภาพแล้ว โดยมีผลการตรวจวิเคราะห์ดังต่อไปนี้',
+      sci: 'ชื่อวิทยาศาสตร์', crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'รุ่นเมล็ดพันธุ์ (Lot No.)', qty: 'ปริมาณที่รับรอง', seeds: 'จำนวนเมล็ดที่ใช้ทดสอบ',
+      testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ', method: 'วิธีการทดสอบ', temp: 'อุณหภูมิที่ใช้ทดสอบ', daysU: 'วัน',
+      phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', germ: 'ความงอก', germBreak: 'รายละเอียดผลการทดสอบความงอก — ร้อยละโดยจำนวนเมล็ด',
       normal: 'ต้นกล้าปกติ', abnormal: 'ต้นกล้าผิดปกติ', fresh: 'เมล็ดสดไม่งอก', hard: 'เมล็ดแข็ง', dead: 'เมล็ดตาย', total: 'รวม',
-      photos: 'ภาพประกอบผลการทดสอบ', remarks: 'หมายเหตุ', testedBy: 'ผู้ทดสอบ', approvedBy: 'ผู้อนุมัติ', date: 'วันที่',
-      foot: 'ผลการวิเคราะห์ในใบรับรองนี้ใช้เฉพาะกับตัวอย่างที่ทำการทดสอบเท่านั้น ห้ามคัดลอกหรือทำซ้ำบางส่วนโดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากบริษัทผู้ออกใบรับรอง',
-      page: 'หน้า 1 / 1', method0: 'เพาะบนกระดาษ (Between Paper)'
+      photos: 'ภาพบันทึกผลการทดสอบ', remarks: 'หมายเหตุ', testedBy: 'ผู้ตรวจวิเคราะห์', approvedBy: 'ผู้มีอำนาจลงนาม', date: 'วันที่',
+      foot: 'ผลการตรวจวิเคราะห์ในใบรับรองฉบับนี้ใช้รับรองเฉพาะตัวอย่างที่ได้รับและทำการทดสอบเท่านั้น ห้ามทำซ้ำหรือคัดลอกเพียงบางส่วน โดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากบริษัทผู้ออกใบรับรอง',
+      page: 'หน้า 1 จาก 1', method0: 'เพาะบนกระดาษ (Between Paper)'
     }
   };
 
@@ -144,32 +167,42 @@
     return /iPad|iPhone|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   }
 
-  /** เอกสาร A4 (HTML ทั้งหน้า) จากข้อมูลในฟอร์ม */
+  /** เอกสาร A4 (HTML ทั้งหน้า) จากข้อมูลในฟอร์ม — ดีไซน์ทางการ: กรอบเส้นคู่ · ลายน้ำโลโก้ · ข้อความยาวย่อให้อยู่บรรทัดเดียว */
   function docHtml(v) {
     var L = T[v.lang], color = U.coColor(v.co), logo = U.coLogoSrc(v.co), th = v.lang === 'th';
-    var ink = '#14213d', mute = '#5b6576', line = '#d5dbe3', soft = '#f4f6f9';
+    var ink = '#13203a', mute = '#5d6778', line = '#d3d9e2', soft = '#f5f7fa';
     var parts = [num(v.germ), num(v.abnormal), num(v.fresh), num(v.hard), num(v.dead)];
     var anyPart = parts.slice(1).some(function (x) { return x != null; });
     var total = Math.round(parts.reduce(function (a, x) { return a + (x || 0); }, 0) * 10) / 10;
     var pics = v.pics.slice(0, 3);
+    // data-fit="ขนาดตั้งต้น(pt)" → ย่อจนพอดีบรรทัดเดียว (ดู fitJs)
+    var F = function (pt) { return ' data-fit="' + pt + '"'; };
 
-    // ข้อมูลตัวอย่าง: คู่ (ป้าย, ค่า) แสดงเฉพาะที่กรอก · เรียง 2 คู่ต่อแถว
+    // รายละเอียดตัวอย่าง: ชื่อวิทยาศาสตร์เต็มแถว · ที่เหลือ 2 คู่ต่อแถว · แสดงเฉพาะช่องที่กรอก
+    var sciRow = v.sci ? '<tr><th>' + L.sci + '</th><td colspan="3"' + F(9.6) + '><span class="sci">' + sciHtml(v.sci) + '</span></td></tr>' : '';
     var info = [
-      [L.sci, v.sci ? '<i>' + esc(v.sci) + '</i>' : ''], [L.crop, esc(v.crop)],
-      [L.variety, esc(v.variety)], [L.lot, v.lot ? '<b class="mono">' + esc(v.lot) + '</b>' : ''],
-      [L.qty, esc(qtyTxt(v.qty, v.qtyUnit, v.lang))], [L.seeds, esc(v.seeds)],
+      [L.crop, esc(v.crop)], [L.variety, esc(v.variety)],
+      [L.lot, v.lot ? '<b class="mono">' + esc(v.lot) + '</b>' : ''], [L.qty, esc(qtyTxt(v.qty, v.qtyUnit, v.lang))],
       [L.testDate, v.testDate ? esc(fmtDate(v.testDate, v.lang)) : ''], [L.days, v.days ? esc(v.days) + ' ' + L.daysU : ''],
-      [L.method, esc(v.method)], [L.temp, esc(tempTxt(v.temp))]
+      [L.method, esc(v.method)], [L.temp, esc(tempTxt(v.temp))], [L.seeds, esc(v.seeds)]
     ].filter(function (p) { return p[1]; });
-    var infoRows = '';
-    for (var i = 0; i < info.length; i += 2) {
-      var a = info[i], b = info[i + 1];
-      infoRows += '<tr><th>' + a[0] + '</th><td' + (b ? '' : ' colspan="3"') + '>' + a[1] + '</td>' + (b ? '<th>' + b[0] + '</th><td>' + b[1] + '</td>' : '') + '</tr>';
-    }
-    // ผลการวิเคราะห์หลัก
+    // ค่าที่ยาวเกินครึ่งแถว (เช่นชื่อพันธุ์ยาว) → ได้แถวเต็มของตัวเอง เพื่อให้อยู่บรรทัดเดียวด้วยตัวอักษรขนาดปกติ
+    var plain = function (h) { return String(h).replace(/<[^>]*>/g, '').replace(/&[a-z#0-9]+;/gi, 'x'); };
+    var wide = function (p) { return plain(p[1]).length > (th ? 34 : 30); };
+    var row = function (a, b) {
+      return '<tr><th' + F(8.4) + '>' + a[0] + '</th><td' + (b ? '' : ' colspan="3"') + F(9.4) + '>' + a[1] + '</td>' +
+        (b ? '<th' + F(8.4) + '>' + b[0] + '</th><td' + F(9.4) + '>' + b[1] + '</td>' : '') + '</tr>';
+    };
+    var infoRows = sciRow, held = null;
+    info.forEach(function (p) {
+      if (wide(p)) { infoRows += row(p); return; }
+      if (held) { infoRows += row(held, p); held = null; } else held = p;
+    });
+    if (held) infoRows += row(held);
+    // ผลการตรวจวิเคราะห์หลัก
     var kpis = [[L.phys, v.purity], [L.gen, v.genPurity], [L.germ, v.germ]].filter(function (k) { return num(k[1]) != null; });
-    var kpiHtml = kpis.length ? '<div class="kpi" style="grid-template-columns:repeat(' + kpis.length + ',1fr)">' + kpis.map(function (k) {
-      return '<div><span>' + k[0] + '</span><b>' + pctTxt(k[1]) + '</b></div>';
+    var kpiHtml = kpis.length ? '<div class="kpi" style="grid-template-columns:repeat(' + kpis.length + ',minmax(0,1fr))">' + kpis.map(function (k) {
+      return '<div><span' + F(8.2) + '>' + k[0] + '</span><b>' + pctTxt(k[1]) + '</b></div>';
     }).join('') + '</div>' : '';
     var gb = [[L.normal, v.germ], [L.abnormal, v.abnormal], [L.fresh, v.fresh], [L.hard, v.hard], [L.dead, v.dead]];
     var germTbl = '<table class="gt"><caption>' + L.germBreak + '</caption><tr>' + gb.map(function (g) { return '<th>' + g[0] + '</th>'; }).join('') +
@@ -178,9 +211,9 @@
     // ผู้ลงนาม (เลือกแสดงได้)
     var sig = function (lbl, name, pos) {
       return '<div class="sig"><div class="sig-sp"></div><div class="sig-line"></div>' +
-        '<div class="sig-name">' + (name ? '(' + esc(name) + ')' : '(' + '&nbsp;'.repeat(44) + ')') + '</div>' +
-        (pos ? '<div class="sig-pos">' + esc(pos) + '</div>' : '') +
-        '<div class="sig-lbl">' + lbl + ' · ' + L.date + ' ' + esc(fmtDate(v.issueDate, v.lang)) + '</div></div>';
+        '<div class="sig-name"' + F(9.2) + '>' + (name ? '(' + esc(name) + ')' : '(' + '&nbsp;'.repeat(44) + ')') + '</div>' +
+        (pos ? '<div class="sig-pos"' + F(8.4) + '>' + esc(pos) + '</div>' : '') +
+        '<div class="sig-lbl"><b>' + lbl + '</b> · ' + L.date + ' ' + esc(fmtDate(v.issueDate, v.lang)) + '</div></div>';
     };
     var sigs = [];
     if (v.sig1on) sigs.push(sig(L.testedBy, v.sig1n, v.sig1p));
@@ -195,56 +228,78 @@
     var css =
       '@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
       'body{font-family:"Sarabun","Noto Sans Thai",sans-serif;color:' + ink + ';-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-font-smoothing:antialiased}' +
-      '.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:12mm 15mm 9mm;display:flex;flex-direction:column;position:relative;overflow:hidden}' +
-      '.page>*{flex:none}.grow{flex:1 1 0}' +
-      '.band{position:absolute;left:0;right:0;top:0;height:3mm;background:' + color + '}.band:after{content:"";position:absolute;left:0;right:0;top:3mm;height:.8mm;background:' + ink + '}' +
-      '.hd{display:flex;align-items:center;gap:4.5mm;padding:2mm 0 3.5mm}' +
-      '.hd img{width:19mm;height:19mm;object-fit:contain;flex:none}.co{flex:1 1 auto;min-width:0}' +
-      '.co-n{font-size:15pt;font-weight:800;line-height:1.15;color:' + ink + ';white-space:nowrap;letter-spacing:' + (th ? '0' : '.01em') + '}' +
-      '.co-a{font-size:8.2pt;color:' + mute + ';margin-top:1mm;white-space:pre-line;line-height:1.38}' +
-      '.meta{flex:none;border:.3mm solid ' + line + ';border-left:1.2mm solid ' + color + ';padding:2mm 3.5mm;font-size:8.4pt;min-width:50mm}' +
-      '.meta div{display:flex;justify-content:space-between;gap:4mm;padding:.5mm 0}.meta span{color:' + mute + '}.meta b{font-weight:700;color:' + ink + '}' +
-      '.ti{text-align:center;padding:3.2mm 0 2.8mm;border-top:.35mm solid ' + ink + ';border-bottom:.35mm solid ' + ink + ';margin-bottom:4.5mm}' +
-      '.ti h1{margin:0;font-size:' + (th ? '17pt' : '16pt') + ';letter-spacing:' + (th ? '.02em' : '.16em') + ';font-weight:800;color:' + ink + '}' +
-      '.ti p{margin:.6mm 0 0;font-size:8.8pt;color:' + mute + ';letter-spacing:.12em;text-transform:uppercase}' +
-      'h2{font-size:9.6pt;margin:0 0 1.8mm;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:' + ink + ';display:flex;align-items:center;gap:2mm}' +
-      'h2:before{content:"";width:2.4mm;height:2.4mm;background:' + color + ';display:inline-block}' +
-      'table{width:100%;border-collapse:collapse}' +
-      '.info{font-size:9pt;border:.3mm solid ' + line + '}.info th{background:' + soft + ';text-align:left;font-weight:600;color:' + mute + ';width:21%;padding:1.5mm 2.5mm;border:.2mm solid ' + line + ';vertical-align:top}' +
-      '.info td{padding:1.5mm 2.5mm;border:.2mm solid ' + line + ';font-weight:600;width:29%}.info i{font-weight:600}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:9.4pt}' +
-      '.sec{margin-top:4.5mm}' +
-      '.kpi{display:grid;gap:0;border:.3mm solid ' + line + ';margin-bottom:2.5mm}.kpi div{padding:2.4mm 4mm;border-right:.3mm solid ' + line + ';border-top:1mm solid ' + color + '}.kpi div:last-child{border-right:0}' +
-      '.kpi span{display:block;font-size:8.2pt;color:' + mute + ';font-weight:600;letter-spacing:.02em}.kpi b{display:block;font-size:19pt;font-weight:800;line-height:1.15;color:' + ink + '}' +
-      '.gt{font-size:8.6pt;border:.3mm solid ' + line + ';table-layout:fixed}.gt caption{text-align:left;font-size:8.2pt;color:' + mute + ';font-weight:600;padding-bottom:1mm}' +
-      '.gt th{background:' + soft + ';font-weight:600;color:' + mute + ';padding:1.4mm 1.5mm;border:.2mm solid ' + line + ';text-align:center;line-height:1.25}' +
-      '.gt td{padding:1.6mm 1.5mm;border:.2mm solid ' + line + ';text-align:center;font-weight:700;font-size:10pt}.gt td.main{color:' + ink + ';background:#fbfcfd}.gt .tot{background:' + soft + '}' +
-      '.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:4.5mm;overflow:hidden}' +
+      '.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:13mm 15mm 10mm;display:flex;flex-direction:column;position:relative;overflow:hidden}' +
+      '.page>*{flex:none;position:relative}.grow{flex:1 1 0}' +
+      // กรอบเส้นคู่ (สีบริษัท + เส้นบาง) และแถบสีบนสุด
+      '.frame{position:absolute!important;left:6mm;right:6mm;top:6mm;bottom:6mm;border:.55mm solid ' + color + '}' +
+      '.frame:after{content:"";position:absolute;left:1.1mm;right:1.1mm;top:1.1mm;bottom:1.1mm;border:.2mm solid ' + ink + ';opacity:.55}' +
+      '.wm{position:absolute!important;left:50mm;top:100mm;width:110mm;height:110mm;object-fit:contain;opacity:.04}' +
+      // หัวเอกสาร
+      '.hd{display:flex;align-items:center;gap:4.5mm;padding:1mm 0 3.6mm;border-bottom:.25mm solid ' + line + '}' +
+      '.hd .lg{width:18mm;height:18mm;object-fit:contain;flex:none}.co{flex:1 1 auto;min-width:0}' +
+      '.co-n{font-size:15pt;font-weight:800;line-height:1.15;color:' + ink + ';white-space:nowrap;overflow:hidden;letter-spacing:' + (th ? '0' : '.015em') + '}' +
+      '.co-a{font-size:8pt;color:' + mute + ';margin-top:1mm;white-space:pre-line;line-height:1.4}' +
+      '.meta{flex:none;width:54mm;border-left:.25mm solid ' + line + ';padding:.5mm 0 .5mm 4mm;font-size:8.2pt}' +
+      '.meta div{padding:.6mm 0}.meta span{display:block;color:' + mute + ';font-size:6.9pt;font-weight:700;letter-spacing:.09em;text-transform:uppercase;line-height:1.2}' +
+      '.meta b{display:block;font-weight:800;color:' + ink + ';font-size:10pt;white-space:nowrap;overflow:hidden;line-height:1.3}.meta b.c{color:' + color + '}' +
+      // ชื่อเอกสาร + เครื่องประดับเส้น
+      '.ti{text-align:center;padding:5mm 0 3.2mm}' +
+      '.ti h1{margin:0;font-size:' + (th ? '19pt' : '17.5pt') + ';letter-spacing:' + (th ? '.03em' : '.2em') + ';font-weight:800;color:' + ink + ';line-height:1.2' + (th ? '' : ';padding-left:.2em') + '}' +
+      '.orn{display:flex;align-items:center;justify-content:center;gap:2.2mm;margin:2mm auto 1.6mm;width:78mm}' +
+      '.orn i{flex:1;height:.3mm;background:' + color + '}.orn s{width:1.8mm;height:1.8mm;background:' + color + ';transform:rotate(45deg);flex:none}' +
+      '.ti p{margin:0;font-size:8.6pt;color:' + mute + ';letter-spacing:.2em;text-transform:uppercase;padding-left:.2em}' +
+      '.stm{font-size:8.8pt;color:' + mute + ';text-align:center;line-height:1.5;margin:0 8mm 4.2mm;text-wrap:balance}' +
+      // หัวข้อส่วน: ตัวพิมพ์ใหญ่ห่าง + เส้นยาวถึงขอบ
+      'h2{font-size:8.8pt;margin:0 0 1.8mm;font-weight:800;letter-spacing:' + (th ? '.02em' : '.12em') + ';text-transform:uppercase;color:' + ink + ';display:flex;align-items:center;gap:2.4mm;white-space:nowrap}' +
+      'h2:before{content:"";width:1.6mm;height:1.6mm;background:' + color + ';transform:rotate(45deg);flex:none;margin-left:.4mm}' +
+      'h2:after{content:"";flex:1;height:.2mm;background:' + line + '}' +
+      'table{width:100%;border-collapse:collapse;table-layout:fixed}' +
+      '.info{font-size:9.4pt;border-top:.45mm solid ' + ink + ';border-bottom:.45mm solid ' + ink + '}' +
+      '.info th{text-align:left;font-weight:600;color:' + mute + ';padding:1.7mm 2.6mm;border-bottom:.2mm solid ' + line + ';font-size:8.4pt;background:' + soft + '}' +
+      '.info td{padding:1.7mm 2.6mm;border-bottom:.2mm solid ' + line + ';font-weight:600}' +
+      '.info tr:last-child th,.info tr:last-child td{border-bottom:0}' +
+      '[data-fit]{white-space:nowrap;overflow:hidden}.fit-wrap{white-space:normal!important}' +
+      '.sci{font-weight:600}.sci i{font-weight:600}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.98em;letter-spacing:.02em}' +
+      '.sec{margin-top:4.6mm}' +
+      '.kpi{display:grid;gap:2.5mm;margin-bottom:3mm}.kpi div{padding:2.4mm 3.6mm 2.2mm;border:.25mm solid ' + line + ';border-top:.9mm solid ' + color + ';background:#fff;min-width:0}' +
+      '.kpi span{display:block;font-size:8.2pt;color:' + mute + ';font-weight:700;letter-spacing:' + (th ? '0' : '.06em') + ';text-transform:uppercase}' +
+      '.kpi b{display:block;font-size:21pt;font-weight:800;line-height:1.12;color:' + ink + ';letter-spacing:-.01em}' +
+      '.gt{font-size:8.4pt;border-top:.45mm solid ' + ink + ';border-bottom:.45mm solid ' + ink + '}' +
+      '.gt caption{text-align:left;font-size:7.8pt;color:' + mute + ';font-weight:600;padding-bottom:1.2mm;letter-spacing:.02em}' +
+      '.gt th{background:' + soft + ';font-weight:600;color:' + mute + ';padding:1.5mm 1.4mm;border-bottom:.2mm solid ' + line + ';border-left:.2mm solid ' + line + ';text-align:center;line-height:1.25;vertical-align:middle}' +
+      '.gt td{padding:1.7mm 1.4mm;border-left:.2mm solid ' + line + ';text-align:center;font-weight:700;font-size:10.4pt}' +
+      '.gt th:first-child,.gt td:first-child{border-left:0}.gt td.main{color:' + color + '}.gt .tot{background:' + soft + '}' +
+      '.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:4.6mm;overflow:hidden}' +
       '.ph-g{flex:1 1 0;min-height:0;display:grid;gap:3mm}' +
       '.ph-g.n1{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
       '.ph-g.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
       '.ph-g.n3{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.ph-g.n3 .m{grid-row:1 / span 2}' +
-      '.ph-wait{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:' + soft + ';color:' + mute + ';font-size:9pt;border:.25mm dashed ' + line + ';border-radius:1mm}' +
+      '.ph-wait{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:' + soft + ';color:' + mute + ';font-size:9pt;border:.25mm dashed ' + line + '}' +
       '.cell{position:relative;min-height:0;min-width:0}.fit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}' +
-      '.fit img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border:.25mm solid ' + line + ';border-radius:1mm}' +
-      '.rm{margin-top:3.5mm;font-size:8.8pt;line-height:1.45;white-space:pre-line;border-left:.8mm solid ' + line + ';padding:.5mm 0 .5mm 3mm}.rm b{font-weight:700}' +
-      '.sigs{display:flex;justify-content:' + (sigs.length > 1 ? 'space-between' : 'flex-end') + ';gap:14mm;margin-top:4.5mm;text-align:center;font-size:8.8pt}' +
-      '.sig{width:72mm}.sig-sp{height:12mm}.sig-line{border-top:.25mm solid #6b7486;margin:0 4mm}' +
-      '.sig-name{margin-top:1.4mm;font-weight:700}.sig-pos{color:' + mute + '}.sig-lbl{color:' + mute + ';font-size:8pt;margin-top:.4mm}' +
-      '.ft{margin-top:4mm;padding-top:2mm;border-top:.25mm solid ' + line + ';font-size:6.9pt;color:#717b8b;display:flex;justify-content:space-between;gap:6mm;line-height:1.4}' +
-      '.ft .r{white-space:nowrap;text-align:right}' +
+      '.fit img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border:.25mm solid ' + line + ';padding:.8mm;background:#fff}' +
+      '.rm{margin-top:3.6mm;font-size:8.8pt;line-height:1.45;white-space:pre-line;border-left:.8mm solid ' + color + ';padding:.6mm 0 .6mm 3mm;background:' + soft + '}.rm b{font-weight:700}' +
+      '.sigs{display:flex;justify-content:' + (sigs.length > 1 ? 'space-between' : 'flex-end') + ';gap:14mm;margin-top:4.6mm;text-align:center;font-size:8.8pt}' +
+      '.sig{width:70mm;min-width:0}.sig-sp{height:13mm}.sig-line{border-top:.25mm solid ' + ink + ';margin:0 3mm}' +
+      '.sig-name{margin-top:1.4mm;font-weight:700}.sig-pos{color:' + mute + '}.sig-lbl{color:' + mute + ';font-size:7.8pt;margin-top:.5mm}.sig-lbl b{color:' + ink + ';font-weight:700}' +
+      '.ft{margin-top:4mm;padding-top:2.2mm;border-top:.25mm solid ' + line + ';font-size:6.8pt;color:#6f7889;display:flex;justify-content:space-between;align-items:flex-end;gap:6mm;line-height:1.45}' +
+      '.ft .r{white-space:nowrap;text-align:right;font-weight:700;color:' + mute + '}' +
       '@media print{.page{margin:0}}';
-    // ชื่อบริษัทต้องอยู่บรรทัดเดียวเสมอ → ย่อขนาดตัวอักษรจนพอดีความกว้าง
-    var fitJs = 'function fitName(){var n=document.querySelector(".co-n");if(!n)return;var s=15;n.style.fontSize=s+"pt";while(n.scrollWidth>n.clientWidth+1&&s>9){s-=.25;n.style.fontSize=s+"pt";}}' +
+    // ข้อความที่ต้องอยู่บรรทัดเดียว: ย่อตัวอักษรทีละน้อยจนพอดีความกว้าง (ไม่เล็กกว่า 72%) · ถ้ายังยาวเกิน → ยอมขึ้นบรรทัดใหม่แทนการตัดทิ้ง
+    var fitJs = 'function fitOne(n,s){var m=s*.72;n.classList.remove("fit-wrap");n.style.fontSize=s+"pt";while(n.scrollWidth>n.clientWidth+1&&s>m){s-=.2;n.style.fontSize=s+"pt";}if(n.scrollWidth>n.clientWidth+1)n.classList.add("fit-wrap");}' +
+      'function fitName(){var c=document.querySelector(".co-n");if(c)fitOne(c,15);document.querySelectorAll(".meta b").forEach(function(n){fitOne(n,10);});' +
+      'document.querySelectorAll("[data-fit]").forEach(function(n){fitOne(n,parseFloat(n.getAttribute("data-fit")));});}' +
       'fitName();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitName);window.addEventListener("load",fitName);';
     return '<!DOCTYPE html><html lang="' + v.lang + '"><head><meta charset="utf-8"><title>' + esc(v.certNo) + '</title>' +
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,400;0,600;0,700;0,800;1,600&display=swap" rel="stylesheet">' +
-      '<style>' + css + '</style></head><body><div class="page"><div class="band"></div>' +
-      '<div class="hd">' + (logo ? '<img src="' + esc(abs(logo)) + '" alt="">' : '') +
+      '<link href="' + FONT_URL + '" rel="stylesheet">' +
+      '<style>' + css + '</style></head><body><div class="page"><div class="frame"></div>' +
+      (logo ? '<img class="wm" src="' + esc(abs(logo)) + '" alt="">' : '') +
+      '<div class="hd">' + (logo ? '<img class="lg" src="' + esc(abs(logo)) + '" alt="">' : '') +
       '<div class="co"><div class="co-n">' + esc(v.coName) + '</div>' + (v.coAddr ? '<div class="co-a">' + esc(v.coAddr) + '</div>' : '') + '</div>' +
-      '<div class="meta"><div><span>' + L.certNo + '</span><b>' + esc(v.certNo) + '</b></div><div><span>' + L.issued + '</span><b>' + esc(fmtDate(v.issueDate, v.lang)) + '</b></div></div></div>' +
-      '<div class="ti"><h1>' + L.title + '</h1><p>' + L.subtitle + '</p></div>' +
-      '<h2>' + L.sample + '</h2><table class="info">' + infoRows + '</table>' +
+      '<div class="meta"><div><span>' + L.certNo + '</span><b class="c">' + esc(v.certNo) + '</b></div><div><span>' + L.issued + '</span><b>' + esc(fmtDate(v.issueDate, v.lang)) + '</b></div></div></div>' +
+      '<div class="ti"><h1>' + L.title + '</h1><div class="orn"><i></i><s></s><i></i></div><p>' + L.subtitle + '</p></div>' +
+      '<div class="stm">' + L.statement + '</div>' +
+      '<h2>' + L.sample + '</h2><table class="info"><colgroup><col style="width:19%"><col style="width:31%"><col style="width:20%"><col style="width:30%"></colgroup>' + infoRows + '</table>' +
       '<div class="sec"><h2>' + L.results + '</h2>' + kpiHtml + germTbl + '</div>' +
       photos +
       (v.remarks ? '<div class="rm"><b>' + L.remarks + ':</b> ' + esc(v.remarks) + '</div>' : '') +
@@ -315,7 +370,7 @@
         inp('gcCertNo', 'เลขที่ใบรับรอง (รันตามวันที่ทดสอบ + ลำดับ)', f.certNo, ' maxlength="40"') + inp('gcIssue', 'วันที่ออก', f.issueDate, ' type="date"') +
         '</div>' +
         '<div class="gc-sec">ข้อมูลตัวอย่าง</div><div class="form-grid">' +
-        inp('gcSci', 'ชื่อวิทยาศาสตร์', f.sci, ' maxlength="120" placeholder="เช่น Cucumis sativus L."', 'full') +
+        inp('gcSci', 'ชื่อวิทยาศาสตร์ — ระบบจัดตัวเอียงตามหลักสากลให้อัตโนมัติ', f.sci, ' maxlength="120" placeholder="เช่น Cucumis sativus L."', 'full') +
         inp('gcCrop', 'ชนิดพืช (' + lg + ')', f.crop, ' maxlength="80"') + inp('gcVariety', 'พันธุ์', f.variety, ' maxlength="120"') +
         inp('gcLot', 'Lot No.', f.lot, ' maxlength="40"') + inp('gcTest', 'วันที่ทดสอบ', f.testDate, ' type="date"') +
         '<div class="field full"><label for="gcQty">ปริมาณที่รับรอง (น้ำหนัก หรือ จำนวนเมล็ด)</label><div class="gc-qty"><input class="input" id="gcQty" value="' + esc(f.qty) + '" inputmode="decimal" maxlength="14" placeholder="เช่น 1250 · เว้นว่าง = ไม่แสดง"><div class="gc-seg" id="gcQtyU">' +
