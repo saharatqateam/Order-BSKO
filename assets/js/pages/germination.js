@@ -255,7 +255,12 @@
       if (cb) cb.onclick = function () {
         var x = list[idx], sp = x.sp || species(x.crop);
         if (!App.germCert) return App.ui.toast('โหลดตัวออกใบรับรองไม่สำเร็จ กรุณารีเฟรชหน้า', 'err');
-        App.germCert.open(x, { species: sp, th: TH[sp] || '' });
+        // ลำดับการทดสอบในวันเดียวกัน (ตามลำดับแถวใน Germ App) → ใช้รันเลขที่ใบรับรอง
+        var key = function (r) { return String(r.id || '').split('-').map(function (n) { return ('00000' + n).slice(-6); }).join('-'); };
+        var same = ((cache && cache.rows) || list).filter(function (r) { return r.date && r.date === x.date; })
+          .sort(function (a, b) { return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0; });
+        var seq = Math.max(1, same.indexOf(x) + 1);
+        App.germCert.open(x, { species: sp, th: TH[sp] || '', seq: seq });
       };
       U.$$('.gt-stage [data-nav]', m.el).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); go(+b.getAttribute('data-nav')); }; });
       var st = U.$('.gt-stage', m.el); if (!st || !multi) return;

@@ -11,8 +11,41 @@
     { id: 'CONVERSION', t: 'PD-PI Conversion', d: 'การแปลงสินค้า: ตัดต้นทาง (PD) → รับเข้าปลายทาง (PI)', icon: 'swap', range: true },
     { id: 'LOW_STOCK', t: 'Low Stock', d: 'สินค้าใกล้หมดและหมดสต๊อก ณ ปัจจุบัน', icon: 'alert', range: false },
     { id: 'COMPANY', t: 'Company Inventory', d: 'สรุปตามบริษัท × ประเภทสินค้า', icon: 'building', range: true },
-    { id: 'LOTS', t: 'Stock by Lot', d: 'คงเหลือแยกตาม Lot · ชนิด · สายพันธุ์ · วันที่รับเข้า', icon: 'layers', range: true }
+    { id: 'LOTS', t: 'Stock by Lot', d: 'คงเหลือแยกตาม Lot · ชนิด · สายพันธุ์ · วันที่รับเข้า', icon: 'layers', range: true },
+    { id: 'PACK_USAGE', t: 'Pack Usage Summary', d: 'สรุปการใช้สินค้าในงานแพ็ก (บันทึกการใช้สินค้า) รวมตามสินค้า', icon: 'clipboard', range: true, pack: true },
+    { id: 'PACK_USAGE_LOG', t: 'Pack Usage Log', d: 'รายการบันทึกการใช้ / เพิ่มสินค้าในงานแพ็ก ทุกบรรทัด พร้อมผู้บันทึกและสถานะตรวจ', icon: 'history', range: true, pack: true }
   ];
+  /** รายงานงานแพ็ก: ดึงจากระบบกระจายงาน (บันทึกข้อมูลเท่านั้น ไม่ตัดสต๊อก) — ต้องเข้าสู่ระบบงานแพ็กในเครื่องนี้ */
+  function packReport(type, company, from, to) {
+    var D = App.dispatch;
+    if (!D || !D.token) return Promise.reject(new Error('รายงานงานแพ็กต้องเข้าสู่ระบบงานแพ็กก่อน — เปิดเมนู "งานแพ็ก" แล้วเข้าสู่ระบบ จากนั้นกลับมาที่หน้านี้'));
+    var t = U.ymd();
+    return D.call('listUsage', { dateFrom: from || '2000-01-01', dateTo: to || t, company: company === 'ALL' ? '' : company }, { timeout: 60000 }).then(function (r) {
+      var kindTh = function (k) { return k === 'ADD' ? 'เพิ่ม (+)' : 'ใช้ (−)'; };
+      var co = company === 'ALL' ? 'ทุกบริษัท' : ((S.companies().filter(function (c) { return c.code === company; })[0] || {}).name || company);
+      var base = { meta: { generatedAt: new Date().toLocaleString('th-TH'), companyName: co, from: r.dateFrom, to: r.dateTo } };
+      if (type === 'PACK_USAGE') {
+        var tot = (r.totals || []).slice().sort(function (a, b) {
+          return a.company !== b.company ? (a.company < b.company ? -1 : 1) : a.kind !== b.kind ? (a.kind === 'USE' ? -1 : 1) : (a.code < b.code ? -1 : 1);
+        });
+        return Object.assign(base, {
+          title: 'Pack Usage Summary (สรุปการใช้สินค้าในงานแพ็ก)',
+          columns: ['Company', 'ประเภท', 'Product Code', 'Product Name', 'จำนวนรวม', 'หน่วย', 'จำนวนบันทึก', 'รอตรวจ'],
+          rows: tot.map(function (x) { return [x.company, kindTh(x.kind), x.code, x.name, x.qty, x.unit, x.lines, x.pending]; }),
+          groupBy: 0
+        });
+      }
+      if (r.matched > (r.rows || []).length) App.ui.toast('แสดง ' + r.rows.length + ' จาก ' + r.matched + ' รายการ — กรุณาเลือกช่วงวันที่ให้สั้นลง', 'warn');
+      return Object.assign(base, {
+        title: 'Pack Usage Log (บันทึกการใช้สินค้าในงานแพ็ก)',
+        columns: ['Company', 'วันที่เวลา', 'ประเภท', 'Product Code', 'Product Name', 'Lot', 'จำนวน', 'หน่วย', 'ลูกค้า / งาน', 'ผู้บันทึก', 'สถานะ', 'ผู้ตรวจ', 'หมายเหตุ'],
+        rows: (r.rows || []).slice().sort(function (a, b) { return a.company !== b.company ? (a.company < b.company ? -1 : 1) : (a.at < b.at ? -1 : 1); }).map(function (u) {
+          return [u.company, u.at, kindTh(u.kind), u.code, u.name, u.lot, u.qty, u.unit, u.customer || u.taskId || '', u.empName, u.status + (u.voidReason ? ' — ' + u.voidReason : ''), u.checkedBy, u.note];
+        }),
+        groupBy: 0
+      });
+    });
+  }
   var DOC_REPORTS = ['BY_DOC', 'STOCK_IN', 'STOCK_OUT', 'TRANSACTIONS'];   // รายงานที่กรองตามวัตถุประสงค์ได้
   var f = { type: 'BALANCE', company: null, from: '', to: '', doc: '' };
 
@@ -75,6 +108,7 @@
         if (last) return Promise.resolve(last);
         var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
         var doc = DOC_REPORTS.indexOf(f.type) >= 0 ? f.doc : '';
+        if (t.pack) return packReport(f.type, f.company, f.from, f.to).then(function (r) { last = r; return r; });
         return App.api.call('getReport', { type: f.type, company: f.company, from: t.range ? f.from : '', to: t.range ? f.to : '', docType: doc }).then(function (r) {
           last = {
             title: r.title + (r.docTypeName ? ' — ' + r.docTypeName : ''), columns: r.columns, rows: r.rows, groupBy: r.columns.indexOf('Company'),

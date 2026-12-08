@@ -1,12 +1,14 @@
-/* ใบรับรองผลการทดสอบความงอก (Germination Test Certificate) — ภาษาไทย / อังกฤษ
+/* ใบรับรองคุณภาพเมล็ดพันธุ์ (Seed Analysis Certificate) — ภาษาไทย / อังกฤษ
    - เปิดจากหน้ารายละเอียดผลความงอก → เลือกบริษัท · ภาษา · แก้ไขข้อมูลได้ทุกช่อง (ไม่แก้ข้อมูลต้นทางใน Germ App)
-   - ตัวอย่าง A4 แบบสด · พิมพ์ / บันทึก PDF ได้ 1 หน้าพอดี (รูปย่อขนาดอัตโนมัติให้อยู่ในหน้าเดียว)
-   - จำข้อมูลบริษัท (ชื่อ ที่อยู่ ผู้ลงนาม) แยกตามบริษัท/ภาษาไว้ในเครื่อง ไม่ต้องกรอกซ้ำ */
+   - ตัวอย่าง A4 แบบสด · บันทึก PDF (ไฟล์ A4 เต็มหน้า) · พิมพ์ได้ 1 หน้าพอดี
+   - มือถือ / iPad: ปุ่มพิมพ์จะเปิดไฟล์ PDF ก่อน → พิมพ์เต็มขอบกระดาษ ไม่มีลิงก์/หัวกระดาษของเบราว์เซอร์
+   - เลขที่ใบรับรอง: บริษัท-SA-ปีเดือนวันที่ทดสอบ-ลำดับการทดสอบในวันนั้น (เช่น BSI-SA-261126-03) */
 (function (App) {
   'use strict';
   var U = App.util, I = App.icon, S = App.store;
   var CERT_COS = ['BSI', 'KSI', 'SPK', 'OBI'];          // บริษัทที่ออกใบรับรองได้ (มีนิติบุคคล + โลโก้)
   var STORE_KEY = 'gcCompany';
+  var VENDOR = ['assets/vendor/html2canvas.min.js', 'assets/vendor/jspdf.umd.min.js'];   // ไลบรารีสร้าง PDF (เก็บในเว็บเอง ไม่พึ่ง CDN)
   /** ชื่อนิติบุคคล + ที่อยู่ + เลขผู้เสียภาษี ของบริษัทผู้ออกใบรับรอง (เลือกบริษัท → เติมให้อัตโนมัติ) */
   var CO_INFO = {
     BSI: {
@@ -26,35 +28,42 @@
       en: { name: 'ORBI BIOSCIENCE CO., LTD.', addr: '46/111 Kubon 41, Samwa Tawan Tok, Khlong Sam Wa, Bangkok 10510, Thailand\nTel. +668117008383 · Tax ID 0105566033813' }
     }
   };
+  /** ชื่อวิทยาศาสตร์ตั้งต้นตามชนิดพืช (แก้ไขได้ในฟอร์ม) */
+  var SCI = {
+    'Sweet Corn': 'Zea mays L.', 'Waxy Corn': 'Zea mays L.', 'Baby Corn': 'Zea mays L.',
+    'Hot Pepper': 'Capsicum annuum L.', 'Jalapeño': 'Capsicum annuum L.', 'Yard Long Bean': 'Vigna unguiculata subsp. sesquipedalis (L.) Verdc.',
+    'Chinese Kale': 'Brassica oleracea var. alboglabra (L.H.Bailey) Musil', 'Watermelon': 'Citrullus lanatus (Thunb.) Matsum. & Nakai',
+    'Melon': 'Cucumis melo L.', 'Cucumber': 'Cucumis sativus L.', 'Marigold': 'Tagetes erecta L.', 'Shallot': 'Allium cepa var. aggregatum G.Don',
+    'Okra': 'Abelmoschus esculentus (L.) Moench', 'Tomato': 'Solanum lycopersicum L.', 'Pumpkin': 'Cucurbita moschata Duchesne',
+    'Radish': 'Raphanus sativus L.', 'Cauliflower': 'Brassica oleracea var. botrytis L.', 'Celery': 'Apium graveolens L.',
+    'Coriander': 'Coriandrum sativum L.', 'Kangkong': 'Ipomoea aquatica Forssk.', 'Lettuce': 'Lactuca sativa L.',
+    'Celosia': 'Celosia argentea L.', 'Eggplant': 'Solanum melongena L.', 'Bitter Gourd': 'Momordica charantia L.'
+  };
   var TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
   var EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   var T = {
     en: {
-      title: 'SEED GERMINATION TEST CERTIFICATE', subtitle: 'Certificate of Seed Quality Analysis',
-      certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Sample Information', results: 'Test Results',
-      crop: 'Crop / Kind', variety: 'Variety', lot: 'Lot No.', testDate: 'Date of Testing', days: 'Test Duration',
-      method: 'Test Method', seeds: 'Seeds Tested', qty: 'Certified Quantity', temp: 'Temperature', daysU: 'days',
-      param: 'Parameter', result: 'Result', normal: 'Normal Seedlings (Germination)', abnormal: 'Abnormal Seedlings',
-      fresh: 'Fresh Ungerminated Seeds', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
-      germ: 'Germination', purity: 'Physical Purity', photos: 'Test Photographs',
-      photo1: 'Germination test result', photoN: 'Supplementary photo', remarks: 'Remarks',
-      testedBy: 'Tested by', approvedBy: 'Approved by', date: 'Date',
+      title: 'SEED ANALYSIS CERTIFICATE', subtitle: 'Certificate of Seed Quality',
+      certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Sample Particulars', results: 'Analysis Results',
+      sci: 'Scientific Name', crop: 'Crop / Kind', variety: 'Variety', lot: 'Lot No.', qty: 'Certified Quantity', seeds: 'Seeds Tested',
+      testDate: 'Date of Testing', days: 'Test Duration', method: 'Germination Method', temp: 'Temperature', daysU: 'days',
+      phys: 'Physical Purity', gen: 'Genetic Purity', germ: 'Germination', germBreak: 'Germination Analysis (%)',
+      normal: 'Normal Seedlings', abnormal: 'Abnormal Seedlings', fresh: 'Fresh Ungerminated', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
+      photos: 'Test Photographs', remarks: 'Remarks', testedBy: 'Tested by', approvedBy: 'Approved by', date: 'Date',
       foot: 'The results in this certificate relate only to the sample tested. This certificate shall not be reproduced except in full without written approval of the issuing company.',
-      method0: 'Between Paper (BP)'
+      page: 'Page 1 of 1', method0: 'Between Paper (BP)'
     },
     th: {
-      title: 'ใบรับรองผลการทดสอบความงอกของเมล็ดพันธุ์', subtitle: 'Seed Germination Test Certificate',
-      certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออก', sample: 'ข้อมูลตัวอย่าง', results: 'ผลการทดสอบ',
-      crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'Lot No.', testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ',
-      method: 'วิธีการทดสอบ', seeds: 'จำนวนเมล็ดที่ทดสอบ', qty: 'ปริมาณเมล็ดพันธุ์ที่รับรอง', temp: 'อุณหภูมิ', daysU: 'วัน',
-      param: 'รายการ', result: 'ผล', normal: 'ต้นกล้าปกติ (ความงอก)', abnormal: 'ต้นกล้าผิดปกติ',
-      fresh: 'เมล็ดสดไม่งอก', hard: 'เมล็ดแข็ง', dead: 'เมล็ดตาย', total: 'รวม',
-      germ: 'ความงอก', purity: 'ความบริสุทธิ์ทางกายภาพ', photos: 'ภาพประกอบผลการทดสอบ',
-      photo1: 'ผลการทดสอบความงอก', photoN: 'ภาพประกอบเพิ่มเติม', remarks: 'หมายเหตุ',
-      testedBy: 'ผู้ทดสอบ', approvedBy: 'ผู้อนุมัติ', date: 'วันที่',
-      foot: 'ผลการทดสอบในใบรับรองนี้ใช้เฉพาะกับตัวอย่างที่ทำการทดสอบเท่านั้น ห้ามคัดลอกหรือทำซ้ำบางส่วนโดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากบริษัทผู้ออกใบรับรอง',
-      method0: 'เพาะบนกระดาษ (Between Paper)'
+      title: 'ใบรับรองคุณภาพเมล็ดพันธุ์', subtitle: 'Seed Analysis Certificate',
+      certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออก', sample: 'ข้อมูลตัวอย่าง', results: 'ผลการวิเคราะห์',
+      sci: 'ชื่อวิทยาศาสตร์', crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'Lot No.', qty: 'ปริมาณเมล็ดพันธุ์ที่รับรอง', seeds: 'จำนวนเมล็ดที่ทดสอบ',
+      testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ', method: 'วิธีทดสอบความงอก', temp: 'อุณหภูมิ', daysU: 'วัน',
+      phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', germ: 'ความงอก', germBreak: 'รายละเอียดการทดสอบความงอก (%)',
+      normal: 'ต้นกล้าปกติ', abnormal: 'ต้นกล้าผิดปกติ', fresh: 'เมล็ดสดไม่งอก', hard: 'เมล็ดแข็ง', dead: 'เมล็ดตาย', total: 'รวม',
+      photos: 'ภาพประกอบผลการทดสอบ', remarks: 'หมายเหตุ', testedBy: 'ผู้ทดสอบ', approvedBy: 'ผู้อนุมัติ', date: 'วันที่',
+      foot: 'ผลการวิเคราะห์ในใบรับรองนี้ใช้เฉพาะกับตัวอย่างที่ทำการทดสอบเท่านั้น ห้ามคัดลอกหรือทำซ้ำบางส่วนโดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากบริษัทผู้ออกใบรับรอง',
+      page: 'หน้า 1 / 1', method0: 'เพาะบนกระดาษ (Between Paper)'
     }
   };
 
@@ -64,7 +73,7 @@
     var y = +m[1], mo = +m[2] - 1, d = +m[3];
     return lang === 'th' ? d + ' ' + TH_MONTHS[mo] + ' ' + (y + 543) : d + ' ' + EN_MONTHS[mo] + ' ' + y;
   }
-  function num(v) { var n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? null : n; }
+  function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(n) ? null : n; }
   function pctTxt(v) { var n = num(v); return n == null ? '–' : (Math.round(n * 10) / 10) + '%'; }
   /** อุณหภูมิเป็น °C เสมอ: "25" → "25 °C", "20-30" → "20–30 °C" (ตัดหน่วยที่ผู้ใช้พิมพ์มาเองออกก่อน) */
   function tempTxt(t) {
@@ -80,84 +89,123 @@
     return n.toLocaleString('en-US', { maximumFractionDigits: unit === 'seeds' ? 0 : 3 }) + ' ' + u[lang];
   }
   function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return u; } }
-  function thumb(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 1600); }
+  /** รูปจาก Google Drive ผ่าน lh3 (อนุญาต CORS → นำไปสร้าง PDF ได้) */
+  function photo(id, w) { return 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w' + (w || 1600); }
+  function thumb(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 240); }
   function loadCo() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { return {}; } }
   function saveCo(all) { try { localStorage.setItem(STORE_KEY, JSON.stringify(all)); } catch (e) {} }
+  function isTouchDevice() {
+    var ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  }
 
   /** เอกสาร A4 (HTML ทั้งหน้า) จากข้อมูลในฟอร์ม */
   function docHtml(v) {
-    var L = T[v.lang], color = U.coColor(v.co), logo = U.coLogoSrc(v.co);
-    var pur = num(v.purity);
+    var L = T[v.lang], color = U.coColor(v.co), logo = U.coLogoSrc(v.co), th = v.lang === 'th';
+    var ink = '#14213d', mute = '#5b6576', line = '#d5dbe3', soft = '#f4f6f9';
     var parts = [num(v.germ), num(v.abnormal), num(v.fresh), num(v.hard), num(v.dead)];
-    var anyPart = parts.some(function (x) { return x != null; });
-    var total = parts.reduce(function (a, x) { return a + (x || 0); }, 0);
-    var kv = function (k, val) { return val ? '<tr><th>' + k + '</th><td>' + val + '</td></tr>' : ''; };
-    var row = function (k, val, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + k + '</td><td class="r">' + pctTxt(val) + '</td></tr>'; };
+    var anyPart = parts.slice(1).some(function (x) { return x != null; });
+    var total = Math.round(parts.reduce(function (a, x) { return a + (x || 0); }, 0) * 10) / 10;
     var pics = v.pics.slice(0, 3);
+
+    // ข้อมูลตัวอย่าง: คู่ (ป้าย, ค่า) แสดงเฉพาะที่กรอก · เรียง 2 คู่ต่อแถว
+    var info = [
+      [L.sci, v.sci ? '<i>' + esc(v.sci) + '</i>' : ''], [L.crop, esc(v.crop)],
+      [L.variety, esc(v.variety)], [L.lot, v.lot ? '<b class="mono">' + esc(v.lot) + '</b>' : ''],
+      [L.qty, esc(qtyTxt(v.qty, v.qtyUnit, v.lang))], [L.seeds, esc(v.seeds)],
+      [L.testDate, v.testDate ? esc(fmtDate(v.testDate, v.lang)) : ''], [L.days, v.days ? esc(v.days) + ' ' + L.daysU : ''],
+      [L.method, esc(v.method)], [L.temp, esc(tempTxt(v.temp))]
+    ].filter(function (p) { return p[1]; });
+    var infoRows = '';
+    for (var i = 0; i < info.length; i += 2) {
+      var a = info[i], b = info[i + 1];
+      infoRows += '<tr><th>' + a[0] + '</th><td' + (b ? '' : ' colspan="3"') + '>' + a[1] + '</td>' + (b ? '<th>' + b[0] + '</th><td>' + b[1] + '</td>' : '') + '</tr>';
+    }
+    // ผลการวิเคราะห์หลัก
+    var kpis = [[L.phys, v.purity], [L.gen, v.genPurity], [L.germ, v.germ]].filter(function (k) { return num(k[1]) != null; });
+    var kpiHtml = kpis.length ? '<div class="kpi" style="grid-template-columns:repeat(' + kpis.length + ',1fr)">' + kpis.map(function (k) {
+      return '<div><span>' + k[0] + '</span><b>' + pctTxt(k[1]) + '</b></div>';
+    }).join('') + '</div>' : '';
+    var gb = [[L.normal, v.germ], [L.abnormal, v.abnormal], [L.fresh, v.fresh], [L.hard, v.hard], [L.dead, v.dead]];
+    var germTbl = '<table class="gt"><caption>' + L.germBreak + '</caption><tr>' + gb.map(function (g) { return '<th>' + g[0] + '</th>'; }).join('') +
+      (anyPart ? '<th class="tot">' + L.total + '</th>' : '') + '</tr><tr>' + gb.map(function (g, k) { return '<td' + (k ? '' : ' class="main"') + '>' + pctTxt(g[1]) + '</td>'; }).join('') +
+      (anyPart ? '<td class="tot">' + total + '%</td>' : '') + '</tr></table>';
+    // ผู้ลงนาม (เลือกแสดงได้)
     var sig = function (lbl, name, pos) {
       return '<div class="sig"><div class="sig-sp"></div><div class="sig-line"></div>' +
-        '<div class="sig-name">' + (name ? '(' + esc(name) + ')' : '(' + '&nbsp;'.repeat(40) + ')') + '</div>' +
-        '<div class="sig-pos">' + esc(pos || '') + '</div>' +
+        '<div class="sig-name">' + (name ? '(' + esc(name) + ')' : '(' + '&nbsp;'.repeat(44) + ')') + '</div>' +
+        (pos ? '<div class="sig-pos">' + esc(pos) + '</div>' : '') +
         '<div class="sig-lbl">' + lbl + ' · ' + L.date + ' ' + esc(fmtDate(v.issueDate, v.lang)) + '</div></div>';
     };
+    var sigs = [];
+    if (v.sig1on) sigs.push(sig(L.testedBy, v.sig1n, v.sig1p));
+    if (v.sig2on) sigs.push(sig(L.approvedBy, v.sig2n, v.sig2p));
+    var photos = pics.length ? '<div class="ph"><h2>' + L.photos + '</h2><div class="ph-g n' + pics.length + '">' + pics.map(function (id, k) {
+      return '<div class="cell' + (k ? '' : ' m') + '"><div class="fit"><img crossorigin="anonymous" onerror="gcRetry(this)" data-id="' + esc(id) + '" data-w="' + (k ? 1000 : 1600) + '" src="' + esc(photo(id, k ? 1000 : 1600)) + '" alt=""></div></div>';
+    }).join('') + '</div></div>' : '<div class="grow"></div>';
+
     var css =
-      '@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#e9edf2}' +
-      'body{font-family:"Sarabun","Noto Sans Thai",sans-serif;color:#1d2433;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:13mm 15mm 11mm;display:flex;flex-direction:column;position:relative;overflow:hidden}' +
-      '.page:before{content:"";position:absolute;left:0;top:0;right:0;height:4mm;background:' + color + '}' +
-      '.hd{display:flex;align-items:center;gap:5mm;padding-bottom:4mm;border-bottom:.4mm solid ' + color + '}' +
-      '.hd img{width:20mm;height:20mm;object-fit:contain}.hd .co{flex:1;min-width:0}' +
-      '.co-n{font-size:16pt;font-weight:700;line-height:1.15;color:' + color + '}.co-a{font-size:8.6pt;color:#4a5568;margin-top:1mm;white-space:pre-line;line-height:1.35}' +
-      '.meta{border:.3mm solid #cfd6e0;border-radius:2mm;padding:2mm 3.5mm;font-size:8.6pt;min-width:52mm}.meta div{display:flex;justify-content:space-between;gap:3mm;padding:.6mm 0}.meta span{color:#5a6577}.meta b{font-weight:600}' +
-      '.ti{text-align:center;margin:5mm 0 4mm}.ti h1{margin:0;font-size:' + (v.lang === 'th' ? '17pt' : '15.5pt') + ';letter-spacing:' + (v.lang === 'th' ? '0' : '.08em') + ';font-weight:700}.ti p{margin:1mm 0 0;font-size:9.5pt;color:#5a6577;letter-spacing:.04em}' +
-      'h2{font-size:10.5pt;margin:0 0 2mm;padding-left:2.5mm;border-left:1.2mm solid ' + color + ';line-height:1.2}' +
-      '.cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}' +
-      'table{width:100%;border-collapse:collapse;font-size:9.6pt}.info th{text-align:left;font-weight:500;color:#5a6577;width:40%;padding:1.3mm 0;border-bottom:.2mm solid #e3e8ef;vertical-align:top}.info td{padding:1.3mm 0;border-bottom:.2mm solid #e3e8ef;font-weight:600}' +
-      '.res th{background:#f2f5f9;text-align:left;font-weight:600;padding:1.5mm 2.5mm;font-size:8.8pt;color:#3c4656}.res th.r,.res td.r{text-align:right}.res td{padding:1.4mm 2.5mm;border-bottom:.2mm solid #e3e8ef}' +
-      '.res tr.main td{font-weight:700;color:' + color + '}.res tr.tot td{font-weight:600;border-top:.3mm solid #9aa5b5;border-bottom:none}' +
-      '.kpi{margin-top:3mm;display:grid;grid-template-columns:repeat(' + (pur != null ? 2 : 1) + ',1fr);gap:3mm}' +
-      '.kpi>div{border-radius:2mm;padding:2.3mm 4mm;background:#f5f7fa;border:.3mm solid #dfe5ec;border-top:.9mm solid ' + color + '}' +
-      '.kpi .big{font-size:20pt;font-weight:800;line-height:1.05;color:' + color + '}.kpi .lb{font-size:8.6pt;color:#4a5568}' +
-      '.page>*{flex:none}.sec{margin-top:5mm}.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:5mm;overflow:hidden}' +
-      '.ph-g{flex:1 1 0;min-height:0;display:grid;gap:3mm;grid-template-columns:' + (pics.length >= 3 ? 'minmax(0,2fr) minmax(0,1fr)' : pics.length === 2 ? 'minmax(0,1.6fr) minmax(0,1fr)' : 'minmax(0,1fr)') + ';grid-template-rows:' + (pics.length >= 3 ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)') + '}' +
-      '.ph-g figure{margin:0;min-height:0;min-width:0;display:flex;flex-direction:column;border:.2mm solid #dfe5ec;border-radius:1.5mm;overflow:hidden;background:#f7f9fb}' +
-      '.ph-g figure.m{' + (pics.length >= 3 ? 'grid-row:1 / span 2' : '') + '}' +
-      '.ph-g .im{flex:1 1 0;min-height:0;position:relative;background:#0f1a2e}.ph-g img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}' +
-      '.ph-g figcaption{font-size:7.8pt;color:#5a6577;padding:1mm 2mm;background:#fff;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-      '.rm{margin-top:4mm;font-size:9.2pt;line-height:1.45;white-space:pre-line}.rm b{font-weight:600}' +
-      '.sigs{display:grid;grid-template-columns:1fr 1fr;gap:16mm;margin-top:5mm;text-align:center;font-size:9.2pt}.sig-sp{height:11mm}.sig-line{border-top:.25mm dotted #59647a;margin:0 6mm}' +
-      '.sig-name{margin-top:1.5mm;font-weight:600}.sig-pos{color:#4a5568;min-height:4mm}.sig-lbl{color:#5a6577;font-size:8.2pt;margin-top:.5mm}' +
-      '.ft{margin-top:4mm;padding-top:2mm;border-top:.2mm solid #dfe5ec;font-size:7.2pt;color:#6b7686;display:flex;justify-content:space-between;gap:6mm;line-height:1.4}' +
-      '@media screen{body{padding:0}}@media print{html,body{background:#fff}.page{margin:0}}';
-    var info = '<table class="info">' +
-      kv(L.crop, esc(v.crop)) + kv(L.variety, esc(v.variety)) + kv(L.lot, '<span style="font-family:monospace;font-size:10.5pt">' + esc(v.lot) + '</span>') + kv(L.qty, esc(qtyTxt(v.qty, v.qtyUnit, v.lang))) +
-      kv(L.testDate, esc(fmtDate(v.testDate, v.lang))) + kv(L.days, v.days ? esc(v.days) + ' ' + L.daysU : '') +
-      kv(L.method, esc(v.method)) + kv(L.seeds, esc(v.seeds)) + kv(L.temp, esc(tempTxt(v.temp))) + '</table>';
-    var res = '<table class="res"><tr><th>' + L.param + '</th><th class="r">' + L.result + '</th></tr>' +
-      row(L.normal, v.germ, 'main') + row(L.abnormal, v.abnormal) + row(L.fresh, v.fresh) + row(L.hard, v.hard) + row(L.dead, v.dead) +
-      (anyPart ? '<tr class="tot"><td>' + L.total + '</td><td class="r">' + (Math.round(total * 10) / 10) + '%</td></tr>' : '') + '</table>' +
-      '<div class="kpi">' + (pur != null ? '<div><div class="lb">' + L.purity + '</div><div class="big">' + pctTxt(v.purity) + '</div></div>' : '') +
-      '<div><div class="lb">' + L.germ + '</div><div class="big">' + pctTxt(v.germ) + '</div></div></div>';
-    var photos = pics.length ? '<div class="ph"><h2>' + L.photos + '</h2><div class="ph-g">' + pics.map(function (id, i) {
-      return '<figure class="' + (i ? '' : 'm') + '"><div class="im"><img src="' + esc(thumb(id, i ? 900 : 1600)) + '" alt=""></div><figcaption>' + (i ? L.photoN + ' ' + i : L.photo1) + ' · Lot ' + esc(v.lot) + '</figcaption></figure>';
-    }).join('') + '</div></div>' : '<div style="flex:1"></div>';
+      '@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
+      'body{font-family:"Sarabun","Noto Sans Thai",sans-serif;color:' + ink + ';-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-font-smoothing:antialiased}' +
+      '.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:12mm 15mm 9mm;display:flex;flex-direction:column;position:relative;overflow:hidden}' +
+      '.page>*{flex:none}.grow{flex:1 1 0}' +
+      '.band{position:absolute;left:0;right:0;top:0;height:3mm;background:' + color + '}.band:after{content:"";position:absolute;left:0;right:0;top:3mm;height:.8mm;background:' + ink + '}' +
+      '.hd{display:flex;align-items:center;gap:4.5mm;padding:2mm 0 3.5mm}' +
+      '.hd img{width:19mm;height:19mm;object-fit:contain;flex:none}.co{flex:1 1 auto;min-width:0}' +
+      '.co-n{font-size:15pt;font-weight:800;line-height:1.15;color:' + ink + ';white-space:nowrap;letter-spacing:' + (th ? '0' : '.01em') + '}' +
+      '.co-a{font-size:8.2pt;color:' + mute + ';margin-top:1mm;white-space:pre-line;line-height:1.38}' +
+      '.meta{flex:none;border:.3mm solid ' + line + ';border-left:1.2mm solid ' + color + ';padding:2mm 3.5mm;font-size:8.4pt;min-width:50mm}' +
+      '.meta div{display:flex;justify-content:space-between;gap:4mm;padding:.5mm 0}.meta span{color:' + mute + '}.meta b{font-weight:700;color:' + ink + '}' +
+      '.ti{text-align:center;padding:3.2mm 0 2.8mm;border-top:.35mm solid ' + ink + ';border-bottom:.35mm solid ' + ink + ';margin-bottom:4.5mm}' +
+      '.ti h1{margin:0;font-size:' + (th ? '17pt' : '16pt') + ';letter-spacing:' + (th ? '.02em' : '.16em') + ';font-weight:800;color:' + ink + '}' +
+      '.ti p{margin:.6mm 0 0;font-size:8.8pt;color:' + mute + ';letter-spacing:.12em;text-transform:uppercase}' +
+      'h2{font-size:9.6pt;margin:0 0 1.8mm;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:' + ink + ';display:flex;align-items:center;gap:2mm}' +
+      'h2:before{content:"";width:2.4mm;height:2.4mm;background:' + color + ';display:inline-block}' +
+      'table{width:100%;border-collapse:collapse}' +
+      '.info{font-size:9pt;border:.3mm solid ' + line + '}.info th{background:' + soft + ';text-align:left;font-weight:600;color:' + mute + ';width:21%;padding:1.5mm 2.5mm;border:.2mm solid ' + line + ';vertical-align:top}' +
+      '.info td{padding:1.5mm 2.5mm;border:.2mm solid ' + line + ';font-weight:600;width:29%}.info i{font-weight:600}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:9.4pt}' +
+      '.sec{margin-top:4.5mm}' +
+      '.kpi{display:grid;gap:0;border:.3mm solid ' + line + ';margin-bottom:2.5mm}.kpi div{padding:2.4mm 4mm;border-right:.3mm solid ' + line + ';border-top:1mm solid ' + color + '}.kpi div:last-child{border-right:0}' +
+      '.kpi span{display:block;font-size:8.2pt;color:' + mute + ';font-weight:600;letter-spacing:.02em}.kpi b{display:block;font-size:19pt;font-weight:800;line-height:1.15;color:' + ink + '}' +
+      '.gt{font-size:8.6pt;border:.3mm solid ' + line + ';table-layout:fixed}.gt caption{text-align:left;font-size:8.2pt;color:' + mute + ';font-weight:600;padding-bottom:1mm}' +
+      '.gt th{background:' + soft + ';font-weight:600;color:' + mute + ';padding:1.4mm 1.5mm;border:.2mm solid ' + line + ';text-align:center;line-height:1.25}' +
+      '.gt td{padding:1.6mm 1.5mm;border:.2mm solid ' + line + ';text-align:center;font-weight:700;font-size:10pt}.gt td.main{color:' + ink + ';background:#fbfcfd}.gt .tot{background:' + soft + '}' +
+      '.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:4.5mm;overflow:hidden}' +
+      '.ph-g{flex:1 1 0;min-height:0;display:grid;gap:3mm}' +
+      '.ph-g.n1{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
+      '.ph-g.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
+      '.ph-g.n3{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.ph-g.n3 .m{grid-row:1 / span 2}' +
+      '.cell{position:relative;min-height:0;min-width:0}.fit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}' +
+      '.fit img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border:.25mm solid ' + line + ';border-radius:1mm}' +
+      '.rm{margin-top:3.5mm;font-size:8.8pt;line-height:1.45;white-space:pre-line;border-left:.8mm solid ' + line + ';padding:.5mm 0 .5mm 3mm}.rm b{font-weight:700}' +
+      '.sigs{display:flex;justify-content:' + (sigs.length > 1 ? 'space-between' : 'flex-end') + ';gap:14mm;margin-top:4.5mm;text-align:center;font-size:8.8pt}' +
+      '.sig{width:72mm}.sig-sp{height:12mm}.sig-line{border-top:.25mm solid #6b7486;margin:0 4mm}' +
+      '.sig-name{margin-top:1.4mm;font-weight:700}.sig-pos{color:' + mute + '}.sig-lbl{color:' + mute + ';font-size:8pt;margin-top:.4mm}' +
+      '.ft{margin-top:4mm;padding-top:2mm;border-top:.25mm solid ' + line + ';font-size:6.9pt;color:#717b8b;display:flex;justify-content:space-between;gap:6mm;line-height:1.4}' +
+      '.ft .r{white-space:nowrap;text-align:right}' +
+      '@media print{.page{margin:0}}';
+    // ชื่อบริษัทต้องอยู่บรรทัดเดียวเสมอ → ย่อขนาดตัวอักษรจนพอดีความกว้าง
+    var fitJs = 'function fitName(){var n=document.querySelector(".co-n");if(!n)return;var s=15;n.style.fontSize=s+"pt";while(n.scrollWidth>n.clientWidth+1&&s>9){s-=.25;n.style.fontSize=s+"pt";}}' +
+      'fitName();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitName);window.addEventListener("load",fitName);';
     return '<!DOCTYPE html><html lang="' + v.lang + '"><head><meta charset="utf-8"><title>' + esc(v.certNo) + '</title>' +
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
-      '<style>' + css + '</style></head><body><div class="page">' +
+      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,400;0,600;0,700;0,800;1,600&display=swap" rel="stylesheet">' +
+      '<script>function gcRetry(im){var n=+(im.getAttribute("data-r")||0);if(n>=3)return;im.setAttribute("data-r",n+1);setTimeout(function(){im.src="https://lh3.googleusercontent.com/d/"+encodeURIComponent(im.getAttribute("data-id"))+"=w"+(+im.getAttribute("data-w")+n+1);},800*(n+1));}</script>' +
+      '<style>' + css + '</style></head><body><div class="page"><div class="band"></div>' +
       '<div class="hd">' + (logo ? '<img src="' + esc(abs(logo)) + '" alt="">' : '') +
       '<div class="co"><div class="co-n">' + esc(v.coName) + '</div>' + (v.coAddr ? '<div class="co-a">' + esc(v.coAddr) + '</div>' : '') + '</div>' +
       '<div class="meta"><div><span>' + L.certNo + '</span><b>' + esc(v.certNo) + '</b></div><div><span>' + L.issued + '</span><b>' + esc(fmtDate(v.issueDate, v.lang)) + '</b></div></div></div>' +
       '<div class="ti"><h1>' + L.title + '</h1><p>' + L.subtitle + '</p></div>' +
-      '<div class="cols"><div><h2>' + L.sample + '</h2>' + info + '</div><div><h2>' + L.results + '</h2>' + res + '</div></div>' +
+      '<h2>' + L.sample + '</h2><table class="info">' + infoRows + '</table>' +
+      '<div class="sec"><h2>' + L.results + '</h2>' + kpiHtml + germTbl + '</div>' +
       photos +
       (v.remarks ? '<div class="rm"><b>' + L.remarks + ':</b> ' + esc(v.remarks) + '</div>' : '') +
-      '<div class="sigs">' + sig(L.testedBy, v.sig1n, v.sig1p) + sig(L.approvedBy, v.sig2n, v.sig2p) + '</div>' +
-      '<div class="ft"><div>' + L.foot + '</div><div style="white-space:nowrap">' + esc(v.certNo) + '</div></div>' +
-      '</div></body></html>';
+      (sigs.length ? '<div class="sigs">' + sigs.join('') + '</div>' : '') +
+      '<div class="ft"><div>' + L.foot + '</div><div class="r">' + esc(v.certNo) + '<br>' + L.page + '</div></div>' +
+      '</div><script>' + fitJs + '<\/script></body></html>';
   }
 
-  /** เปิดหน้าต่างออกใบรับรอง — x = แถวผลความงอก, o = { species, th } */
+  /** เปิดหน้าต่างออกใบรับรอง — x = แถวผลความงอก, o = { species, th, seq } */
   function open(x, o) {
     o = o || {};
     var cos = S.companies().filter(function (c) { return CERT_COS.indexOf(c.code) >= 0 && c.status === 'ACTIVE'; });
@@ -167,13 +215,13 @@
     if (!cos.some(function (c) { return c.code === co0; })) co0 = cos[0].code;
     var sp = o.species || '', crop = String(x.crop || '');
     var variety = crop.replace(/^f1\s+/i, '').replace(new RegExp('^' + sp.replace(/[^\w ]/g, '') + '\\s*', 'i'), '').trim() || crop;
-    var today = U.ymd();
+    var today = U.ymd(), seq = Math.max(1, +o.seq || 1);
     var v = {
-      lang: localStorage.getItem('gcLastLang') === 'en' ? 'en' : 'th', co: co0,
+      lang: localStorage.getItem('gcLastLang') === 'en' ? 'en' : 'th', co: co0, sci: SCI[sp] || '',
       lot: x.lot || '', variety: variety, testDate: x.date || '', days: x.days == null ? '' : String(x.days),
       germ: x.germ == null ? '' : String(Math.round(x.germ * 10) / 10), abnormal: x.abnormal == null ? '' : String(x.abnormal),
       fresh: x.fresh == null ? '' : String(x.fresh), hard: x.hard == null ? '' : String(x.hard), dead: x.dead == null ? '' : String(x.dead),
-      purity: '', seeds: '', temp: '', qty: '', qtyUnit: 'kg', issueDate: today,
+      purity: '', genPurity: '', seeds: '', temp: '', qty: '', qtyUnit: 'kg', issueDate: today,
       certNo: '', pics: (x.pics || []).slice(0, 1), allPics: x.pics || [],
       byLang: { th: { crop: o.th || sp, method: T.th.method0, remarks: x.note || '' }, en: { crop: sp, method: T.en.method0, remarks: x.note || '' } }
     };
@@ -182,12 +230,13 @@
       var p = (CO_INFO[code] || {})[lang] || {};
       return { name: p.name || (lang === 'th' ? (c.thaiName || c.name) : c.name) || code, addr: p.addr || '', p1: s.p1 || '', p2: s.p2 || '' };
     }
-    function coSig(code) { var s = (saved[code] || {}).sig || {}; return { n1: s.n1 || '', n2: s.n2 || '' }; }
-    function autoCertNo() { return v.co + '-GT-' + today.replace(/-/g, '').slice(2, 6) + '-' + String(v.lot || 'X').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); }
+    function coSig(code) { var s = (saved[code] || {}).sig || {}; return { n1: s.n1 || '', n2: s.n2 || '', on1: s.on1 !== false, on2: s.on2 !== false }; }
+    /** บริษัท-SA-ปีเดือนวัน(วันที่ทดสอบ)-ลำดับการทดสอบในวันนั้น */
+    function autoCertNo() { return v.co + '-SA-' + String(v.testDate || today).replace(/-/g, '').slice(2, 8) + '-' + ('0' + seq).slice(-2); }
     v.certNo = autoCertNo();
     function applyCo() {
       var a = coInfo(v.co, v.lang), s = coSig(v.co);
-      v.coName = a.name; v.coAddr = a.addr; v.sig1p = a.p1; v.sig2p = a.p2; v.sig1n = s.n1; v.sig2n = s.n2;
+      v.coName = a.name; v.coAddr = a.addr; v.sig1p = a.p1; v.sig2p = a.p2; v.sig1n = s.n1; v.sig2n = s.n2; v.sig1on = s.on1; v.sig2on = s.on2;
     }
     applyCo();
     function fields() { var b = v.byLang[v.lang]; return Object.assign({}, v, { crop: b.crop, method: b.method, remarks: b.remarks }); }
@@ -202,55 +251,64 @@
         return '<label class="gc-pic' + (on ? ' on' : '') + '"><input type="checkbox" value="' + esc(id) + '"' + (on ? ' checked' : '') + '><img src="' + thumb(id, 240) + '" alt="รูปที่ ' + (i + 1) + '"><span>' + (i + 1) + '</span></label>';
       }).join('') + '</div><div class="hint">เลือกได้สูงสุด 3 รูป · รูปแรกที่เลือกแสดงใหญ่สุด · ขนาดรูปปรับให้พอดี 1 หน้า A4</div>';
     };
+    var chk = function (id, label, on) {
+      return '<label class="gc-chk"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span>' + label + '</span></label>';
+    };
     function formHtml() {
-      var f = fields();
+      var f = fields(), lg = v.lang === 'th' ? 'ไทย' : 'อังกฤษ';
       return '<div class="gc-sec">ภาษาและบริษัทผู้ออกใบรับรอง</div>' +
         '<div class="gc-lang" id="gcLang"><button type="button" data-l="th" class="' + (v.lang === 'th' ? 'on' : '') + '">ไทย</button><button type="button" data-l="en" class="' + (v.lang === 'en' ? 'on' : '') + '">English</button></div>' +
         '<div class="co-pick" id="gcCo">' + cos.map(function (c) {
           return '<button type="button" data-co="' + c.code + '" class="' + (v.co === c.code ? 'on' : '') + '" style="--co:' + U.coColor(c.code) + '">' + U.coLogo(c.code, 22) + '<span>' + c.code + '</span></button>';
         }).join('') + '</div>' +
         '<div class="form-grid">' +
-        inp('gcCoName', 'ชื่อบริษัท (' + (v.lang === 'th' ? 'ไทย' : 'อังกฤษ') + ') — เติมตามบริษัทที่เลือก', f.coName, ' maxlength="150"', 'full') +
+        inp('gcCoName', 'ชื่อบริษัท (' + lg + ') — เติมตามบริษัทที่เลือก', f.coName, ' maxlength="150"', 'full') +
         '<div class="field full"><label for="gcCoAddr">ที่อยู่ / โทร / เลขผู้เสียภาษี — เติมตามบริษัทที่เลือก</label><textarea class="input" id="gcCoAddr" rows="3" maxlength="300">' + esc(f.coAddr) + '</textarea></div>' +
-        inp('gcCertNo', 'เลขที่ใบรับรอง', f.certNo, ' maxlength="40"') + inp('gcIssue', 'วันที่ออก', f.issueDate, ' type="date"') +
+        inp('gcCertNo', 'เลขที่ใบรับรอง (รันตามวันที่ทดสอบ + ลำดับ)', f.certNo, ' maxlength="40"') + inp('gcIssue', 'วันที่ออก', f.issueDate, ' type="date"') +
         '</div>' +
         '<div class="gc-sec">ข้อมูลตัวอย่าง</div><div class="form-grid">' +
-        inp('gcCrop', 'ชนิดพืช', f.crop, ' maxlength="80"') + inp('gcVariety', 'พันธุ์', f.variety, ' maxlength="120"') +
+        inp('gcSci', 'ชื่อวิทยาศาสตร์', f.sci, ' maxlength="120" placeholder="เช่น Cucumis sativus L."', 'full') +
+        inp('gcCrop', 'ชนิดพืช (' + lg + ')', f.crop, ' maxlength="80"') + inp('gcVariety', 'พันธุ์', f.variety, ' maxlength="120"') +
         inp('gcLot', 'Lot No.', f.lot, ' maxlength="40"') + inp('gcTest', 'วันที่ทดสอบ', f.testDate, ' type="date"') +
-        '<div class="field full"><label for="gcQty">ปริมาณที่รับรอง (น้ำหนัก หรือ จำนวนเมล็ด)</label><div class="gc-qty"><input class="input" id="gcQty" value="' + esc(f.qty) + '" inputmode="decimal" maxlength="14" placeholder="เช่น 1250 · เว้นว่าง = ไม่แสดง"><div class="gc-seg" id="gcQtyU">' + Object.keys(QTY_UNITS).map(function (k) { return '<button type="button" data-u="' + k + '" class="' + (v.qtyUnit === k ? 'on' : '') + '">' + QTY_UNITS[k].th + '</button>'; }).join('') + '</div></div></div>' +
-        inp('gcDays', 'ระยะเวลาทดสอบ (วัน)', f.days, ' inputmode="numeric" maxlength="4"') + inp('gcMethod', 'วิธีการทดสอบ', f.method, ' maxlength="80"') +
-        inp('gcSeeds', 'จำนวนเมล็ดที่ทดสอบ', f.seeds, ' maxlength="40" placeholder="เช่น 400 (4 × 100) · เว้นว่าง = ไม่แสดง"') +
+        '<div class="field full"><label for="gcQty">ปริมาณที่รับรอง (น้ำหนัก หรือ จำนวนเมล็ด)</label><div class="gc-qty"><input class="input" id="gcQty" value="' + esc(f.qty) + '" inputmode="decimal" maxlength="14" placeholder="เช่น 1250 · เว้นว่าง = ไม่แสดง"><div class="gc-seg" id="gcQtyU">' +
+        Object.keys(QTY_UNITS).map(function (k) { return '<button type="button" data-u="' + k + '" class="' + (v.qtyUnit === k ? 'on' : '') + '">' + QTY_UNITS[k].th + '</button>'; }).join('') + '</div></div></div>' +
+        inp('gcDays', 'ระยะเวลาทดสอบ (วัน)', f.days, ' inputmode="numeric" maxlength="4"') + inp('gcMethod', 'วิธีทดสอบความงอก (' + lg + ')', f.method, ' maxlength="80"') +
+        inp('gcSeeds', 'จำนวนเมล็ดที่ทดสอบ', f.seeds, ' maxlength="40" placeholder="เช่น 400 (4 × 100)"') +
         '<div class="field"><label for="gcTemp">อุณหภูมิ (°C)</label><div class="gc-unit"><input class="input" id="gcTemp" value="' + esc(f.temp) + '" inputmode="decimal" maxlength="12" placeholder="เช่น 25 หรือ 20-30"><span>°C</span></div></div>' +
         '</div>' +
-        '<div class="gc-sec">ผลการทดสอบ (%)</div><div class="form-grid c3">' +
-        inp('gcPurity', 'Physical Purity', f.purity, ' inputmode="decimal" maxlength="6" placeholder="เว้นว่าง = ไม่แสดง"') + inp('gcGerm', 'ความงอก', f.germ, ' inputmode="decimal" maxlength="6"') + inp('gcAbn', 'ต้นกล้าผิดปกติ', f.abnormal, ' inputmode="decimal" maxlength="6"') +
-        inp('gcFresh', 'เมล็ดสดไม่งอก', f.fresh, ' inputmode="decimal" maxlength="6"') + inp('gcHard', 'เมล็ดแข็ง', f.hard, ' inputmode="decimal" maxlength="6"') +
-        inp('gcDead', 'เมล็ดตาย', f.dead, ' inputmode="decimal" maxlength="6"') +
+        '<div class="gc-sec">ผลการวิเคราะห์ (%) · ช่องที่เว้นว่างจะไม่แสดง</div><div class="form-grid c3">' +
+        inp('gcPurity', 'Physical Purity', f.purity, ' inputmode="decimal" maxlength="6"') + inp('gcGenPur', 'Genetic Purity', f.genPurity, ' inputmode="decimal" maxlength="6"') +
+        inp('gcGerm', 'ความงอก', f.germ, ' inputmode="decimal" maxlength="6"') +
+        inp('gcAbn', 'ต้นกล้าผิดปกติ', f.abnormal, ' inputmode="decimal" maxlength="6"') + inp('gcFresh', 'เมล็ดสดไม่งอก', f.fresh, ' inputmode="decimal" maxlength="6"') +
+        inp('gcHard', 'เมล็ดแข็ง', f.hard, ' inputmode="decimal" maxlength="6"') + inp('gcDead', 'เมล็ดตาย', f.dead, ' inputmode="decimal" maxlength="6"') +
         '</div>' +
         '<div class="gc-sec">รูปภาพประกอบ</div>' + picsHtml() +
-        '<div class="gc-sec">หมายเหตุและผู้ลงนาม</div><div class="form-grid">' +
-        '<div class="field full"><label for="gcRemarks">หมายเหตุ (' + (v.lang === 'th' ? 'ไทย' : 'อังกฤษ') + ')</label><textarea class="input" id="gcRemarks" rows="2" maxlength="400" placeholder="ถ้ามี">' + esc(f.remarks) + '</textarea></div>' +
-        inp('gcS1n', 'ผู้ทดสอบ — ชื่อ', f.sig1n, ' maxlength="80"') + inp('gcS1p', 'ผู้ทดสอบ — ตำแหน่ง', f.sig1p, ' maxlength="80"') +
-        inp('gcS2n', 'ผู้อนุมัติ — ชื่อ', f.sig2n, ' maxlength="80"') + inp('gcS2p', 'ผู้อนุมัติ — ตำแหน่ง', f.sig2p, ' maxlength="80"') +
-        '</div><div class="hint" style="margin-top:8px">' + I('info') + ' แก้ไขเฉพาะในใบรับรอง — ไม่เปลี่ยนข้อมูลผลทดสอบต้นทาง · ชื่อและตำแหน่งผู้ลงนามจะจำไว้สำหรับครั้งถัดไป</div>';
+        '<div class="gc-sec">หมายเหตุ</div>' +
+        '<div class="field"><label for="gcRemarks" class="sr-only">หมายเหตุ</label><textarea class="input" id="gcRemarks" rows="2" maxlength="400" placeholder="หมายเหตุ (' + lg + ') · ถ้ามี">' + esc(f.remarks) + '</textarea></div>' +
+        '<div class="gc-sec">ผู้ลงนาม · เลือกแสดงได้</div>' +
+        '<div class="gc-signer">' + chk('gcS1on', 'แสดงช่องผู้ทดสอบ', v.sig1on) +
+        '<div class="form-grid' + (v.sig1on ? '' : ' gc-off') + '" id="gcS1box">' + inp('gcS1n', 'ชื่อผู้ทดสอบ', f.sig1n, ' maxlength="80"') + inp('gcS1p', 'ตำแหน่ง', f.sig1p, ' maxlength="80"') + '</div></div>' +
+        '<div class="gc-signer">' + chk('gcS2on', 'แสดงช่องผู้อนุมัติ', v.sig2on) +
+        '<div class="form-grid' + (v.sig2on ? '' : ' gc-off') + '" id="gcS2box">' + inp('gcS2n', 'ชื่อผู้อนุมัติ', f.sig2n, ' maxlength="80"') + inp('gcS2p', 'ตำแหน่ง', f.sig2p, ' maxlength="80"') + '</div></div>' +
+        '<div class="hint" style="margin-top:8px">' + I('info') + ' แก้ไขเฉพาะในใบรับรอง — ไม่เปลี่ยนข้อมูลผลทดสอบต้นทาง · ผู้ลงนามและการเลือกแสดงจะจำไว้สำหรับครั้งถัดไป</div>';
     }
 
-    var MAP = { gcCoName: 'coName', gcCoAddr: 'coAddr', gcCertNo: 'certNo', gcIssue: 'issueDate', gcVariety: 'variety', gcLot: 'lot', gcTest: 'testDate', gcDays: 'days',
-      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity', gcQty: 'qty',
+    var MAP = { gcCoName: 'coName', gcCoAddr: 'coAddr', gcCertNo: 'certNo', gcIssue: 'issueDate', gcSci: 'sci', gcVariety: 'variety', gcLot: 'lot', gcTest: 'testDate', gcDays: 'days',
+      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity', gcGenPur: 'genPurity', gcQty: 'qty',
       gcS1n: 'sig1n', gcS1p: 'sig1p', gcS2n: 'sig2n', gcS2p: 'sig2p' };
     var LANGF = { gcCrop: 'crop', gcMethod: 'method', gcRemarks: 'remarks' };
-    var m, frame, ro, timer = 0, certEdited = false;
+    var m, frame, ro, timer = 0, certEdited = false, busy = false;
 
     function remember() {
       var all = loadCo(), c = all[v.co] = all[v.co] || {};
-      c[v.lang] = { p1: v.sig1p, p2: v.sig2p };   // ชื่อ/ที่อยู่บริษัทมาจาก CO_INFO เสมอ — จำเฉพาะตำแหน่งผู้ลงนาม
-      c.sig = { n1: v.sig1n, n2: v.sig2n };
+      c[v.lang] = { p1: v.sig1p, p2: v.sig2p };   // ชื่อ/ที่อยู่บริษัทมาจาก CO_INFO เสมอ — จำเฉพาะผู้ลงนาม
+      c.sig = { n1: v.sig1n, n2: v.sig2n, on1: !!v.sig1on, on2: !!v.sig2on };
       saveCo(all); saved = all;
       try { localStorage.setItem('gcLastCo', v.co); localStorage.setItem('gcLastLang', v.lang); } catch (e) {}
     }
     function preview() {
       clearTimeout(timer);
-      timer = setTimeout(function () { if (frame) frame.srcdoc = docHtml(fields()); }, 180);
+      timer = setTimeout(function () { timer = 0; if (frame) frame.srcdoc = docHtml(fields()); }, 180);
     }
     function scale() {
       var box = U.$('.gc-prev', m.el); if (!box || !frame) return;
@@ -285,13 +343,17 @@
         el.addEventListener('input', function () {
           v[MAP[id]] = el.value;
           if (id === 'gcCertNo') certEdited = true;
-          if (id === 'gcLot' && !certEdited) { v.certNo = autoCertNo(); U.$('#gcCertNo', root).value = v.certNo; }
+          if (id === 'gcTest' && !certEdited) { v.certNo = autoCertNo(); U.$('#gcCertNo', root).value = v.certNo; }
           preview();
         });
       });
       Object.keys(LANGF).forEach(function (id) {
         var el = U.$('#' + id, root); if (!el) return;
         el.addEventListener('input', function () { v.byLang[v.lang][LANGF[id]] = el.value; preview(); });
+      });
+      [['gcS1on', 'sig1on', 'gcS1box'], ['gcS2on', 'sig2on', 'gcS2box']].forEach(function (k) {
+        var cb = U.$('#' + k[0], root); if (!cb) return;
+        cb.onchange = function () { v[k[1]] = cb.checked; U.$('#' + k[2], root).classList.toggle('gc-off', !cb.checked); preview(); };
       });
       U.$$('#gcQtyU button', root).forEach(function (b) {
         b.onclick = function () { v.qtyUnit = b.getAttribute('data-u'); U.$$('#gcQtyU button', root).forEach(function (x) { x.classList.toggle('on', x === b); }); preview(); };
@@ -315,34 +377,101 @@
       root.innerHTML = formHtml(); root.scrollTop = top;
       bindForm(); preview();
     }
-    function doPrint() {
+    function validate() {
       var bad = [['gcCoName', v.coName, 'กรุณาระบุชื่อบริษัท'], ['gcLot', v.lot, 'กรุณาระบุ Lot No.'], ['gcCertNo', v.certNo, 'กรุณาระบุเลขที่ใบรับรอง']].filter(function (k) { return !String(k[1] || '').trim(); })[0];
-      if (bad) { var el = U.$('#' + bad[0], m.el); if (el) { el.focus(); el.classList.add('invalid'); } return App.ui.toast(bad[2], 'warn'); }
+      if (!bad) return true;
+      var el = U.$('#' + bad[0], m.el); if (el) { el.focus(); el.classList.add('invalid'); }
+      App.ui.toast(bad[2], 'warn'); return false;
+    }
+    /** รอให้ตัวอย่างล่าสุด + รูป + ฟอนต์ ในเอกสารโหลดเสร็จ */
+    function ready() {
+      var onLoad = function () { return new Promise(function (r) { frame.addEventListener('load', r, { once: true }); }); };
+      var loaded;
+      if (timer) {   // ยังมีการแก้ไขที่ยังไม่ได้วาด → วาดใหม่แล้วรอโหลดเสร็จ
+        clearTimeout(timer); timer = 0;
+        loaded = onLoad(); frame.srcdoc = docHtml(fields());
+      } else {
+        var d0 = frame.contentDocument;
+        loaded = d0 && d0.readyState === 'complete' && d0.querySelector('.page') ? Promise.resolve() : onLoad();
+      }
+      return loaded.then(function () {
+        var d = frame.contentDocument, imgs = Array.prototype.slice.call(d.images);
+        var wait = imgs.map(function (im) { return im.complete ? null : new Promise(function (r) { im.onload = im.onerror = r; }); }).filter(Boolean);
+        var fonts = d.fonts && d.fonts.ready ? d.fonts.ready : Promise.resolve();
+        return Promise.race([Promise.all(wait.concat([fonts])), new Promise(function (r) { setTimeout(r, 8000); })]).then(function () {
+          try { frame.contentWindow.fitName && frame.contentWindow.fitName(); } catch (e) {}
+          return d;
+        });
+      });
+    }
+    /** สร้างไฟล์ PDF A4 (เต็มหน้า) จากเอกสารตัวอย่าง */
+    function makePdf() {
+      return Promise.all([U.loadScript(VENDOR[0]), U.loadScript(VENDOR[1])]).then(ready).then(function (d) {
+        var page = d.querySelector('.page');
+        return Promise.race([
+          window.html2canvas(page, { scale: 2.5, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 794, windowHeight: 1123 }),
+          new Promise(function (_, j) { setTimeout(function () { j(new Error('ใช้เวลานานเกินไป กรุณาลองใหม่')); }, 45000); })
+        ]);
+      }).then(function (canvas) {
+        var J = window.jspdf && window.jspdf.jsPDF;
+        if (!J) throw new Error('โหลดตัวสร้าง PDF ไม่สำเร็จ');
+        var pdf = new J({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+        pdf.setProperties({ title: v.certNo, subject: T[v.lang].title, creator: 'BSKO Warehouse' });
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        return pdf;
+      });
+    }
+    function fileName() { return String(v.certNo || 'certificate').replace(/[^\w.\-]+/g, '_') + '.pdf'; }
+    function setBusy(btn, on, text) { busy = on; App.ui.btnBusy(btn, on, text); }
+    function doPdf() {
+      if (busy || !validate()) return;
       remember();
-      var w = frame.contentWindow, d = frame.contentDocument;
-      var btn = U.$('#gcPrint', m.el); App.ui.btnBusy(btn, true, 'กำลังเตรียม…');
-      var imgs = d ? Array.prototype.slice.call(d.images) : [];
-      var wait = imgs.map(function (im) { return im.complete ? null : new Promise(function (r) { im.onload = im.onerror = r; }); }).filter(Boolean);
-      var fonts = d && d.fonts && d.fonts.ready ? d.fonts.ready : Promise.resolve();
-      Promise.race([Promise.all(wait.concat([fonts])), new Promise(function (r) { setTimeout(r, 6000); })]).then(function () {
-        App.ui.btnBusy(btn, false);
-        try { w.focus(); w.print(); } catch (e) { App.ui.toast('พิมพ์ไม่สำเร็จ: ' + e.message, 'err'); }
+      var btn = U.$('#gcPdf', m.el); setBusy(btn, true, 'กำลังสร้าง PDF…');
+      makePdf().then(function (pdf) { pdf.save(fileName()); App.ui.toast('บันทึก ' + fileName() + ' แล้ว', 'ok'); })
+        .catch(function (e) { App.ui.toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 'err'); })
+        .then(function () { setBusy(btn, false); });
+    }
+    function doPrint() {
+      if (busy || !validate()) return;
+      remember();
+      var btn = U.$('#gcPrint', m.el);
+      if (isTouchDevice()) {
+        // มือถือ / iPad: พิมพ์จากไฟล์ PDF → เต็มขอบกระดาษ ไม่มีลิงก์/หัวกระดาษของเบราว์เซอร์
+        var w = window.open('', '_blank');
+        if (w) try { w.document.write('<p style="font-family:sans-serif;padding:24px;color:#555">กำลังสร้างไฟล์ PDF สำหรับพิมพ์…</p>'); } catch (x) {}
+        setBusy(btn, true, 'กำลังเตรียม…');
+        makePdf().then(function (pdf) {
+          var url = URL.createObjectURL(pdf.output('blob'));
+          if (w) w.location.href = url; else pdf.save(fileName());
+          setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+        }).catch(function (e) { try { if (w) w.close(); } catch (x) {} App.ui.toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 'err'); })
+          .then(function () { setBusy(btn, false); });
+        return;
+      }
+      setBusy(btn, true, 'กำลังเตรียม…');
+      ready().then(function () {
+        setBusy(btn, false);
+        try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { App.ui.toast('พิมพ์ไม่สำเร็จ: ' + e.message, 'err'); }
       });
     }
 
     App.ui.modal({
-      title: 'ออกใบรับรองผลความงอก', subtitle: 'Lot <span class="mono">' + esc(x.lot || '–') + '</span> · ' + esc(x.crop || ''),
+      title: 'ออกใบรับรองคุณภาพเมล็ดพันธุ์', subtitle: 'Seed Analysis Certificate · Lot <span class="mono">' + esc(x.lot || '–') + '</span> · ' + esc(x.crop || ''),
       cls: 'gc-modal', sticky: true,
       body: '<div class="gc-wrap"><div class="gc-form"></div><div class="gc-prev"><div class="gc-prev-in"><iframe class="gc-frame" title="ตัวอย่างใบรับรอง A4"></iframe></div></div></div>',
-      foot: '<span class="muted small gc-foot-note">' + I('file') + ' A4 · 1 หน้า · เลือก "บันทึกเป็น PDF" ในหน้าต่างพิมพ์ได้</span><button class="btn" data-close>ปิด</button><button class="btn primary" id="gcPrint">' + I('download') + ' พิมพ์ / บันทึก PDF</button>',
+      foot: '<span class="muted small gc-foot-note">' + I('file') + ' A4 · 1 หน้า เต็มขอบกระดาษ</span><button class="btn" data-close>ปิด</button>' +
+        '<button class="btn" id="gcPrint">' + I('print') + ' พิมพ์</button><button class="btn primary" id="gcPdf">' + I('download') + ' บันทึก PDF</button>',
       onOpen: function (mm) {
         m = mm; frame = U.$('.gc-frame', m.el);
         U.$('.gc-form', m.el).innerHTML = formHtml();
         bindForm();
         frame.srcdoc = docHtml(fields());
         U.$('#gcPrint', m.el).onclick = doPrint;
+        U.$('#gcPdf', m.el).onclick = doPdf;
         scale(); requestAnimationFrame(scale);
         if (window.ResizeObserver) { ro = new ResizeObserver(scale); ro.observe(U.$('.gc-prev', m.el)); } else window.addEventListener('resize', scale);
+        // โหลดไลบรารี PDF ล่วงหน้าเบื้องหลัง
+        setTimeout(function () { U.loadScript(VENDOR[0]).catch(function () {}); U.loadScript(VENDOR[1]).catch(function () {}); }, 600);
       },
       onClose: function () { clearTimeout(timer); if (ro) ro.disconnect(); window.removeEventListener('resize', scale); remember(); }
     });
