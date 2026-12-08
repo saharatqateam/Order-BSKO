@@ -2288,3 +2288,8 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 .gc-unit .input { padding-right: 42px; }
 .gc-unit span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--secondary); font-weight: 600; font-size: 13px; pointer-events: none; }
 .gc-form .form-grid.c3 { align-items: end; }
+.gc-qty { display: flex; gap: 8px; align-items: center; }
+.gc-qty .input { flex: 1; min-width: 0; }
+.gc-seg { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--bg, #f1f3f6); border: 1px solid var(--border); }
+.gc-seg button { border: 0; background: transparent; padding: 6px 11px; border-radius: 7px; font-weight: 700; font-size: 12.5px; cursor: pointer; color: var(--secondary); white-space: nowrap; }
+.gc-seg button.on { background: var(--card); color: var(--primary, #0b5cad); box-shadow: 0 1px 3px rgba(0,0,0,.12); }

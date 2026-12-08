@@ -34,7 +34,7 @@
       title: 'SEED GERMINATION TEST CERTIFICATE', subtitle: 'Certificate of Seed Quality Analysis',
       certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Sample Information', results: 'Test Results',
       crop: 'Crop / Kind', variety: 'Variety', lot: 'Lot No.', testDate: 'Date of Testing', days: 'Test Duration',
-      method: 'Test Method', seeds: 'Seeds Tested', temp: 'Temperature', daysU: 'days',
+      method: 'Test Method', seeds: 'Seeds Tested', qty: 'Certified Quantity', temp: 'Temperature', daysU: 'days',
       param: 'Parameter', result: 'Result', normal: 'Normal Seedlings (Germination)', abnormal: 'Abnormal Seedlings',
       fresh: 'Fresh Ungerminated Seeds', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
       germ: 'Germination', purity: 'Physical Purity', photos: 'Test Photographs',
@@ -47,7 +47,7 @@
       title: 'ใบรับรองผลการทดสอบความงอกของเมล็ดพันธุ์', subtitle: 'Seed Germination Test Certificate',
       certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออก', sample: 'ข้อมูลตัวอย่าง', results: 'ผลการทดสอบ',
       crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'Lot No.', testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ',
-      method: 'วิธีการทดสอบ', seeds: 'จำนวนเมล็ดที่ทดสอบ', temp: 'อุณหภูมิ', daysU: 'วัน',
+      method: 'วิธีการทดสอบ', seeds: 'จำนวนเมล็ดที่ทดสอบ', qty: 'ปริมาณเมล็ดพันธุ์ที่รับรอง', temp: 'อุณหภูมิ', daysU: 'วัน',
       param: 'รายการ', result: 'ผล', normal: 'ต้นกล้าปกติ (ความงอก)', abnormal: 'ต้นกล้าผิดปกติ',
       fresh: 'เมล็ดสดไม่งอก', hard: 'เมล็ดแข็ง', dead: 'เมล็ดตาย', total: 'รวม',
       germ: 'ความงอก', purity: 'ความบริสุทธิ์ทางกายภาพ', photos: 'ภาพประกอบผลการทดสอบ',
@@ -71,6 +71,13 @@
     var s = String(t || '').replace(/°|º|องศา(เซลเซียส)?|celsius|\bc\b/gi, '').trim();
     if (!s) return '';
     return s.replace(/\s*[-–~]\s*/g, '–') + ' °C';
+  }
+  /** ปริมาณที่รับรอง: น้ำหนัก (kg / g) หรือจำนวนเมล็ด */
+  var QTY_UNITS = { kg: { th: 'กิโลกรัม', en: 'kg' }, g: { th: 'กรัม', en: 'g' }, seeds: { th: 'เมล็ด', en: 'seeds' } };
+  function qtyTxt(q, unit, lang) {
+    var n = num(q); if (n == null) return '';
+    var u = QTY_UNITS[unit] || QTY_UNITS.kg;
+    return n.toLocaleString('en-US', { maximumFractionDigits: unit === 'seeds' ? 0 : 3 }) + ' ' + u[lang];
   }
   function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return u; } }
   function thumb(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 1600); }
@@ -111,19 +118,19 @@
       '.kpi{margin-top:3mm;display:grid;grid-template-columns:repeat(' + (pur != null ? 2 : 1) + ',1fr);gap:3mm}' +
       '.kpi>div{border-radius:2mm;padding:2.3mm 4mm;background:#f5f7fa;border:.3mm solid #dfe5ec;border-top:.9mm solid ' + color + '}' +
       '.kpi .big{font-size:20pt;font-weight:800;line-height:1.05;color:' + color + '}.kpi .lb{font-size:8.6pt;color:#4a5568}' +
-      '.sec{margin-top:5mm}.ph{flex:1 1 auto;min-height:30mm;display:flex;flex-direction:column;margin-top:5mm}' +
-      '.ph-g{flex:1 1 auto;min-height:0;display:grid;gap:3mm;grid-template-columns:' + (pics.length >= 3 ? '2fr 1fr' : pics.length === 2 ? '1.6fr 1fr' : '1fr') + ';grid-template-rows:' + (pics.length >= 3 ? '1fr 1fr' : '1fr') + '}' +
-      '.ph-g figure{margin:0;min-height:0;display:flex;flex-direction:column;border:.2mm solid #dfe5ec;border-radius:1.5mm;overflow:hidden;background:#f7f9fb}' +
+      '.page>*{flex:none}.sec{margin-top:5mm}.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:5mm;overflow:hidden}' +
+      '.ph-g{flex:1 1 0;min-height:0;display:grid;gap:3mm;grid-template-columns:' + (pics.length >= 3 ? 'minmax(0,2fr) minmax(0,1fr)' : pics.length === 2 ? 'minmax(0,1.6fr) minmax(0,1fr)' : 'minmax(0,1fr)') + ';grid-template-rows:' + (pics.length >= 3 ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)') + '}' +
+      '.ph-g figure{margin:0;min-height:0;min-width:0;display:flex;flex-direction:column;border:.2mm solid #dfe5ec;border-radius:1.5mm;overflow:hidden;background:#f7f9fb}' +
       '.ph-g figure.m{' + (pics.length >= 3 ? 'grid-row:1 / span 2' : '') + '}' +
-      '.ph-g .im{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;background:#0f1a2e}.ph-g img{max-width:100%;max-height:100%;object-fit:contain;display:block}' +
-      '.ph-g figcaption{font-size:7.8pt;color:#5a6577;padding:1mm 2mm;background:#fff}' +
+      '.ph-g .im{flex:1 1 0;min-height:0;position:relative;background:#0f1a2e}.ph-g img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}' +
+      '.ph-g figcaption{font-size:7.8pt;color:#5a6577;padding:1mm 2mm;background:#fff;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.rm{margin-top:4mm;font-size:9.2pt;line-height:1.45;white-space:pre-line}.rm b{font-weight:600}' +
       '.sigs{display:grid;grid-template-columns:1fr 1fr;gap:16mm;margin-top:5mm;text-align:center;font-size:9.2pt}.sig-sp{height:11mm}.sig-line{border-top:.25mm dotted #59647a;margin:0 6mm}' +
       '.sig-name{margin-top:1.5mm;font-weight:600}.sig-pos{color:#4a5568;min-height:4mm}.sig-lbl{color:#5a6577;font-size:8.2pt;margin-top:.5mm}' +
       '.ft{margin-top:4mm;padding-top:2mm;border-top:.2mm solid #dfe5ec;font-size:7.2pt;color:#6b7686;display:flex;justify-content:space-between;gap:6mm;line-height:1.4}' +
       '@media screen{body{padding:0}}@media print{html,body{background:#fff}.page{margin:0}}';
     var info = '<table class="info">' +
-      kv(L.crop, esc(v.crop)) + kv(L.variety, esc(v.variety)) + kv(L.lot, '<span style="font-family:monospace;font-size:10.5pt">' + esc(v.lot) + '</span>') +
+      kv(L.crop, esc(v.crop)) + kv(L.variety, esc(v.variety)) + kv(L.lot, '<span style="font-family:monospace;font-size:10.5pt">' + esc(v.lot) + '</span>') + kv(L.qty, esc(qtyTxt(v.qty, v.qtyUnit, v.lang))) +
       kv(L.testDate, esc(fmtDate(v.testDate, v.lang))) + kv(L.days, v.days ? esc(v.days) + ' ' + L.daysU : '') +
       kv(L.method, esc(v.method)) + kv(L.seeds, esc(v.seeds)) + kv(L.temp, esc(tempTxt(v.temp))) + '</table>';
     var res = '<table class="res"><tr><th>' + L.param + '</th><th class="r">' + L.result + '</th></tr>' +
@@ -166,7 +173,7 @@
       lot: x.lot || '', variety: variety, testDate: x.date || '', days: x.days == null ? '' : String(x.days),
       germ: x.germ == null ? '' : String(Math.round(x.germ * 10) / 10), abnormal: x.abnormal == null ? '' : String(x.abnormal),
       fresh: x.fresh == null ? '' : String(x.fresh), hard: x.hard == null ? '' : String(x.hard), dead: x.dead == null ? '' : String(x.dead),
-      purity: '', seeds: '', temp: '', issueDate: today,
+      purity: '', seeds: '', temp: '', qty: '', qtyUnit: 'kg', issueDate: today,
       certNo: '', pics: (x.pics || []).slice(0, 1), allPics: x.pics || [],
       byLang: { th: { crop: o.th || sp, method: T.th.method0, remarks: x.note || '' }, en: { crop: sp, method: T.en.method0, remarks: x.note || '' } }
     };
@@ -210,6 +217,7 @@
         '<div class="gc-sec">ข้อมูลตัวอย่าง</div><div class="form-grid">' +
         inp('gcCrop', 'ชนิดพืช', f.crop, ' maxlength="80"') + inp('gcVariety', 'พันธุ์', f.variety, ' maxlength="120"') +
         inp('gcLot', 'Lot No.', f.lot, ' maxlength="40"') + inp('gcTest', 'วันที่ทดสอบ', f.testDate, ' type="date"') +
+        '<div class="field full"><label for="gcQty">ปริมาณที่รับรอง (น้ำหนัก หรือ จำนวนเมล็ด)</label><div class="gc-qty"><input class="input" id="gcQty" value="' + esc(f.qty) + '" inputmode="decimal" maxlength="14" placeholder="เช่น 1250 · เว้นว่าง = ไม่แสดง"><div class="gc-seg" id="gcQtyU">' + Object.keys(QTY_UNITS).map(function (k) { return '<button type="button" data-u="' + k + '" class="' + (v.qtyUnit === k ? 'on' : '') + '">' + QTY_UNITS[k].th + '</button>'; }).join('') + '</div></div></div>' +
         inp('gcDays', 'ระยะเวลาทดสอบ (วัน)', f.days, ' inputmode="numeric" maxlength="4"') + inp('gcMethod', 'วิธีการทดสอบ', f.method, ' maxlength="80"') +
         inp('gcSeeds', 'จำนวนเมล็ดที่ทดสอบ', f.seeds, ' maxlength="40" placeholder="เช่น 400 (4 × 100) · เว้นว่าง = ไม่แสดง"') +
         '<div class="field"><label for="gcTemp">อุณหภูมิ (°C)</label><div class="gc-unit"><input class="input" id="gcTemp" value="' + esc(f.temp) + '" inputmode="decimal" maxlength="12" placeholder="เช่น 25 หรือ 20-30"><span>°C</span></div></div>' +
@@ -228,7 +236,7 @@
     }
 
     var MAP = { gcCoName: 'coName', gcCoAddr: 'coAddr', gcCertNo: 'certNo', gcIssue: 'issueDate', gcVariety: 'variety', gcLot: 'lot', gcTest: 'testDate', gcDays: 'days',
-      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity',
+      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity', gcQty: 'qty',
       gcS1n: 'sig1n', gcS1p: 'sig1p', gcS2n: 'sig2n', gcS2p: 'sig2p' };
     var LANGF = { gcCrop: 'crop', gcMethod: 'method', gcRemarks: 'remarks' };
     var m, frame, ro, timer = 0, certEdited = false;
@@ -284,6 +292,9 @@
       Object.keys(LANGF).forEach(function (id) {
         var el = U.$('#' + id, root); if (!el) return;
         el.addEventListener('input', function () { v.byLang[v.lang][LANGF[id]] = el.value; preview(); });
+      });
+      U.$$('#gcQtyU button', root).forEach(function (b) {
+        b.onclick = function () { v.qtyUnit = b.getAttribute('data-u'); U.$$('#gcQtyU button', root).forEach(function (x) { x.classList.toggle('on', x === b); }); preview(); };
       });
       var te = U.$('#gcTemp', root);
       if (te) te.addEventListener('blur', function () { var c = tempTxt(te.value).replace(/ °C$/, ''); if (c !== te.value) { te.value = c; v.temp = c; preview(); } });
