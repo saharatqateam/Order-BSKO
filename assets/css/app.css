@@ -2284,3 +2284,7 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
   .gc-prev { padding: 10px; }
   .gc-foot-note { display: none; }
 }
+.gc-unit { position: relative; }
+.gc-unit .input { padding-right: 42px; }
+.gc-unit span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--secondary); font-weight: 600; font-size: 13px; pointer-events: none; }
+.gc-form .form-grid.c3 { align-items: end; }

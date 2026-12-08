@@ -7,6 +7,25 @@
   var U = App.util, I = App.icon, S = App.store;
   var CERT_COS = ['BSI', 'KSI', 'SPK', 'OBI'];          // บริษัทที่ออกใบรับรองได้ (มีนิติบุคคล + โลโก้)
   var STORE_KEY = 'gcCompany';
+  /** ชื่อนิติบุคคล + ที่อยู่ + เลขผู้เสียภาษี ของบริษัทผู้ออกใบรับรอง (เลือกบริษัท → เติมให้อัตโนมัติ) */
+  var CO_INFO = {
+    BSI: {
+      th: { name: 'บริษัท พัลซาร์ อินเตอร์เนชั่นแนล จำกัด', addr: 'เลขที่ 17/227 หมู่ที่ 9 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150\nโทร. 0958340069 · เลขประจำตัวผู้เสียภาษี 0105553060485' },
+      en: { name: 'BHALSAR INTERNATIONAL CO., LTD.', addr: '17/227 Moo 9, Lat Sawai, Lam Luk Ka, Pathum Thani 12150, Thailand\nTel. +662 0347006 · Tax ID 0105553060485' }
+    },
+    KSI: {
+      th: { name: 'บริษัท เค็งโคโซได อินเตอร์เนชั่นแนล จำกัด', addr: '80/11 หมู่ 8 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150\nโทร. (02) 0347006 · เลขประจำตัวผู้เสียภาษี 0105559036403' },
+      en: { name: 'KENGKOSODAI INTERNATIONAL CO., LTD.', addr: '80/11 Moo 8, Lat Sawai, Lam Luk Ka, Pathum Thani 12150, Thailand\nTel. (Office) +662 102 3182 · Tax ID 0105559036403' }
+    },
+    SPK: {
+      th: { name: 'บริษัท สุวรรณ์พิงคาร จำกัด', addr: '80/11 หมู่ที่ 8 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150\nโทร. +669 5834 0069 · เลขประจำตัวผู้เสียภาษี 0135556023327' },
+      en: { name: 'SUWANPHINGKARN CO., LTD.', addr: '80/11 Moo 8, Lat Sawai, Lam Luk Ka, Pathum Thani 12150, Thailand\nTel. +669 5834 0069 · Tax ID 0135556023327' }
+    },
+    OBI: {
+      th: { name: 'บริษัท ออร์บิ ไบโอไซเอนซ์ จำกัด', addr: '46/111 ซ.คู้บอน 41 แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพมหานคร 10510\nโทร. (02) 0347006 · เลขประจำตัวผู้เสียภาษี 0105566033813' },
+      en: { name: 'ORBI BIOSCIENCE CO., LTD.', addr: '46/111 Kubon 41, Samwa Tawan Tok, Khlong Sam Wa, Bangkok 10510, Thailand\nTel. +668117008383 · Tax ID 0105566033813' }
+    }
+  };
   var TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
   var EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -18,7 +37,7 @@
       method: 'Test Method', seeds: 'Seeds Tested', temp: 'Temperature', daysU: 'days',
       param: 'Parameter', result: 'Result', normal: 'Normal Seedlings (Germination)', abnormal: 'Abnormal Seedlings',
       fresh: 'Fresh Ungerminated Seeds', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
-      germ: 'Germination', pass: 'PASS', fail: 'BELOW STANDARD', std: 'Minimum standard', photos: 'Test Photographs',
+      germ: 'Germination', purity: 'Physical Purity', photos: 'Test Photographs',
       photo1: 'Germination test result', photoN: 'Supplementary photo', remarks: 'Remarks',
       testedBy: 'Tested by', approvedBy: 'Approved by', date: 'Date',
       foot: 'The results in this certificate relate only to the sample tested. This certificate shall not be reproduced except in full without written approval of the issuing company.',
@@ -31,7 +50,7 @@
       method: 'วิธีการทดสอบ', seeds: 'จำนวนเมล็ดที่ทดสอบ', temp: 'อุณหภูมิ', daysU: 'วัน',
       param: 'รายการ', result: 'ผล', normal: 'ต้นกล้าปกติ (ความงอก)', abnormal: 'ต้นกล้าผิดปกติ',
       fresh: 'เมล็ดสดไม่งอก', hard: 'เมล็ดแข็ง', dead: 'เมล็ดตาย', total: 'รวม',
-      germ: 'ความงอก', pass: 'ผ่านมาตรฐาน', fail: 'ต่ำกว่ามาตรฐาน', std: 'เกณฑ์มาตรฐานขั้นต่ำ', photos: 'ภาพประกอบผลการทดสอบ',
+      germ: 'ความงอก', purity: 'ความบริสุทธิ์ทางกายภาพ', photos: 'ภาพประกอบผลการทดสอบ',
       photo1: 'ผลการทดสอบความงอก', photoN: 'ภาพประกอบเพิ่มเติม', remarks: 'หมายเหตุ',
       testedBy: 'ผู้ทดสอบ', approvedBy: 'ผู้อนุมัติ', date: 'วันที่',
       foot: 'ผลการทดสอบในใบรับรองนี้ใช้เฉพาะกับตัวอย่างที่ทำการทดสอบเท่านั้น ห้ามคัดลอกหรือทำซ้ำบางส่วนโดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากบริษัทผู้ออกใบรับรอง',
@@ -47,6 +66,12 @@
   }
   function num(v) { var n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? null : n; }
   function pctTxt(v) { var n = num(v); return n == null ? '–' : (Math.round(n * 10) / 10) + '%'; }
+  /** อุณหภูมิเป็น °C เสมอ: "25" → "25 °C", "20-30" → "20–30 °C" (ตัดหน่วยที่ผู้ใช้พิมพ์มาเองออกก่อน) */
+  function tempTxt(t) {
+    var s = String(t || '').replace(/°|º|องศา(เซลเซียส)?|celsius|\bc\b/gi, '').trim();
+    if (!s) return '';
+    return s.replace(/\s*[-–~]\s*/g, '–') + ' °C';
+  }
   function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return u; } }
   function thumb(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 1600); }
   function loadCo() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -55,7 +80,7 @@
   /** เอกสาร A4 (HTML ทั้งหน้า) จากข้อมูลในฟอร์ม */
   function docHtml(v) {
     var L = T[v.lang], color = U.coColor(v.co), logo = U.coLogoSrc(v.co);
-    var g = num(v.germ), std = num(v.std), pass = g != null && std != null ? g >= std : null;
+    var pur = num(v.purity);
     var parts = [num(v.germ), num(v.abnormal), num(v.fresh), num(v.hard), num(v.dead)];
     var anyPart = parts.some(function (x) { return x != null; });
     var total = parts.reduce(function (a, x) { return a + (x || 0); }, 0);
@@ -83,8 +108,9 @@
       'table{width:100%;border-collapse:collapse;font-size:9.6pt}.info th{text-align:left;font-weight:500;color:#5a6577;width:40%;padding:1.3mm 0;border-bottom:.2mm solid #e3e8ef;vertical-align:top}.info td{padding:1.3mm 0;border-bottom:.2mm solid #e3e8ef;font-weight:600}' +
       '.res th{background:#f2f5f9;text-align:left;font-weight:600;padding:1.5mm 2.5mm;font-size:8.8pt;color:#3c4656}.res th.r,.res td.r{text-align:right}.res td{padding:1.4mm 2.5mm;border-bottom:.2mm solid #e3e8ef}' +
       '.res tr.main td{font-weight:700;color:' + color + '}.res tr.tot td{font-weight:600;border-top:.3mm solid #9aa5b5;border-bottom:none}' +
-      '.verdict{margin-top:3mm;display:flex;align-items:center;gap:4mm;border-radius:2mm;padding:2.5mm 4mm;background:' + (pass === false ? '#fdecec' : '#ebf7ef') + ';border:.3mm solid ' + (pass === false ? '#f0b4b4' : '#a9dbb8') + '}' +
-      '.verdict .big{font-size:22pt;font-weight:800;line-height:1;color:' + (pass === false ? '#b42318' : '#127a3a') + '}.verdict .lb{font-size:8.6pt;color:#4a5568}.verdict .st{margin-left:auto;font-weight:700;font-size:10.5pt;color:' + (pass === false ? '#b42318' : '#127a3a') + ';border:.4mm solid currentColor;border-radius:1.5mm;padding:1mm 3mm;letter-spacing:.04em}' +
+      '.kpi{margin-top:3mm;display:grid;grid-template-columns:repeat(' + (pur != null ? 2 : 1) + ',1fr);gap:3mm}' +
+      '.kpi>div{border-radius:2mm;padding:2.3mm 4mm;background:#f5f7fa;border:.3mm solid #dfe5ec;border-top:.9mm solid ' + color + '}' +
+      '.kpi .big{font-size:20pt;font-weight:800;line-height:1.05;color:' + color + '}.kpi .lb{font-size:8.6pt;color:#4a5568}' +
       '.sec{margin-top:5mm}.ph{flex:1 1 auto;min-height:30mm;display:flex;flex-direction:column;margin-top:5mm}' +
       '.ph-g{flex:1 1 auto;min-height:0;display:grid;gap:3mm;grid-template-columns:' + (pics.length >= 3 ? '2fr 1fr' : pics.length === 2 ? '1.6fr 1fr' : '1fr') + ';grid-template-rows:' + (pics.length >= 3 ? '1fr 1fr' : '1fr') + '}' +
       '.ph-g figure{margin:0;min-height:0;display:flex;flex-direction:column;border:.2mm solid #dfe5ec;border-radius:1.5mm;overflow:hidden;background:#f7f9fb}' +
@@ -99,13 +125,12 @@
     var info = '<table class="info">' +
       kv(L.crop, esc(v.crop)) + kv(L.variety, esc(v.variety)) + kv(L.lot, '<span style="font-family:monospace;font-size:10.5pt">' + esc(v.lot) + '</span>') +
       kv(L.testDate, esc(fmtDate(v.testDate, v.lang))) + kv(L.days, v.days ? esc(v.days) + ' ' + L.daysU : '') +
-      kv(L.method, esc(v.method)) + kv(L.seeds, esc(v.seeds)) + kv(L.temp, esc(v.temp)) + '</table>';
+      kv(L.method, esc(v.method)) + kv(L.seeds, esc(v.seeds)) + kv(L.temp, esc(tempTxt(v.temp))) + '</table>';
     var res = '<table class="res"><tr><th>' + L.param + '</th><th class="r">' + L.result + '</th></tr>' +
       row(L.normal, v.germ, 'main') + row(L.abnormal, v.abnormal) + row(L.fresh, v.fresh) + row(L.hard, v.hard) + row(L.dead, v.dead) +
       (anyPart ? '<tr class="tot"><td>' + L.total + '</td><td class="r">' + (Math.round(total * 10) / 10) + '%</td></tr>' : '') + '</table>' +
-      '<div class="verdict"><div><div class="lb">' + L.germ + '</div><div class="big">' + pctTxt(v.germ) + '</div></div>' +
-      (std != null ? '<div class="lb">' + L.std + '<br><b>≥ ' + std + '%</b></div>' : '') +
-      (pass != null ? '<div class="st">' + (pass ? L.pass : L.fail) + '</div>' : '') + '</div>';
+      '<div class="kpi">' + (pur != null ? '<div><div class="lb">' + L.purity + '</div><div class="big">' + pctTxt(v.purity) + '</div></div>' : '') +
+      '<div><div class="lb">' + L.germ + '</div><div class="big">' + pctTxt(v.germ) + '</div></div></div>';
     var photos = pics.length ? '<div class="ph"><h2>' + L.photos + '</h2><div class="ph-g">' + pics.map(function (id, i) {
       return '<figure class="' + (i ? '' : 'm') + '"><div class="im"><img src="' + esc(thumb(id, i ? 900 : 1600)) + '" alt=""></div><figcaption>' + (i ? L.photoN + ' ' + i : L.photo1) + ' · Lot ' + esc(v.lot) + '</figcaption></figure>';
     }).join('') + '</div></div>' : '<div style="flex:1"></div>';
@@ -141,13 +166,14 @@
       lot: x.lot || '', variety: variety, testDate: x.date || '', days: x.days == null ? '' : String(x.days),
       germ: x.germ == null ? '' : String(Math.round(x.germ * 10) / 10), abnormal: x.abnormal == null ? '' : String(x.abnormal),
       fresh: x.fresh == null ? '' : String(x.fresh), hard: x.hard == null ? '' : String(x.hard), dead: x.dead == null ? '' : String(x.dead),
-      std: '85', seeds: '', temp: '', issueDate: today,
+      purity: '', seeds: '', temp: '', issueDate: today,
       certNo: '', pics: (x.pics || []).slice(0, 1), allPics: x.pics || [],
       byLang: { th: { crop: o.th || sp, method: T.th.method0, remarks: x.note || '' }, en: { crop: sp, method: T.en.method0, remarks: x.note || '' } }
     };
     function coInfo(code, lang) {
       var c = cos.filter(function (k) { return k.code === code; })[0] || {}, s = (saved[code] || {})[lang] || {};
-      return { name: s.name || (lang === 'th' ? (c.thaiName || c.name) : c.name) || code, addr: s.addr || '', p1: s.p1 || '', p2: s.p2 || '' };
+      var p = (CO_INFO[code] || {})[lang] || {};
+      return { name: p.name || (lang === 'th' ? (c.thaiName || c.name) : c.name) || code, addr: p.addr || '', p1: s.p1 || '', p2: s.p2 || '' };
     }
     function coSig(code) { var s = (saved[code] || {}).sig || {}; return { n1: s.n1 || '', n2: s.n2 || '' }; }
     function autoCertNo() { return v.co + '-GT-' + today.replace(/-/g, '').slice(2, 6) + '-' + String(v.lot || 'X').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); }
@@ -177,38 +203,39 @@
           return '<button type="button" data-co="' + c.code + '" class="' + (v.co === c.code ? 'on' : '') + '" style="--co:' + U.coColor(c.code) + '">' + U.coLogo(c.code, 22) + '<span>' + c.code + '</span></button>';
         }).join('') + '</div>' +
         '<div class="form-grid">' +
-        inp('gcCoName', 'ชื่อบริษัท (' + (v.lang === 'th' ? 'ไทย' : 'อังกฤษ') + ')', f.coName, ' maxlength="150"', 'full') +
-        '<div class="field full"><label for="gcCoAddr">ที่อยู่ / โทร / อีเมล (แสดงใต้ชื่อบริษัท)</label><textarea class="input" id="gcCoAddr" rows="2" maxlength="300" placeholder="ถ้ามี">' + esc(f.coAddr) + '</textarea></div>' +
+        inp('gcCoName', 'ชื่อบริษัท (' + (v.lang === 'th' ? 'ไทย' : 'อังกฤษ') + ') — เติมตามบริษัทที่เลือก', f.coName, ' maxlength="150"', 'full') +
+        '<div class="field full"><label for="gcCoAddr">ที่อยู่ / โทร / เลขผู้เสียภาษี — เติมตามบริษัทที่เลือก</label><textarea class="input" id="gcCoAddr" rows="3" maxlength="300">' + esc(f.coAddr) + '</textarea></div>' +
         inp('gcCertNo', 'เลขที่ใบรับรอง', f.certNo, ' maxlength="40"') + inp('gcIssue', 'วันที่ออก', f.issueDate, ' type="date"') +
         '</div>' +
         '<div class="gc-sec">ข้อมูลตัวอย่าง</div><div class="form-grid">' +
         inp('gcCrop', 'ชนิดพืช', f.crop, ' maxlength="80"') + inp('gcVariety', 'พันธุ์', f.variety, ' maxlength="120"') +
         inp('gcLot', 'Lot No.', f.lot, ' maxlength="40"') + inp('gcTest', 'วันที่ทดสอบ', f.testDate, ' type="date"') +
         inp('gcDays', 'ระยะเวลาทดสอบ (วัน)', f.days, ' inputmode="numeric" maxlength="4"') + inp('gcMethod', 'วิธีการทดสอบ', f.method, ' maxlength="80"') +
-        inp('gcSeeds', 'จำนวนเมล็ดที่ทดสอบ', f.seeds, ' maxlength="40" placeholder="เช่น 400 (4 × 100) · เว้นว่าง = ไม่แสดง"') + inp('gcTemp', 'อุณหภูมิ', f.temp, ' maxlength="40" placeholder="เช่น 25 °C · เว้นว่าง = ไม่แสดง"') +
+        inp('gcSeeds', 'จำนวนเมล็ดที่ทดสอบ', f.seeds, ' maxlength="40" placeholder="เช่น 400 (4 × 100) · เว้นว่าง = ไม่แสดง"') +
+        '<div class="field"><label for="gcTemp">อุณหภูมิ (°C)</label><div class="gc-unit"><input class="input" id="gcTemp" value="' + esc(f.temp) + '" inputmode="decimal" maxlength="12" placeholder="เช่น 25 หรือ 20-30"><span>°C</span></div></div>' +
         '</div>' +
         '<div class="gc-sec">ผลการทดสอบ (%)</div><div class="form-grid c3">' +
-        inp('gcGerm', 'ความงอก (ต้นกล้าปกติ)', f.germ, ' inputmode="decimal" maxlength="6"') + inp('gcAbn', 'ต้นกล้าผิดปกติ', f.abnormal, ' inputmode="decimal" maxlength="6"') +
+        inp('gcPurity', 'Physical Purity', f.purity, ' inputmode="decimal" maxlength="6" placeholder="เว้นว่าง = ไม่แสดง"') + inp('gcGerm', 'ความงอก', f.germ, ' inputmode="decimal" maxlength="6"') + inp('gcAbn', 'ต้นกล้าผิดปกติ', f.abnormal, ' inputmode="decimal" maxlength="6"') +
         inp('gcFresh', 'เมล็ดสดไม่งอก', f.fresh, ' inputmode="decimal" maxlength="6"') + inp('gcHard', 'เมล็ดแข็ง', f.hard, ' inputmode="decimal" maxlength="6"') +
-        inp('gcDead', 'เมล็ดตาย', f.dead, ' inputmode="decimal" maxlength="6"') + inp('gcStd', 'เกณฑ์มาตรฐานขั้นต่ำ (%)', f.std, ' inputmode="decimal" maxlength="5"') +
+        inp('gcDead', 'เมล็ดตาย', f.dead, ' inputmode="decimal" maxlength="6"') +
         '</div>' +
         '<div class="gc-sec">รูปภาพประกอบ</div>' + picsHtml() +
         '<div class="gc-sec">หมายเหตุและผู้ลงนาม</div><div class="form-grid">' +
         '<div class="field full"><label for="gcRemarks">หมายเหตุ (' + (v.lang === 'th' ? 'ไทย' : 'อังกฤษ') + ')</label><textarea class="input" id="gcRemarks" rows="2" maxlength="400" placeholder="ถ้ามี">' + esc(f.remarks) + '</textarea></div>' +
         inp('gcS1n', 'ผู้ทดสอบ — ชื่อ', f.sig1n, ' maxlength="80"') + inp('gcS1p', 'ผู้ทดสอบ — ตำแหน่ง', f.sig1p, ' maxlength="80"') +
         inp('gcS2n', 'ผู้อนุมัติ — ชื่อ', f.sig2n, ' maxlength="80"') + inp('gcS2p', 'ผู้อนุมัติ — ตำแหน่ง', f.sig2p, ' maxlength="80"') +
-        '</div><div class="hint" style="margin-top:8px">' + I('info') + ' แก้ไขเฉพาะในใบรับรอง — ไม่เปลี่ยนข้อมูลผลทดสอบต้นทาง · ชื่อบริษัท ที่อยู่ และผู้ลงนามจะจำไว้สำหรับครั้งถัดไป</div>';
+        '</div><div class="hint" style="margin-top:8px">' + I('info') + ' แก้ไขเฉพาะในใบรับรอง — ไม่เปลี่ยนข้อมูลผลทดสอบต้นทาง · ชื่อและตำแหน่งผู้ลงนามจะจำไว้สำหรับครั้งถัดไป</div>';
     }
 
     var MAP = { gcCoName: 'coName', gcCoAddr: 'coAddr', gcCertNo: 'certNo', gcIssue: 'issueDate', gcVariety: 'variety', gcLot: 'lot', gcTest: 'testDate', gcDays: 'days',
-      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcStd: 'std',
+      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity',
       gcS1n: 'sig1n', gcS1p: 'sig1p', gcS2n: 'sig2n', gcS2p: 'sig2p' };
     var LANGF = { gcCrop: 'crop', gcMethod: 'method', gcRemarks: 'remarks' };
     var m, frame, ro, timer = 0, certEdited = false;
 
     function remember() {
       var all = loadCo(), c = all[v.co] = all[v.co] || {};
-      c[v.lang] = { name: v.coName, addr: v.coAddr, p1: v.sig1p, p2: v.sig2p };
+      c[v.lang] = { p1: v.sig1p, p2: v.sig2p };   // ชื่อ/ที่อยู่บริษัทมาจาก CO_INFO เสมอ — จำเฉพาะตำแหน่งผู้ลงนาม
       c.sig = { n1: v.sig1n, n2: v.sig2n };
       saveCo(all); saved = all;
       try { localStorage.setItem('gcLastCo', v.co); localStorage.setItem('gcLastLang', v.lang); } catch (e) {}
@@ -258,6 +285,8 @@
         var el = U.$('#' + id, root); if (!el) return;
         el.addEventListener('input', function () { v.byLang[v.lang][LANGF[id]] = el.value; preview(); });
       });
+      var te = U.$('#gcTemp', root);
+      if (te) te.addEventListener('blur', function () { var c = tempTxt(te.value).replace(/ °C$/, ''); if (c !== te.value) { te.value = c; v.temp = c; preview(); } });
       U.$$('.gc-pic input', root).forEach(function (cb) {
         cb.onchange = function () {
           var id = cb.value;
