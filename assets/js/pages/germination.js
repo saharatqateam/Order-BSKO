@@ -240,7 +240,9 @@
         cell('Date of testing', U.esc(dateTxt(x))) + cell('Number of days', x.days == null ? '–' : U.num(x.days) + ' วัน') +
         cell('ชนิดพืช', U.esc(x.sp || species(x.crop)) + (TH[x.sp] ? ' · ' + TH[x.sp] : '')) +
         (x.note ? cell('Note', U.esc(x.note), 'full') : '') +
-        '</div></div></div>';
+        '</div>' +
+        '<button type="button" class="btn primary block gt-cert" id="gtCert">' + I('file') + ' ออกใบรับรอง <span class="gt-cert-l">ไทย / English</span></button>' +
+        '</div></div>';
     }
     var m = null, ro = null;
     /** โหลดรูปหลักของผลข้าง ๆ ไว้ล่วงหน้า กดถัดไปแล้วขึ้นทันที */
@@ -249,6 +251,12 @@
     }
     function bindBody() {
       U.$$('.modal-body img.gt-img', m.el).forEach(imgFallback);
+      var cb = U.$('#gtCert', m.el);
+      if (cb) cb.onclick = function () {
+        var x = list[idx], sp = x.sp || species(x.crop);
+        if (!App.germCert) return App.ui.toast('โหลดตัวออกใบรับรองไม่สำเร็จ กรุณารีเฟรชหน้า', 'err');
+        App.germCert.open(x, { species: sp, th: TH[sp] || '' });
+      };
       U.$$('.gt-stage [data-nav]', m.el).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); go(+b.getAttribute('data-nav')); }; });
       var st = U.$('.gt-stage', m.el); if (!st || !multi) return;
       var sx = 0, sy = 0, swiped = false;
@@ -292,6 +300,7 @@
     }
     function onKey(e) {
       if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+      if (document.querySelector('.gc-modal')) return;   // หน้าต่างออกใบรับรองเปิดอยู่ด้านบน
       if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
     }
