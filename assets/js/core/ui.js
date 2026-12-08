@@ -349,6 +349,37 @@
     return { refresh: render };
   };
 
+  /* ---------- ข้อมูลพ่อแม่พันธุ์ของสินค้า (บริษัท PAR) — ใช้ร่วมกันในหน้าต่างเพิ่ม / แก้ไขสินค้า ---------- */
+  UI.PARENT_ROLES = { MALE: 'พ่อพันธุ์', FEMALE: 'แม่พันธุ์' };
+  UI.parentFields = function (px, v, hidden) {
+    v = v || {};
+    var meta = (S.snapshot && S.snapshot.lotMeta) || {};
+    var dl = function (id, arr) { return '<datalist id="' + id + '">' + (arr || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>'; };
+    var role = function (k) {
+      return '<label class="par-role-o"><input type="radio" name="' + px + 'Role" value="' + k + '"' + (v.parentRole === k ? ' checked' : '') + '><span>' + UI.PARENT_ROLES[k] + '</span></label>';
+    };
+    return '<div class="par-box" id="' + px + 'Par" style="grid-column:1/-1"' + (hidden ? ' hidden' : '') + '>' +
+      '<div class="par-head">' + I('in') + ' <b>ข้อมูลพ่อแม่พันธุ์</b><span class="muted small">บังคับสำหรับสต๊อกพ่อแม่พันธุ์ · Lot วันที่ผลิต สถานที่ผลิต กรอกตอนรับเข้า (Stock In)</span></div>' +
+      '<div class="form-grid c3">' +
+      '<div class="field"><label>พ่อพันธุ์ / แม่พันธุ์ <span class="req">*</span></label><div class="par-role" id="' + px + 'RoleBox">' + role('FEMALE') + role('MALE') + '</div></div>' +
+      '<div class="field"><label for="' + px + 'Crop">ชนิดพืช <span class="req">*</span></label><input class="input" id="' + px + 'Crop" list="' + px + 'DlCrop" maxlength="80" placeholder="เช่น แตงกวา, พริก" autocomplete="off" value="' + U.esc(v.crop || '') + '"></div>' +
+      '<div class="field"><label for="' + px + 'Variety">สายพันธุ์ <span class="req">*</span></label><input class="input" id="' + px + 'Variety" list="' + px + 'DlVar" maxlength="80" placeholder="เช่น F-12, M-07" autocomplete="off" value="' + U.esc(v.variety || '') + '"></div>' +
+      '</div>' + dl(px + 'DlCrop', meta.crops) + dl(px + 'DlVar', meta.varieties) + '</div>';
+  };
+  UI.readParent = function (root, px) {
+    var q = function (s) { return root.querySelector(s); };
+    var r = q('input[name="' + px + 'Role"]:checked');
+    return { crop: (q('#' + px + 'Crop').value || '').trim(), variety: (q('#' + px + 'Variety').value || '').trim(), parentRole: r ? r.value : '' };
+  };
+  /** ตรวจข้อมูลพ่อแม่พันธุ์ → ข้อความผิดพลาด หรือ null */
+  UI.checkParent = function (root, px, v) {
+    var f = function (id) { var el = root.querySelector('#' + px + id); if (el) { el.focus(); el.classList.add('invalid'); } };
+    if (!v.parentRole) { var b = root.querySelector('#' + px + 'RoleBox'); if (b) b.classList.add('invalid'); return 'พ่อแม่พันธุ์: กรุณาเลือก พ่อพันธุ์ หรือ แม่พันธุ์'; }
+    if (!v.crop) { f('Crop'); return 'พ่อแม่พันธุ์: กรุณาระบุชนิดพืช'; }
+    if (!v.variety) { f('Variety'); return 'พ่อแม่พันธุ์: กรุณาระบุสายพันธุ์'; }
+    return null;
+  };
+
   /**
    * เพิ่มสินค้าใหม่ — ผู้ใช้กรอกรหัสเอง (ระบบไม่สร้างรหัสให้) ยอดเริ่มต้น 0 แล้วรับเข้าผ่าน Stock In
    * UI.createProduct({company, code}) → Promise<product|null>
@@ -376,6 +407,7 @@
             '<div class="field"><label for="npCode">รหัสสินค้า <span class="req">*</span></label><input class="input mono" id="npCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 1101011099" value="' + U.esc(looksBarcode ? '' : (o.code || '')) + '"><div class="hint" id="npCodeHint">A-Z 0-9 และ - . _ / · ห้ามเว้นวรรค</div></div>' +
             '<div class="field"><label for="npCat">ประเภทสินค้า <span class="req">*</span></label><select class="select input" id="npCat"><option value="">— เลือก —</option>' +
               cats.map(function (c) { return '<option value="' + c.code + '">' + U.esc(c.code + ' – ' + c.thaiName) + '</option>'; }).join('') + '</select></div>' +
+            UI.parentFields('np', {}, company !== 'PAR') +
             '<div class="field full"><label for="npName">ชื่อสินค้า <span class="req">*</span></label><input class="input" id="npName" maxlength="200" placeholder="เช่น เมล็ดพันธุ์แตงกวา กรีนภัทรา 1 Kg."></div>' +
             '<div class="field"><label for="npUnit">หน่วย <span class="req">*</span></label><input class="input" id="npUnit" list="npUnits" maxlength="30" placeholder="เช่น Kg., ซอง, ขวด"></div>' +
             '<div class="field"><label for="npBc">Barcode</label><input class="input mono" id="npBc" maxlength="64" placeholder="ถ้ามี" value="' + U.esc(looksBarcode ? o.code : '') + '"></div>' +
@@ -387,8 +419,27 @@
             var $ = function (s) { return m.el.querySelector(s); };
             var code = $('#npCode'), hint = $('#npCodeHint');
             U.$$('#npCo button', m.el).forEach(function (b) {
-              b.onclick = function () { company = b.getAttribute('data-co'); U.$$('#npCo button', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); check(); };
+              b.onclick = function () { company = b.getAttribute('data-co'); U.$$('#npCo button', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); check(); parSync(); };
             });
+            // บริษัท PAR (พ่อแม่พันธุ์): แสดงช่องข้อมูลพ่อแม่พันธุ์ · ประเภท = SEED · เสนอชื่อสินค้าอัตโนมัติ (แก้เองได้)
+            var nameAuto = true, catEl = $('#npCat'), nameEl = $('#npName');
+            function parSync() {
+              var par = company === 'PAR';
+              $('#npPar').hidden = !par;
+              if (par) catEl.value = 'SEED';
+              catEl.disabled = par;
+              if (par) autoName();
+            }
+            function autoName() {
+              if (company !== 'PAR' || !nameAuto) return;
+              var v = UI.readParent(m.el, 'np');
+              var n = ['เมล็ด' + (UI.PARENT_ROLES[v.parentRole] || 'พ่อแม่พันธุ์'), v.crop, v.variety].filter(Boolean).join(' ');
+              nameEl.value = v.crop || v.variety ? n : '';
+            }
+            ['#npCrop', '#npVariety'].forEach(function (s) { $(s).addEventListener('input', function () { this.classList.remove('invalid'); autoName(); }); });
+            U.$$('input[name="npRole"]', m.el).forEach(function (r) { r.addEventListener('change', function () { $('#npRoleBox').classList.remove('invalid'); autoName(); }); });
+            nameEl.addEventListener('input', function () { nameAuto = !this.value.trim(); });
+            parSync();
             function dup() {
               var v = code.value.trim().toUpperCase(); if (!v || !company) return null;
               return S.products(company).filter(function (p) { return p.code.toUpperCase() === v || (p.barcode && p.barcode.toUpperCase() === v); })[0] || null;
@@ -415,6 +466,11 @@
               if (!p.company) return UI.toast('กรุณาเลือกบริษัท', 'warn');
               if (!p.code) return need('#npCode', 'กรุณากรอกรหัสสินค้า');
               if (code.classList.contains('invalid')) return need('#npCode', 'รหัสสินค้าไม่ถูกต้องหรือซ้ำ');
+              if (p.company === 'PAR') {
+                var pv = UI.readParent(m.el, 'np'), perr = UI.checkParent(m.el, 'np', pv);
+                if (perr) return UI.toast(perr, 'warn');
+                p.crop = pv.crop; p.variety = pv.variety; p.parentRole = pv.parentRole; p.category = 'SEED';
+              }
               if (!p.category) return need('#npCat', 'กรุณาเลือกประเภทสินค้า');
               if (!p.name) return need('#npName', 'กรุณากรอกชื่อสินค้า');
               if (!p.unit) return need('#npUnit', 'กรุณากรอกหน่วย');

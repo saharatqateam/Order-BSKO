@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.16.0',
+  APP_VERSION: '1.16.1',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -84,7 +84,8 @@ var CONFIG = {
   HEADERS: {
     Companies: ['Company Code', 'Company Name', 'Thai Name', 'Status'],
     Products: ['Company Code', 'Product Code', 'Product Name', 'Category', 'Unit', 'Opening Stock',
-      'Barcode', 'Minimum Stock', 'Location', 'Status', 'Created At', 'Updated At'],
+      'Barcode', 'Minimum Stock', 'Location', 'Status', 'Created At', 'Updated At',
+      'Crop / Type', 'Variety', 'Parent Role'],   // ข้อมูลพ่อแม่พันธุ์ (บังคับสำหรับบริษัท PAR) · Parent Role = MALE | FEMALE
     Transactions: ['Transaction ID', 'Timestamp', 'Company Code', 'Product Code', 'Transaction Type',
       'Quantity', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark',
       'Product Name', 'Unit', 'Request ID', 'Related Txn ID', 'Role', 'Session',

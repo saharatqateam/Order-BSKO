@@ -103,6 +103,41 @@ function requireParentInfo_(company, tag, lot, variety, info) {
   if (!info.prodPlace) throw appError_('LOT_REQUIRED', tag + 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุสถานที่ผลิต');
 }
 
+/** รับเข้า PAR: ชนิด/สายพันธุ์ต้องตรงกับข้อมูลพ่อแม่พันธุ์ของสินค้า (ไม่กรอก = ใช้ค่าจากสินค้า) → { crop, variety } */
+function parentMatch_(company, product, crop, variety, tag) {
+  if (company !== PARENT_COMPANY_) return { crop: crop, variety: variety };
+  tag = tag || '';
+  if (product.variety && variety && !sameText_(product.variety, variety)) {
+    throw appError_('LOT_MISMATCH', tag + 'สายพันธุ์ไม่ตรงกับข้อมูลพ่อแม่พันธุ์ของสินค้า (' + product.variety + ')');
+  }
+  if (product.crop && crop && !sameText_(product.crop, crop)) {
+    throw appError_('LOT_MISMATCH', tag + 'ชนิดพืชไม่ตรงกับข้อมูลพ่อแม่พันธุ์ของสินค้า (' + product.crop + ')');
+  }
+  return { crop: crop || product.crop || '', variety: variety || product.variety || '' };
+}
+
+/** ข้อมูลพ่อแม่พันธุ์ของสินค้า (Product Master) — บังคับสำหรับบริษัท PAR */
+var PARENT_ROLES_ = { MALE: 'พ่อพันธุ์', FEMALE: 'แม่พันธุ์' };
+function validateParentProduct_(company, p) {
+  if (company !== PARENT_COMPANY_) return null;
+  var out = { crop: safeText_(p.crop, 80), variety: safeText_(p.variety, 80), parentRole: str_(p.parentRole).toUpperCase() };
+  if (!out.crop) throw appError_('BAD_REQUEST', 'พ่อแม่พันธุ์: กรุณาระบุชนิดพืช');
+  if (!out.variety) throw appError_('BAD_REQUEST', 'พ่อแม่พันธุ์: กรุณาระบุสายพันธุ์');
+  if (!PARENT_ROLES_[out.parentRole]) throw appError_('BAD_REQUEST', 'พ่อแม่พันธุ์: กรุณาเลือก พ่อพันธุ์ หรือ แม่พันธุ์');
+  return out;
+}
+
+/** ชีต Products เดิมมี 12 คอลัมน์ → เพิ่มคอลัมน์ข้อมูลพ่อแม่พันธุ์ให้อัตโนมัติ (ไม่แตะข้อมูลเดิม) */
+var PRODUCT_COLS_OK_ = false;
+function ensureProductCols_(sh) {
+  if (PRODUCT_COLS_OK_) return;
+  var H = CONFIG.HEADERS[CONFIG.SHEETS.PRODUCTS];
+  if (sh.getMaxColumns && sh.getMaxColumns() < H.length) sh.insertColumnsAfter(sh.getMaxColumns(), H.length - sh.getMaxColumns());
+  var cur = sh.getRange(1, 1, 1, H.length).getValues()[0];
+  for (var i = 12; i < H.length; i++) if (!cur[i]) sh.getRange(1, i + 1).setValue(H[i]);
+  PRODUCT_COLS_OK_ = true;
+}
+
 var LOT_INFO_COL_ = { expiry: 7, germination: 8, purity: 9, moisture: 10, supplier: 11, location: 12, note: 13, prodDate: 17, prodPlace: 18 };
 
 /** ชีต Lots เดิมมี 16 คอลัมน์ → เพิ่มคอลัมน์ วันที่ผลิต / สถานที่ผลิต ให้อัตโนมัติ (ไม่แตะข้อมูลเดิม) */
@@ -247,6 +282,8 @@ function commitMovement_(spec) {
     var L = stock.lots[lotKey_(lot)] || null;
     var lotLabel = lot || 'ยอดยกมา / ไม่ระบุ Lot';
     if (spec.type === 'IN' && !spec.relatedId) {
+      var pm = parentMatch_(company, product, crop, variety, '');
+      crop = pm.crop; variety = pm.variety;
       if (CONFIG.LOT_REQUIRED_CATEGORIES.indexOf(product.category) >= 0) {
         if (!crop) throw appError_('LOT_REQUIRED', 'กรุณาระบุชนิด (เมล็ด/ผลิตภัณฑ์)');
         if (!variety) throw appError_('LOT_REQUIRED', 'กรุณาระบุสายพันธุ์');
@@ -464,6 +501,10 @@ function commitOrder_(spec) {
         if (!src) src = { code: product.code, lot: lot, crop: crop, variety: variety };
       } else {
         // แปลงสินค้า: ปลายทางรับช่วง Lot ของต้นทาง หรือใช้ Lot ที่พิมพ์เอง — ต้นทางไม่มี Lot (ยอดยกมา) ก็รับเข้าแบบไม่ระบุ Lot ได้
+        if (otype !== 'CONVERT') {
+          var pm = parentMatch_(company, product, crop, variety, it.tag + product.code + ' ');
+          crop = pm.crop; variety = pm.variety;
+        }
         if (otype !== 'CONVERT' && CONFIG.LOT_REQUIRED_CATEGORIES.indexOf(product.category) >= 0) {
           if (!crop) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุชนิด');
           if (!variety) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุสายพันธุ์');
@@ -967,6 +1008,8 @@ function apiCreateProduct_(p) {
   }
   if (!name) throw appError_('BAD_REQUEST', 'กรุณาระบุชื่อสินค้า');
   if (!unit) throw appError_('BAD_REQUEST', 'กรุณาระบุหน่วย');
+  var parent = validateParentProduct_(company, p);   // PAR: ชนิดพืช สายพันธุ์ พ่อ/แม่พันธุ์ (บังคับ) · ประเภท = SEED
+  if (parent) category = 'SEED';
   if (!loadCategories_().some(function (c) { return c.code === category && c.status === 'ACTIVE'; })) throw appError_('BAD_REQUEST', 'กรุณาเลือกประเภทสินค้า');
   if (barcode && !/^[A-Za-z0-9\-\.\/_ ]{4,64}$/.test(barcode)) throw appError_('BAD_REQUEST', 'รูปแบบ Barcode ไม่ถูกต้อง');
   if (minStock !== '' && (minStock == null || minStock < 0)) throw appError_('BAD_REQUEST', 'Minimum Stock ไม่ถูกต้อง');
@@ -987,13 +1030,15 @@ function apiCreateProduct_(p) {
     var now = new Date();
     var row = [company, code, name, category, unit, 0, barcode, minStock, location, 'ACTIVE', now, now];
     var sh = sheet_(CONFIG.SHEETS.PRODUCTS);
+    if (parent) { ensureProductCols_(sh); row.push(parent.crop, parent.variety, parent.parentRole); }
     var at = sh.getLastRow() + 1;
     sh.getRange(at, 2).setNumberFormat('@');
     sh.getRange(at, 7).setNumberFormat('@');
     sh.getRange(at, 1, 1, row.length).setValues([row]);
     SpreadsheetApp.flush();
     bumpVersion_();
-    audit_('PRODUCT_CREATED', s.role, s.client, company + '/' + code + ' ' + name + ' by ' + safeText_(p.operator, 100));
+    audit_('PRODUCT_CREATED', s.role, s.client, company + '/' + code + ' ' + name +
+      (parent ? ' · ' + PARENT_ROLES_[parent.parentRole] + ' ' + parent.crop + ' / ' + parent.variety : '') + ' by ' + safeText_(p.operator, 100));
     var prod = productFromRow_(row, at - 2);
     delete prod.row;
     prod.balance = 0; prod.totalIn = 0; prod.totalOut = 0; prod.txnCount = 0; prod.lastMovement = '';
@@ -1050,6 +1095,8 @@ function apiUpdateProduct_(p) {
     if (upd.minStock !== '' && (upd.minStock == null || upd.minStock < 0)) throw appError_('BAD_REQUEST', 'Minimum Stock ไม่ถูกต้อง');
   }
   if (p.location != null) upd.location = safeText_(p.location, 100);
+  var parentIn = company === PARENT_COMPANY_ && (p.crop != null || p.variety != null || p.parentRole != null) ? validateParentProduct_(company, p) : null;
+  if (company === PARENT_COMPANY_ && upd.category && upd.category !== 'SEED') throw appError_('BAD_REQUEST', 'สินค้าพ่อแม่พันธุ์ต้องเป็นประเภท SEED');
   if (p.status != null) {
     upd.status = str_(p.status).toUpperCase();
     if (['ACTIVE', 'INACTIVE'].indexOf(upd.status) < 0) throw appError_('BAD_REQUEST', 'Status ไม่ถูกต้อง');
@@ -1098,6 +1145,12 @@ function apiUpdateProduct_(p) {
     if ('minStock' in upd) put(8, upd.minStock, 'Minimum Stock', cur.minStock == null ? '' : cur.minStock);
     if ('location' in upd) put(9, upd.location, 'ที่เก็บ', cur.location);
     if ('status' in upd) put(10, upd.status, 'สถานะ', cur.status);
+    if (parentIn) {
+      ensureProductCols_(sh);
+      put(13, parentIn.crop, 'ชนิดพืช', cur.crop);
+      put(14, parentIn.variety, 'สายพันธุ์', cur.variety);
+      put(15, parentIn.parentRole, 'พ่อ/แม่พันธุ์', cur.parentRole);
+    }
     if (!changes.length) return { updated: false, code: code };
     sh.getRange(r, 12).setValue(new Date());
     SpreadsheetApp.flush();

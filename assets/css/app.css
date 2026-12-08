@@ -2234,3 +2234,14 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 .par-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .par-head b{font-size:14px}
 .par-head .muted{flex-basis:100%}
+.par-role{display:flex;gap:6px}
+.par-role-o{flex:1;position:relative;cursor:pointer}
+.par-role-o input{position:absolute;opacity:0;pointer-events:none}
+.par-role-o span{display:flex;align-items:center;justify-content:center;height:38px;border-radius:9px;border:1px solid var(--border-strong);background:var(--card);font-weight:600;font-size:13.5px;transition:background .15s,border-color .15s,color .15s}
+.par-role-o input:checked+span{background:var(--primary);border-color:var(--primary);color:#fff}
+.par-role-o input:focus-visible+span{outline:2px solid var(--primary);outline-offset:2px}
+.par-role.invalid .par-role-o span{border-color:var(--danger)}
+.par-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--primary);font-size:12px;font-weight:600}
+@media (max-width: 900px){.par-role-o span{height:42px;font-size:15px}}
+.par-box .form-grid{align-items:start}
+.modal .par-box .field + .field{margin-top:0}

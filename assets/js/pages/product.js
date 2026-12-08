@@ -57,6 +57,8 @@
           cell('Stock Status', U.statusLabel[p.stockStatus]) + cell('Opening Stock', U.num(p.opening)) +
           cell('รับเข้าทั้งหมด', '+' + U.num(p.totalIn)) + cell('ตัดออกทั้งหมด', '−' + U.num(p.totalOut)) +
           cell('Storage Location', p.location || '–') + cell('Product Status', p.status) +
+          (p.company === 'PAR' ? cell('พ่อพันธุ์ / แม่พันธุ์', p.parentRole ? '<span class="par-chip">' + U.esc(App.ui.PARENT_ROLES[p.parentRole] || p.parentRole) + '</span>' : '<span style="color:var(--danger)">ยังไม่ระบุ — กดแก้ไขสินค้า</span>', true) +
+            cell('ชนิดพืช / สายพันธุ์', [p.crop, p.variety].filter(Boolean).join(' · ') || '–') : '') +
           '</div></div>' +
 
           (data.partial ? '<div class="section-title">Stock by Lot · Transaction History</div><div class="card">' + App.ui.loading(4) + '</div>' :
@@ -126,6 +128,7 @@
               '<div class="field"><label for="peCode">รหัสสินค้า</label><input class="input mono" id="peCode" maxlength="40" value="' + v(p.code) + '" autocomplete="off"></div>' +
               '<div class="field"><label for="peCat">ชนิดสินค้า (Category)</label><select class="select" id="peCat">' +
                 cats.map(function (c) { return '<option value="' + U.esc(c.code) + '"' + (c.code === p.category ? ' selected' : '') + '>' + U.esc(c.code + ' – ' + c.thaiName) + '</option>'; }).join('') + '</select></div>' +
+              App.ui.parentFields('pe', p, p.company !== 'PAR') +
               '<div class="field full"><label for="peName">ชื่อสินค้า</label><input class="input" id="peName" maxlength="200" value="' + v(p.name) + '"></div>' +
               '<div class="field"><label for="peUnit">หน่วย</label><input class="input" id="peUnit" list="peDlUnit" maxlength="30" value="' + v(p.unit) + '"></div>' +
               '<div class="field"><label for="peMin">Minimum Stock</label><input class="input num" id="peMin" inputmode="decimal" maxlength="12" placeholder="ไม่กำหนด" value="' + v(p.minStock) + '"></div>' +
@@ -139,6 +142,9 @@
             onOpen: function (m) {
               var $ = function (s) { return m.el.querySelector(s); };
               $('#peStatus').value = p.status || 'ACTIVE';
+              if (p.company === 'PAR') { $('#peCat').value = 'SEED'; $('#peCat').disabled = true; }
+              U.$$('#peCrop, #peVariety', m.el).forEach(function (el) { el.addEventListener('input', function () { el.classList.remove('invalid'); }); });
+              U.$$('input[name="peRole"]', m.el).forEach(function (r) { r.addEventListener('change', function () { $('#peRoleBox').classList.remove('invalid'); }); });
               $('#peCode').oninput = function () { $('#peReasonF').hidden = this.value.trim().toUpperCase() === String(p.code).toUpperCase(); };
               $('#peSave').onclick = function () {
                 if (busy) return;
@@ -157,6 +163,11 @@
                   minStock: minV, location: $('#peLoc').value.trim(), status: $('#peStatus').value
                 };
                 if (codeChanged) { body.newCode = newCode; body.reason = reason; }
+                if (p.company === 'PAR') {
+                  var pv = App.ui.readParent(m.el, 'pe'), perr = App.ui.checkParent(m.el, 'pe', pv);
+                  if (perr) return App.ui.toast(perr, 'warn');
+                  body.crop = pv.crop; body.variety = pv.variety; body.parentRole = pv.parentRole; body.category = 'SEED';
+                }
                 busy = true; App.ui.btnBusy($('#peSave'), true, 'กำลังบันทึก…');
                 App.api.call('updateProduct', body).then(function (r) {
                   m.close(true);

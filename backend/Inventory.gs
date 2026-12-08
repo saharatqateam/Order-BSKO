@@ -15,7 +15,8 @@ function productFromRow_(r, i) {
     barcode: normCode_(r[6]),
     minStock: num_(r[7]),
     location: str_(r[8]),
-    status: (str_(r[9]) || 'ACTIVE').toUpperCase()
+    status: (str_(r[9]) || 'ACTIVE').toUpperCase(),
+    crop: str_(r[12]), variety: str_(r[13]), parentRole: str_(r[14]).toUpperCase()
   };
 }
 

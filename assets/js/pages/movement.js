@@ -326,7 +326,8 @@
         function productCard() {
           var p = st.product;
           return '<div class="prod-card">' + U.coLogo(p.company, 34) +
-            '<div class="grow"><div class="nm">' + U.esc(p.name) + '</div><div class="muted small mono">' + U.esc(p.code) + (p.barcode ? ' · ' + U.esc(p.barcode) : '') + ' · ' + U.esc(S.categoryName(p.category) || '-') + '</div></div>' +
+            '<div class="grow"><div class="nm">' + U.esc(p.name) + '</div><div class="muted small mono">' + U.esc(p.code) + (p.barcode ? ' · ' + U.esc(p.barcode) : '') + ' · ' + U.esc(S.categoryName(p.category) || '-') + '</div>' +
+            (p.company === PARENT_CO && p.parentRole ? '<div style="margin-top:3px"><span class="par-chip">' + U.esc(App.ui.PARENT_ROLES[p.parentRole] || p.parentRole) + '</span> <span class="small">' + U.esc([p.crop, p.variety].filter(Boolean).join(' · ')) + '</span></div>' : '') + '</div>' +
             '<div class="bal"><div class="muted small">คงเหลือรวม</div><div class="n">' + (st.loadingBal ? '<span class="spinner" style="display:inline-block"></span>' : U.num(st.balance)) + '<span class="n-u">' + U.esc(p.unit) + '</span></div></div>' +
             '<button class="icon-btn" id="mvChange" title="เปลี่ยนสินค้า" aria-label="เปลี่ยนสินค้า">' + I('x') + '</button></div>';
         }
@@ -665,6 +666,11 @@
             if (IN) {
               // เติมชนิด/สายพันธุ์จากการรับเข้าครั้งล่าสุดของสินค้านี้ (แก้ไขได้)
               var cr = U.$('#mvCrop', view), va = U.$('#mvVariety', view);
+              // พ่อแม่พันธุ์: ใช้ชนิดพืช / สายพันธุ์ตามข้อมูลสินค้าก่อนเสมอ
+              if (p.company === PARENT_CO) {
+                if (cr && !cr.value && p.crop) cr.value = p.crop;
+                if (va && !va.value && p.variety) va.value = p.variety;
+              }
               if (st.lastMeta && cr && !cr.value) cr.value = st.lastMeta.crop || '';
               if (st.lastMeta && va && !va.value) va.value = st.lastMeta.variety || '';
               var dlL = U.$('#dlLot', view); if (dlL) dlL.innerHTML = lotDlHtml();
@@ -722,6 +728,8 @@
             if (qBad === 'mvProdDate') return need(qBad, 'วันที่ผลิตไม่ถูกต้อง (ต้องไม่เป็นวันในอนาคต)');
             if (p.company === PARENT_CO) {
               if (!line.variety) return need('mvVariety', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุสายพันธุ์');
+              if (p.variety && line.variety.toLowerCase() !== p.variety.toLowerCase()) return need('mvVariety', 'สายพันธุ์ต้องตรงกับข้อมูลพ่อแม่พันธุ์ของสินค้า (' + p.variety + ')');
+              if (p.crop && line.crop && line.crop.toLowerCase() !== p.crop.toLowerCase()) return need('mvCrop', 'ชนิดพืชต้องตรงกับข้อมูลพ่อแม่พันธุ์ของสินค้า (' + p.crop + ')');
               if (!line.lot) return need('mvLot', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุ Lot No.');
               if (!lotInfo.prodDate) return need('mvProdDate', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุวันที่ผลิต');
               if (!lotInfo.prodPlace) return need('mvProdPlace', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุสถานที่ผลิต');
