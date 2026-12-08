@@ -7,10 +7,11 @@
   'use strict';
   var U = App.util, I = App.icon, S = App.store;
 
-  var LINE_FIELDS = ['mvCrop', 'mvVariety', 'mvLot', 'mvQty', 'mvLotFind', 'mvExp', 'mvGerm', 'mvPurity', 'mvMoist', 'mvSupplier', 'mvLoc'];
+  var LINE_FIELDS = ['mvCrop', 'mvVariety', 'mvLot', 'mvQty', 'mvLotFind', 'mvExp', 'mvGerm', 'mvPurity', 'mvMoist', 'mvSupplier', 'mvLoc', 'mvProdDate', 'mvProdPlace'];
   var HEAD_FIELDS = ['mvDate', 'mvDoc', 'mvDocNo', 'mvPartner', 'mvOp', 'mvRemark'];
   var FIELDS = LINE_FIELDS.concat(HEAD_FIELDS);
-  var QFIELDS = { mvExp: 'expiry', mvGerm: 'germination', mvPurity: 'purity', mvMoist: 'moisture', mvSupplier: 'supplier', mvLoc: 'location' };
+  var QFIELDS = { mvExp: 'expiry', mvGerm: 'germination', mvPurity: 'purity', mvMoist: 'moisture', mvSupplier: 'supplier', mvLoc: 'location', mvProdDate: 'prodDate', mvProdPlace: 'prodPlace' };
+  var PARENT_CO = 'PAR';   // สต๊อกเมล็ดพ่อแม่พันธุ์: บังคับ สายพันธุ์ Lot วันที่ผลิต สถานที่ผลิต
   var MAX_LINES = 60;
   function qLabels(p) {
     return p && p.category === 'BIO'
@@ -25,6 +26,10 @@
     if (c === 'BIO') return { crop: 'ชนิดผลิตภัณฑ์ / เชื้อ', cropPh: 'เช่น ไตรโคเดอร์มา', variety: 'สายพันธุ์ (Strain)', varietyPh: 'เช่น T-01' };
     if (c === 'SEED') return { crop: 'ชนิดเมล็ด', cropPh: 'เช่น แตงกวา, ข้าวโพด', variety: 'สายพันธุ์', varietyPh: 'เช่น กรีนภัทรา' };
     return { crop: 'ชนิด', cropPh: 'ถ้ามี', variety: 'สายพันธุ์ / รุ่น', varietyPh: 'ถ้ามี' };
+  }
+  function prodText(x) {
+    var i = x.lotInfo || {};
+    return i.prodDate ? ' · ผลิต ' + App.util.date(i.prodDate) + (i.prodPlace ? ' ' + App.util.esc(i.prodPlace) : '') : '';
   }
   function lotKey(l) { return String(l || '').trim().toUpperCase(); }
   function r4(n) { return Math.round(n * 10000) / 10000; }
@@ -106,6 +111,31 @@
           var QL = qLabels(p);
           var pctIn = function (id) { return '<input class="input num" id="' + id + '" inputmode="decimal" maxlength="6" placeholder="0–100" autocomplete="off">'; };
           var addBtn = '<div class="field ol-add-f"><label class="hide-s">&nbsp;</label><button type="button" class="btn primary block" id="mvAdd">' + I('plus') + ' เพิ่มลงออเดอร์</button></div>';
+          if (IN && p.company === PARENT_CO) {
+            return '<div class="ol-line">' +
+              '<div class="par-box"><div class="par-head">' + I('in') + ' <b>ข้อมูลรับเข้าพ่อแม่พันธุ์</b><span class="muted small">ระบุให้ครบทุกช่องที่มี <span class="req">*</span> ตามการรับเข้าเมล็ดพันธุ์พ่อแม่</span></div>' +
+              '<div class="form-grid c3">' +
+              field('mvVariety', 'สายพันธุ์', true, '<input class="input" id="mvVariety" list="dlVariety" maxlength="80" placeholder="เช่น พ่อพันธุ์ M-12" autocomplete="off">') +
+              field('mvLot', 'Lot No.', true, '<input class="input mono" id="mvLot" list="dlLot" maxlength="40" placeholder="เช่น P2612-01" autocomplete="off" autocapitalize="characters" spellcheck="false">', 'f-lot', '') +
+              field('mvCrop', L.crop, req, '<input class="input" id="mvCrop" list="dlCrop" maxlength="80" placeholder="' + L.cropPh + '" autocomplete="off">') +
+              field('mvProdDate', 'วันที่ผลิต', true, '<input class="input" id="mvProdDate" type="date" min="1990-01-01" max="' + U.ymd() + '">') +
+              field('mvProdPlace', 'สถานที่ผลิต', true, '<input class="input" id="mvProdPlace" list="dlProdPlace" maxlength="120" placeholder="เช่น แปลงผลิต / ฟาร์ม / จังหวัด" autocomplete="off">') +
+              field('mvQty', 'จำนวนที่รับเข้า', true, qtyInput(), '', '') +
+              addBtn + '</div></div>' +
+              '<details class="lot-q" id="mvQ"' + (st.qOpen ? ' open' : '') + '><summary><span class="fgroup-title" style="margin:0">ข้อมูลคุณภาพ Lot</span>' +
+              '<span class="muted small">ไม่บังคับ · วันหมดอายุ ความงอก ความชื้น ที่เก็บ</span></summary>' +
+              '<div class="lot-q-note muted small" id="mvQNote"></div>' +
+              '<div class="form-grid c3">' +
+              field('mvExp', 'วันหมดอายุ / ตรวจซ้ำ', false, '<input class="input" id="mvExp" type="date" min="2000-01-01">') +
+              field('mvGerm', QL.germ, false, pctIn('mvGerm')) +
+              field('mvPurity', QL.purity, false, pctIn('mvPurity')) +
+              field('mvMoist', QL.moist, false, pctIn('mvMoist')) +
+              field('mvSupplier', 'ผู้ผลิต / แหล่งที่มา', false, '<input class="input" id="mvSupplier" list="dlSupplier" maxlength="120" placeholder="ถ้ามี" autocomplete="off">') +
+              field('mvLoc', 'ที่เก็บ (คลัง / ชั้น)', false, '<input class="input" id="mvLoc" list="dlLocation" maxlength="80" placeholder="เช่น ห้องเย็น A-2" autocomplete="off">') +
+              '</div></details>' +
+              dl('dlCrop', meta.crops) + dl('dlVariety', meta.varieties) + dl('dlSupplier', meta.suppliers) + dl('dlLocation', meta.locations) + dl('dlProdPlace', meta.prodPlaces) +
+              '<datalist id="dlLot">' + lotDlHtml() + '</datalist></div>';
+          }
           if (IN) {
             return '<div class="ol-line">' +
               '<div class="form-grid c3">' +
@@ -264,7 +294,8 @@
             // 2 — add lines
             '<div class="step' + (n ? ' done' : '') + '"><div class="step-n">' + (n ? I('check') : '2') + '</div><div class="step-body">' +
             '<div class="step-title">เพิ่มสินค้าลงออเดอร์ <span class="req">*</span>' + (n ? ' <button type="button" class="pill neutral nodot ol-count" title="ดูรายการในออเดอร์">ในออเดอร์ ' + n + ' รายการ</button>' : '') +
-            (IN && p && lotRequired(p) ? ' <span class="muted small st-sub" style="font-weight:500">' + U.esc(S.categoryName(p.category)) + ' ต้องระบุชนิด สายพันธุ์ และ Lot</span>' : '') + '</div>' +
+            (IN && p && p.company === PARENT_CO ? ' <span class="muted small st-sub" style="font-weight:500">พ่อแม่พันธุ์ ต้องระบุ สายพันธุ์ Lot วันที่ผลิต และสถานที่ผลิต</span>' :
+             IN && p && lotRequired(p) ? ' <span class="muted small st-sub" style="font-weight:500">' + U.esc(S.categoryName(p.category)) + ' ต้องระบุชนิด สายพันธุ์ และ Lot</span>' : '') + '</div>' +
             (p ? productCard() :
               '<div style="display:flex;gap:8px"><div class="prod-pick" style="flex:1"><input class="input" id="mvSearch" placeholder="' + (st.company ? 'พิมพ์ชื่อ รหัสสินค้า หรือ Barcode' : 'เลือกบริษัทก่อน') + '" ' + (st.company ? '' : 'disabled') + ' autocomplete="off">' +
               '<div class="dropdown hidden" id="mvDrop"></div></div>' +
@@ -403,7 +434,7 @@
           return '<div class="ol-row' + (st.badLine === i + 1 ? ' bad' : '') + '" data-i="' + i + '">' +
             '<span class="ol-n">' + (i + 1) + '</span>' +
             '<span class="grow"><span class="ol-nm">' + U.esc(x.name) + '</span>' +
-            '<span class="ol-sub"><span class="mono">' + U.esc(x.code) + '</span> · ' + U.lotLabel(x, true) + (x.variety ? ' <span>' + U.esc(x.variety) + '</span>' : '') + '</span></span>' +
+            '<span class="ol-sub"><span class="mono">' + U.esc(x.code) + '</span> · ' + U.lotLabel(x, true) + (x.variety ? ' <span>' + U.esc(x.variety) + '</span>' : '') + prodText(x) + '</span></span>' +
             '<span class="ol-q num ' + mode + '">' + T.sign + U.num(x.qty) + '<span class="muted small"> ' + U.esc(x.unit) + '</span></span>' +
             '<button type="button" class="icon-btn sm ol-del" data-del="' + i + '" title="ลบรายการนี้" aria-label="ลบรายการที่ ' + (i + 1) + '">' + I('x') + '</button></div>';
         }
@@ -574,6 +605,9 @@
               var c = U.$('#mvCrop', view), v = U.$('#mvVariety', view);
               if (!c.value && L.crop) c.value = L.crop;
               if (!v.value && L.variety) v.value = L.variety;
+              var pdE = U.$('#mvProdDate', view), ppE = U.$('#mvProdPlace', view);
+              if (pdE && !pdE.value && L.prodDate) pdE.value = L.prodDate;
+              if (ppE && !ppE.value && L.prodPlace) ppE.value = L.prodPlace;
               lotHint();
             }
           });
@@ -594,7 +628,7 @@
           } else partnerBox = null;
           syncDoc();
           if (!IN) drawLots();
-          var first = st.product && U.$(IN ? (lotRequired(st.product) && !(U.$('#mvCrop', view) || {}).value ? '#mvCrop' : '#mvLot') : '#mvQty', view);
+          var first = st.product && U.$(IN ? (st.product.company === PARENT_CO && !(U.$('#mvVariety', view) || {}).value ? '#mvVariety' : lotRequired(st.product) && !(U.$('#mvCrop', view) || {}).value ? '#mvCrop' : '#mvLot') : '#mvQty', view);
           if (first && !first.value && window.matchMedia('(pointer:fine)').matches) first.focus();
         }
 
@@ -681,9 +715,17 @@
             Object.keys(QFIELDS).forEach(function (id) {
               var v = val(id); if (!v) return;
               if (['mvGerm', 'mvPurity', 'mvMoist'].indexOf(id) >= 0) { var n = Number(v); if (!(n >= 0 && n <= 100)) { qBad = qBad || id; return; } v = n; }
-              if (id === 'mvExp' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { qBad = qBad || id; return; }
+              if ((id === 'mvExp' || id === 'mvProdDate') && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { qBad = qBad || id; return; }
+              if (id === 'mvProdDate' && v > U.ymd()) { qBad = qBad || id; return; }
               lotInfo[QFIELDS[id]] = v;
             });
+            if (qBad === 'mvProdDate') return need(qBad, 'วันที่ผลิตไม่ถูกต้อง (ต้องไม่เป็นวันในอนาคต)');
+            if (p.company === PARENT_CO) {
+              if (!line.variety) return need('mvVariety', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุสายพันธุ์');
+              if (!line.lot) return need('mvLot', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุ Lot No.');
+              if (!lotInfo.prodDate) return need('mvProdDate', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุวันที่ผลิต');
+              if (!lotInfo.prodPlace) return need('mvProdPlace', 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุสถานที่ผลิต');
+            }
             if (qBad) { var qd = U.$('#mvQ', view); if (qd) qd.open = true; return need(qBad, 'ข้อมูลคุณภาพ Lot ไม่ถูกต้อง (เปอร์เซ็นต์ต้องอยู่ระหว่าง 0–100)'); }
             if (Object.keys(lotInfo).length && !line.lot) { var qd2 = U.$('#mvQ', view); if (qd2) qd2.open = true; return need('mvLot', 'กรุณาระบุ Lot No. เพื่อบันทึกข้อมูลคุณภาพ Lot'); }
             if (Object.keys(lotInfo).length) line.lotInfo = lotInfo;
@@ -756,7 +798,7 @@
               '<div class="k">' + (IN ? 'ผู้รับสินค้า' : 'ผู้เบิก') + '</div><div class="v">' + U.esc(op) + '</div></div>' +
               '<div class="ol-list ol-confirm">' + lines.map(function (x, i) {
                 return '<div class="ol-row"><span class="ol-n">' + (i + 1) + '</span><span class="grow"><span class="ol-nm">' + U.esc(x.name) + '</span>' +
-                  '<span class="ol-sub"><span class="mono">' + U.esc(x.code) + '</span> · ' + U.lotLabel(x, true) + (x.variety ? ' ' + U.esc(x.variety) : '') + '</span></span>' +
+                  '<span class="ol-sub"><span class="mono">' + U.esc(x.code) + '</span> · ' + U.lotLabel(x, true) + (x.variety ? ' ' + U.esc(x.variety) : '') + prodText(x) + '</span></span>' +
                   '<span class="ol-q num ' + mode + '">' + T.sign + U.num(x.qty) + '<span class="muted small"> ' + U.esc(x.unit) + '</span></span></div>';
               }).join('') + '</div>' +
               '<div class="ol-total"><span class="muted">รวม ' + lines.length + ' รายการ</span><b class="num" style="color:' + (IN ? 'var(--success)' : 'var(--danger)') + '">' + totals + '</b></div>' +

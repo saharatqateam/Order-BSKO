@@ -2228,3 +2228,9 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 .modal .db-names-q { margin: 0 0 8px; width: 100%; }
 .modal .db-names-list { max-height: min(56vh, 520px); overflow: auto; margin: 0 -6px; }
 .modal .db-note { border-top: 1px solid var(--border); margin-top: 8px; padding: 10px 0 0; }
+
+/* 1.16.0 — รับเข้าพ่อแม่พันธุ์ (PAR) */
+.par-box{border:1px solid color-mix(in srgb,var(--primary) 35%,transparent);background:color-mix(in srgb,var(--primary) 5%,transparent);border-radius:12px;padding:12px 12px 4px;margin-bottom:10px}
+.par-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.par-head b{font-size:14px}
+.par-head .muted{flex-basis:100%}

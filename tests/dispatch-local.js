@@ -128,7 +128,7 @@
     }).then(function (src) {
       var names = Object.keys(env);
       var exportList = ['api', 'doPost', 'SPREADSHEET_ID', 'SCHEMA', 'DEFAULT_SETTINGS', 'ST', 'createTask_', 'acceptTask_', 'updateStatus_',
-        'approveException_', 'addUsage_', 'today_', 'daysAgo_'];
+        'approveException_', 'addUsage_', 'today_', 'daysAgo_', 'calendarPush_', 'calEventsOn_', 'calOccursOn_'];
       // eslint-disable-next-line no-new-func
       var factory = new Function(names.join(','), src + '\n;return {' + exportList.map(function (k) { return k + ':' + k; }).join(',') + '};');
       scope = factory.apply(null, names.map(function (k) { return env[k]; }));

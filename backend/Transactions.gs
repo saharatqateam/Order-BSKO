@@ -82,10 +82,39 @@ function validateLotInfo_(raw) {
   if (str_(raw.supplier)) out.supplier = safeText_(raw.supplier, 120);
   if (str_(raw.location)) out.location = safeText_(raw.location, 80);
   if (str_(raw.note)) out.note = safeText_(raw.note, 500);
+  var pd = str_(raw.prodDate);
+  if (pd) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pd) || isNaN(new Date(pd + 'T00:00:00Z').getTime()) || pd < '1990-01-01') throw appError_('BAD_REQUEST', 'วันที่ผลิตไม่ถูกต้อง');
+    if (pd > fmtDate_(new Date(), 'yyyy-MM-dd')) throw appError_('BAD_REQUEST', 'วันที่ผลิตต้องไม่เป็นวันในอนาคต');
+    out.prodDate = pd;
+  }
+  if (str_(raw.prodPlace)) out.prodPlace = safeText_(raw.prodPlace, 120);
   return out;
 }
 
-var LOT_INFO_COL_ = { expiry: 7, germination: 8, purity: 9, moisture: 10, supplier: 11, location: 12, note: 13 };
+/** รับเข้าสต๊อกพ่อแม่พันธุ์ (PAR): ต้องระบุ สายพันธุ์ Lot วันที่ผลิต สถานที่ผลิต ครบทุกรายการ */
+var PARENT_COMPANY_ = 'PAR';
+function requireParentInfo_(company, tag, lot, variety, info) {
+  if (company !== PARENT_COMPANY_) return;
+  tag = tag || '';
+  if (!variety) throw appError_('LOT_REQUIRED', tag + 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุสายพันธุ์');
+  if (!lot) throw appError_('LOT_REQUIRED', tag + 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุ Lot No.');
+  if (!info || !info.prodDate) throw appError_('LOT_REQUIRED', tag + 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุวันที่ผลิต');
+  if (!info.prodPlace) throw appError_('LOT_REQUIRED', tag + 'รับเข้าพ่อแม่พันธุ์: กรุณาระบุสถานที่ผลิต');
+}
+
+var LOT_INFO_COL_ = { expiry: 7, germination: 8, purity: 9, moisture: 10, supplier: 11, location: 12, note: 13, prodDate: 17, prodPlace: 18 };
+
+/** ชีต Lots เดิมมี 16 คอลัมน์ → เพิ่มคอลัมน์ วันที่ผลิต / สถานที่ผลิต ให้อัตโนมัติ (ไม่แตะข้อมูลเดิม) */
+var LOT_COLS_OK_ = false;
+function ensureLotCols_(sh) {
+  if (LOT_COLS_OK_) return;
+  var H = CONFIG.HEADERS[CONFIG.SHEETS.LOTS];
+  if (sh.getMaxColumns && sh.getMaxColumns() < H.length) sh.insertColumnsAfter(sh.getMaxColumns(), H.length - sh.getMaxColumns());
+  var cur = sh.getRange(1, 1, 1, H.length).getValues()[0];
+  for (var i = 16; i < H.length; i++) if (!cur[i]) sh.getRange(1, i + 1).setValue(H[i]);
+  LOT_COLS_OK_ = true;
+}
 
 /**
  * บันทึก/อัปเดตทะเบียน Lot (ใช้ภายใน lock เท่านั้น)
@@ -94,6 +123,7 @@ var LOT_INFO_COL_ = { expiry: 7, germination: 8, purity: 9, moisture: 10, suppli
 function upsertLotInfo_(company, code, lot, base, info, by, fillBlankOnly) {
   if (!lot) return null;
   var sh = sheet_(CONFIG.SHEETS.LOTS);
+  if ('prodDate' in info || 'prodPlace' in info) ensureLotCols_(sh);
   var rows = readRows_(CONFIG.SHEETS.LOTS), found = null;
   for (var i = 0; i < rows.length; i++) {
     if (str_(rows[i][0]).toUpperCase() === company && normCode_(rows[i][1]) === code && lotKey_(rows[i][2]) === lotKey_(lot)) { found = lotInfoFromRow_(rows[i], i); break; }
@@ -103,8 +133,10 @@ function upsertLotInfo_(company, code, lot, base, info, by, fillBlankOnly) {
     var r = [company, code, lot, base.crop || '', base.variety || '', base.receivedDate || '',
       info.expiry || '', info.germination != null ? info.germination : '', info.purity != null ? info.purity : '',
       info.moisture != null ? info.moisture : '', info.supplier || '', info.location || '', info.note || '', now, now, safeText_(by, 100)];
+    if (info.prodDate || info.prodPlace) r.push(info.prodDate || '', info.prodPlace || '');
     var at = sh.getLastRow() + 1;
     sh.getRange(at, 1, 1, 7).setNumberFormat('@');
+    if (r.length > 16) sh.getRange(at, 17).setNumberFormat('@');
     sh.getRange(at, 1, 1, r.length).setValues([r]);
     return { created: true };
   }
@@ -112,7 +144,7 @@ function upsertLotInfo_(company, code, lot, base, info, by, fillBlankOnly) {
   Object.keys(info).forEach(function (f) {
     var cur = found[f];
     if (fillBlankOnly && cur !== '' && cur != null) return;
-    if (f === 'expiry') sh.getRange(found.row, LOT_INFO_COL_[f]).setNumberFormat('@');
+    if (f === 'expiry' || f === 'prodDate') sh.getRange(found.row, LOT_INFO_COL_[f]).setNumberFormat('@');
     sh.getRange(found.row, LOT_INFO_COL_[f]).setValue(info[f]);
     changed = true;
   });
@@ -220,6 +252,7 @@ function commitMovement_(spec) {
         if (!variety) throw appError_('LOT_REQUIRED', 'กรุณาระบุสายพันธุ์');
         if (!lot) throw appError_('LOT_REQUIRED', 'กรุณาระบุ Lot No.');
       }
+      requireParentInfo_(company, '', lot, variety || (L && L.variety), lotInfo);
       // Lot เดิม: ชนิด/สายพันธุ์ต้องตรงกับที่เคยรับเข้า
       if (L && lot) {
         if ((L.crop && crop && !sameText_(L.crop, crop)) || (L.variety && variety && !sameText_(L.variety, variety))) {
@@ -436,6 +469,7 @@ function commitOrder_(spec) {
           if (!variety) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุสายพันธุ์');
           if (!lot) throw appError_('LOT_REQUIRED', it.tag + product.code + ' กรุณาระบุ Lot No.');
         }
+        if (otype !== 'CONVERT') requireParentInfo_(company, it.tag + product.code + ' ', lot, variety || (L && L.variety), it.lotInfo);
         if (L && lot) {
           if ((L.crop && crop && !sameText_(L.crop, crop)) || (L.variety && variety && !sameText_(L.variety, variety))) {
             throw appError_('LOT_MISMATCH', it.tag + 'Lot ' + lot + ' เคยรับเข้าเป็น ' + L.crop + ' / ' + L.variety + ' — ชนิดหรือสายพันธุ์ไม่ตรงกัน',
@@ -983,6 +1017,7 @@ function apiUpdateLot_(p) {
     // อนุญาตให้ล้างค่าได้: ช่องที่ส่งมาเป็น '' = ล้าง
     var raw = p.info || {};
     LOT_INFO_FIELDS_.forEach(function (f) { if (raw[f] === '' && !(f in info)) info[f] = ''; });
+    if (company === PARENT_COMPANY_ && (info.prodDate === '' || info.prodPlace === '')) throw appError_('BAD_REQUEST', 'Lot พ่อแม่พันธุ์ต้องมีวันที่ผลิตและสถานที่ผลิต — ลบค่าไม่ได้');
     var res = upsertLotInfo_(company, code, L.lot, { crop: L.crop, variety: L.variety, receivedDate: L.receivedDate }, info, p.operator || s.role, false);
     SpreadsheetApp.flush();
     bumpVersion_();

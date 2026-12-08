@@ -268,6 +268,8 @@
         if (L.germination != null && L.germination !== '') a.push('<span class="lq">' + (p.category === 'BIO' ? 'มีชีวิต ' : 'งอก ') + U.num(L.germination) + '%</span>');
         if (L.purity != null && L.purity !== '') a.push('<span class="lq">บริสุทธิ์ ' + U.num(L.purity) + '%</span>');
         if (L.moisture != null && L.moisture !== '') a.push('<span class="lq">ชื้น ' + U.num(L.moisture) + '%</span>');
+        if (L.prodDate) a.push('<span class="lq">ผลิต ' + U.date(L.prodDate) + '</span>');
+        if (L.prodPlace) a.push('<span class="lq">แหล่งผลิต ' + U.esc(L.prodPlace) + '</span>');
         if (L.location) a.push('<span class="lq">' + U.esc(L.location) + '</span>');
         return a.length ? '<span class="lq-row">' + a.join('') + '</span>' : '';
       }
@@ -293,6 +295,8 @@
               fld('leMoist', 'ความชื้น %', pct('leMoist', L.moisture)) +
               fld('leSupplier', 'ผู้ผลิต / แหล่งที่มา', '<input class="input" id="leSupplier" list="leDlSup" maxlength="120" value="' + v(L.supplier) + '">') +
               fld('leLoc', 'ที่เก็บ (คลัง / ชั้น)', '<input class="input" id="leLoc" list="leDlLoc" maxlength="80" value="' + v(L.location) + '">') +
+              fld('leProdDate', 'วันที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdDate" type="date" min="1990-01-01" max="' + U.ymd() + '" value="' + v(L.prodDate) + '">') +
+              fld('leProdPlace', 'สถานที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdPlace" maxlength="120" value="' + v(L.prodPlace) + '">') +
               fld('leNote', 'หมายเหตุ Lot', '<input class="input" id="leNote" maxlength="500" value="' + v(L.note) + '">', 'full') +
               '</div><div class="hint" style="margin-top:10px">' + I('shield') + ' แก้ไขเฉพาะข้อมูลประจำ Lot — ไม่กระทบยอดสต๊อกหรือประวัติรายการ · บันทึกผู้แก้ไขและเวลาใน Audit Log</div>' +
               '<datalist id="leDlSup">' + (meta.suppliers || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>' +
@@ -304,8 +308,10 @@
                 if (busy) return;
                 var info = {
                   expiry: $('#leExp').value.trim(), germination: $('#leGerm').value.trim(), purity: $('#lePurity').value.trim(), moisture: $('#leMoist').value.trim(),
-                  supplier: $('#leSupplier').value.trim(), location: $('#leLoc').value.trim(), note: $('#leNote').value.trim()
+                  supplier: $('#leSupplier').value.trim(), location: $('#leLoc').value.trim(), note: $('#leNote').value.trim(),
+                  prodDate: $('#leProdDate').value.trim(), prodPlace: $('#leProdPlace').value.trim()
                 };
+                if (p.company === 'PAR' && (!info.prodDate || !info.prodPlace)) return App.ui.toast('Lot พ่อแม่พันธุ์ต้องระบุวันที่ผลิตและสถานที่ผลิต', 'warn');
                 var bad = ['germination', 'purity', 'moisture'].filter(function (k) { var n = Number(info[k]); return info[k] !== '' && !(n >= 0 && n <= 100); })[0];
                 if (bad) return App.ui.toast('เปอร์เซ็นต์ต้องอยู่ระหว่าง 0–100', 'warn');
                 busy = true; App.ui.btnBusy($('#leSave'), true, 'กำลังบันทึก…');

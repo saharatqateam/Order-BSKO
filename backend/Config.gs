@@ -5,7 +5,7 @@
  */
 var CONFIG = {
   APP_NAME: 'BSKO Inventory',
-  APP_VERSION: '1.15.0',
+  APP_VERSION: '1.16.0',
 
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. ทุกครั้งที่รับเข้า
   LOT_REQUIRED_CATEGORIES: ['SEED', 'BIO'],
@@ -103,7 +103,8 @@ var CONFIG = {
     Import_Issues: ['Row In Master1', 'Company Code', 'Product Code', 'Product Name', 'Unit', 'Quantity', 'Issue', 'Logged At'],
     // ทะเบียน Lot (ข้อมูลประจำ Lot — ไม่ใช่ยอดสต๊อก ยอดคำนวณจาก Transactions เสมอ)
     Lots: ['Company Code', 'Product Code', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Expiry / Retest Date',
-      'Germination %', 'Purity %', 'Moisture %', 'Supplier / Source', 'Storage Location', 'Note', 'Created At', 'Updated At', 'Updated By'],
+      'Germination %', 'Purity %', 'Moisture %', 'Supplier / Source', 'Storage Location', 'Note', 'Created At', 'Updated At', 'Updated By',
+      'Production Date', 'Production Place'],   // วันที่ผลิต / สถานที่ผลิต (บังคับเมื่อรับเข้าพ่อแม่พันธุ์ PAR)
     // ไฟล์แนบของออเดอร์ (1 แถว = 1 ไฟล์ ผูกกับทุกธุรกรรมในออเดอร์) — ตัวไฟล์อยู่ใน Google Drive
     Attachments: ['File ID', 'Order Request ID', 'Txn IDs', 'Company Code', 'Reference No.', 'Type',
       'File Name', 'Mime Type', 'Size (bytes)', 'Thumbnail', 'Attached At', 'Operator', 'Role']

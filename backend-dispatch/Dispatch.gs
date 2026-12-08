@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.08-bsko9';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.08-bsko10';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -1835,10 +1835,107 @@ function pushTo_(emps, msg) {
   return out;
 }
 
+/* ===================== แจ้งเตือนปฏิทิน BSKO ผ่านมือถือ (Web Push) =====================
+ * อ่านชีต Calendar ของ BSKO Warehouse (อ่านอย่างเดียว) แล้วส่งแจ้งเตือนถึงพนักงานทุกคนที่เปิดรับแจ้งเตือนไว้
+ * - ทุกวันหลัง CAL_PUSH_HOUR น.: สรุปกิจกรรมวันนี้ (+ จำนวนของพรุ่งนี้) 1 ครั้ง
+ * - กิจกรรมของวันนี้ที่เพิ่มภายหลัง: แจ้งเพิ่มเฉพาะรายการใหม่ (ไม่ส่งซ้ำ)
+ * - ไม่ต้องติดตั้ง Trigger: ตรวจแบบ lazy ทุก ~10 นาที เมื่อมีหน้าเว็บเรียก pollEvents / summary
+ */
+const BSKO_SPREADSHEET_ID = '1nkotoSZ7Vtsy8rAvM2youKiHqYabGNK2Os2Osga5L2Q';
+const CAL_PUSH_HOUR = 7;
+const CAL_TYPE_TH = { TASK: 'งาน', CLEANING: 'ทำความสะอาด', OTHER: 'อื่น ๆ' };
+
+function calDayStr_(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  const t = String(v == null ? '' : v).trim().replace(/^'/, '');
+  return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : '';
+}
+
+/** วันนี้เป็นวันของกิจกรรมนี้หรือไม่ (ทำซ้ำรายสัปดาห์ / รายเดือน — วันที่เกินสิ้นเดือนเลื่อนเป็นวันสุดท้ายของเดือน) */
+function calOccursOn_(ev, day) {
+  if (day < ev.date || (ev.until && day > ev.until)) return false;
+  if (ev.repeat === 'WEEKLY') {
+    const diff = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(ev.date + 'T00:00:00Z')) / 86400000);
+    return diff % 7 === 0;
+  }
+  if (ev.repeat === 'MONTHLY') {
+    const y = +day.slice(0, 4), m = +day.slice(5, 7), d = +day.slice(8, 10);
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return d === Math.min(+ev.date.slice(8, 10), last);
+  }
+  return day === ev.date;
+}
+
+function calRowsBsko_() {
+  const sh = SpreadsheetApp.openById(BSKO_SPREADSHEET_ID).getSheetByName('Calendar');
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 14).getValues().map(function (r) {
+    return {
+      id: s_(r[0]), date: calDayStr_(r[1]), title: s_(r[2]), type: s_(r[3]).toUpperCase() || 'TASK', company: s_(r[4]).toUpperCase(),
+      repeat: s_(r[5]).toUpperCase() || 'NONE', until: calDayStr_(r[6]), status: s_(r[8]).toUpperCase() || 'ACTIVE',
+      done: s_(r[13]).split(',').map(function (x) { return x.trim(); })
+    };
+  });
+}
+
+function calEventsOn_(day, rows) {
+  return (rows || calRowsBsko_()).filter(function (e) {
+    return e.id && e.date && e.title && e.status === 'ACTIVE' && e.done.indexOf(day) < 0 && calOccursOn_(e, day);
+  });
+}
+
+function calLine_(e) {
+  return '• ' + (CAL_TYPE_TH[e.type] ? '[' + CAL_TYPE_TH[e.type] + '] ' : '') + e.title + (e.company ? ' (' + e.company + ')' : '');
+}
+
+/** force = true: ข้ามการหน่วงเวลา/ชั่วโมง (ใช้ทดสอบ) */
+function calendarPush_(force) {
+  const cache = CacheService.getScriptCache();
+  if (!force && cache.get('calChk')) return null;
+  cache.put('calChk', '1', 600);
+  if (!force && Number(Utilities.formatDate(new Date(), TZ, 'H')) < CAL_PUSH_HOUR) return null;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(2000)) return null;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const today = today_();
+    let st = {};
+    try { st = JSON.parse(props.getProperty('calPushSent') || '{}'); } catch (e) { st = {}; }
+    if (st.d !== today) st = { d: today, ids: [] };
+    const rows = calRowsBsko_();
+    const list = calEventsOn_(today, rows);
+    const fresh = list.filter(function (e) { return st.ids.indexOf(e.id) < 0; });
+    const first = !st.sent;
+    if (!fresh.length && !first) return { sent: 0 };
+    let msg = null;
+    if (first) {
+      const tmr = Utilities.formatDate(new Date(Date.now() + 86400000), TZ, 'yyyy-MM-dd');
+      const nT = calEventsOn_(tmr, rows).length;
+      if (list.length) {
+        msg = {
+          title: 'ปฏิทินวันนี้ · ' + list.length + ' รายการ',
+          body: list.slice(0, 5).map(calLine_).join('\n') + (list.length > 5 ? '\nและอีก ' + (list.length - 5) + ' รายการ' : '') + (nT ? '\nพรุ่งนี้มี ' + nT + ' รายการ' : '')
+        };
+      } else if (nT) {
+        msg = { title: 'ปฏิทินพรุ่งนี้ · ' + nT + ' รายการ', body: 'วันนี้ไม่มีกิจกรรมในปฏิทิน · พรุ่งนี้มี ' + nT + ' รายการ เปิดดูที่หน้าภาพรวม' };
+      }
+    } else {
+      msg = { title: 'เพิ่มในปฏิทินวันนี้ · ' + fresh.length + ' รายการ', body: fresh.slice(0, 5).map(calLine_).join('\n') };
+    }
+    let out = { sent: 0 };
+    if (msg) { msg.url = '#/dashboard'; out = pushTo_(activeEmployees_(), msg); out.title = msg.title; out.body = msg.body; }
+    st.sent = 1;
+    st.ids = list.map(function (e) { return e.id; }).slice(0, 300);
+    props.setProperty('calPushSent', JSON.stringify(st));
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
 /** หน้าเว็บเรียกทุก POLL_SECONDS วินาที — คืนเหตุการณ์ใหม่ที่เกี่ยวกับผู้ใช้ */
 function pollEvents_(user, p) {
   // ส่งแจ้งเตือนที่ค้างคิว (กรณีหน้าเว็บที่สั่งงานปิดไปก่อนเรียก flushNotify) — คิวว่าง = อ่าน cache ครั้งเดียว
   try { flushNotify_(); } catch (e) { console.warn('flush in poll', e); }
+  try { calendarPush_(); } catch (e) { console.warn('calendar push', e); }
   const since = Number(p.sinceRow) || 0;
   // ทางลัด: ไม่มีบันทึกใหม่ตั้งแต่ครั้งก่อน → ตอบทันทีโดยไม่ต้องเปิดชีต (หน้าเว็บถามทุก 30 วินาที)
   const known = Number(CacheService.getScriptCache().get('logLast') || 0);
@@ -2145,6 +2242,7 @@ function voidUsage_(user, p) {
  * cache ตามรุ่นข้อมูล: เปิด Dashboard พร้อมกันหลายเครื่องอ่านชีตครั้งเดียว
  */
 function summary_() {
+  try { calendarPush_(); } catch (e) { console.warn('calendar push', e); }
   const today = today_();
   const key = 'sum:' + rev_() + ':' + today;
   const hit = cacheGet_(key);

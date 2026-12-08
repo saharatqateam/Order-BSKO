@@ -148,7 +148,7 @@ function computeLots_(product, txns) {
 }
 
 /* ---------- ทะเบียน Lot (ข้อมูลคุณภาพ/รายละเอียดประจำ Lot) ---------- */
-var LOT_INFO_FIELDS_ = ['expiry', 'germination', 'purity', 'moisture', 'supplier', 'location', 'note'];
+var LOT_INFO_FIELDS_ = ['expiry', 'germination', 'purity', 'moisture', 'supplier', 'location', 'note', 'prodDate', 'prodPlace'];
 
 function lotInfoFromRow_(r, i) {
   return {
@@ -157,7 +157,8 @@ function lotInfoFromRow_(r, i) {
     crop: str_(r[3]), variety: str_(r[4]), receivedDate: dayStr_(r[5]),
     expiry: dayStr_(r[6]), germination: num_(r[7]), purity: num_(r[8]), moisture: num_(r[9]),
     supplier: str_(r[10]), location: str_(r[11]), note: str_(r[12]),
-    updatedAt: toDate_(r[14]) ? toDate_(r[14]).toISOString() : '', updatedBy: str_(r[15])
+    updatedAt: toDate_(r[14]) ? toDate_(r[14]).toISOString() : '', updatedBy: str_(r[15]),
+    prodDate: dayStr_(r[16]), prodPlace: str_(r[17])
   };
 }
 
@@ -198,14 +199,16 @@ function lotMeta_(txns) {
 
 /** ตัวเลือกช่วยกรอก: ชนิด สายพันธุ์ ผู้ผลิต/แหล่งที่มา ที่เก็บ */
 function lotMetaFull_(txns) {
-  var m = lotMeta_(txns), sup = {}, loc = {};
+  var m = lotMeta_(txns), sup = {}, loc = {}, pp = {};
   var info = loadLotInfo_();
   Object.keys(info).forEach(function (k) {
     if (info[k].supplier) sup[info[k].supplier] = 1;
     if (info[k].location) loc[info[k].location] = 1;
+    if (info[k].prodPlace) pp[info[k].prodPlace] = 1;
   });
   m.suppliers = Object.keys(sup).sort().slice(0, 300);
   m.locations = Object.keys(loc).sort().slice(0, 300);
+  m.prodPlaces = Object.keys(pp).sort().slice(0, 300);
   return m;
 }
 
