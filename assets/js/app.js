@@ -1,6 +1,8 @@
 /* App shell: navigation, router, top bar, session timer, auto refresh */
 (function (App) {
   'use strict';
+  // ช่วงเทศกาล (1 ธ.ค. – 7 ม.ค.): ใส่หมวกซานต้าบนตัว O ของโลโก้
+  (function () { var d = new Date(), m = d.getMonth(); if (m === 11 || (m === 0 && d.getDate() <= 7)) document.documentElement.classList.add('xmas'); })();
   var U = App.util, I = App.icon, S = App.store;
 
   var NAV = [

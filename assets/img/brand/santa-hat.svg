@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" fill="none" stroke="#1c1c1e" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+  <!-- ตัวหมวกสีแดง: ปลายโค้งพับลงด้านขวา -->
+  <path fill="#E03C3C" d="M34 112 C40 62 84 22 132 22 C166 22 184 50 182 96 L181 118 L166 118 C166 96 161 78 150 66 C155 84 157 100 156 116 Z"/>
+  <!-- เงาด้านในหมวก -->
+  <path fill="#B82A30" stroke="none" d="M150 66 C161 78 166 96 166 118 L157 118 C157 100 155 84 150 66 Z"/>
+  <!-- ไฮไลต์ -->
+  <path stroke="#FFFFFF" stroke-width="7" opacity=".85" d="M110 38 C120 34 132 33 142 35"/>
+  <path stroke="#FFFFFF" stroke-width="5" opacity=".85" d="M120 48 L130 47"/>
+  <!-- ขอบขนสีขาว (หยักนุ่ม) -->
+  <path fill="#FBFBFC" d="M18 118 C14 104 26 96 38 100 C44 90 60 88 68 96 C76 88 94 90 98 100 C106 94 122 96 126 106 C134 102 150 106 152 116 C162 116 170 126 166 136 C164 146 152 150 142 146 C110 146 66 142 30 136 C18 134 12 126 18 118 Z"/>
+  <path stroke="#B9C3C1" stroke-width="4" d="M38 124 L46 122 M120 134 L128 134"/>
+  <!-- ปอมปอม -->
+  <circle cx="178" cy="128" r="17" fill="#FBFBFC"/>
+  <path stroke="#B9C3C1" stroke-width="3.5" d="M182 136 L186 133"/>
+</svg>
