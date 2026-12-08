@@ -66,10 +66,10 @@
   var T = {
     en: {
       title: 'SEED ANALYSIS CERTIFICATE', subtitle: 'Report on Seed Quality Analysis',
-      certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Sample Identification', results: 'Test Results',
+      certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Identification', results: 'Test Results',
       sci: 'Botanical Name', crop: 'Crop (Species)', variety: 'Variety / Cultivar', lot: 'Seed Lot No.', qty: 'Certified Quantity', seeds: 'Number of Seeds Tested',
       testDate: 'Date of Test', days: 'Test Duration', method: 'Test Method', temp: 'Test Temperature', daysU: 'days',
-      phys: 'Physical Purity', gen: 'Genetic Purity', germ: 'Germination', germBreak: 'Germination Analysis — % by number of seeds',
+      phys: 'Physical Purity', gen: 'Genetic Purity', germ: 'Germination', germBreak: 'Germination Analysis',
       normal: 'Normal Seedlings', abnormal: 'Abnormal Seedlings', fresh: 'Fresh Ungerminated Seeds', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
       photos: 'Photographic Record of Test', remarks: 'Remarks', testedBy: 'Seed Analyst', approvedBy: 'Authorized Signatory', date: 'Date',
       foot: 'The results stated in this certificate relate solely to the sample as received and tested. This certificate shall not be reproduced except in full without the written approval of the issuing company.',
@@ -77,10 +77,10 @@
     },
     th: {
       title: 'ใบรับรองคุณภาพเมล็ดพันธุ์', subtitle: 'Seed Analysis Certificate',
-      certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออกใบรับรอง', sample: 'รายละเอียดตัวอย่างเมล็ดพันธุ์', results: 'ผลการตรวจวิเคราะห์',
+      certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออกใบรับรอง', sample: 'รายละเอียดเมล็ดพันธุ์', results: 'ผลการตรวจวิเคราะห์',
       sci: 'ชื่อวิทยาศาสตร์', crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'รุ่นเมล็ดพันธุ์ (Lot No.)', qty: 'ปริมาณที่รับรอง', seeds: 'จำนวนเมล็ดที่ใช้ทดสอบ',
       testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ', method: 'วิธีการทดสอบ', temp: 'อุณหภูมิที่ใช้ทดสอบ', daysU: 'วัน',
-      phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', germ: 'ความงอก', germBreak: 'รายละเอียดผลการทดสอบความงอก — ร้อยละโดยจำนวนเมล็ด',
+      phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', germ: 'ความงอก', germBreak: 'รายละเอียดผลการทดสอบความงอก',
       normal: 'ต้นกล้าปกติ', abnormal: 'ต้นกล้าผิดปกติ', fresh: 'เมล็ดสดไม่งอก', hard: 'เมล็ดแข็ง', dead: 'เมล็ดตาย', total: 'รวม',
       photos: 'ภาพบันทึกผลการทดสอบ', remarks: 'หมายเหตุ', testedBy: 'ผู้ตรวจวิเคราะห์', approvedBy: 'ผู้มีอำนาจลงนาม', date: 'วันที่',
       foot: 'ผลการตรวจวิเคราะห์ในใบรับรองฉบับนี้ใช้รับรองเฉพาะตัวอย่างที่ได้รับและทำการทดสอบเท่านั้น ห้ามทำซ้ำหรือคัดลอกเพียงบางส่วน โดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากบริษัทผู้ออกใบรับรอง',
