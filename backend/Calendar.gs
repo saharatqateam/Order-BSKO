@@ -1,11 +1,13 @@
 /**
- * ปฏิทินกิจกรรมประจำเดือน (หน้าภาพรวม) — งานที่ต้องทำ / ตารางทำความสะอาดคลังสินค้า / อื่น ๆ
+ * ปฏิทินกิจกรรมประจำเดือน (หน้าภาพรวม) — งานที่ต้องทำ / ตารางทำความสะอาดคลังสินค้า / วันหยุด / อื่น ๆ (เลือกสีแสดงผลได้)
  * - ทุกคนดูได้ (ไม่มีข้อมูลลับ) · เพิ่ม / แก้ไข / ยกเลิก / ทำเครื่องหมายเสร็จ ต้องยืนยัน PIN (calendar.edit)
  * - ไม่ลบแถว: ยกเลิก = Status CANCELLED · บันทึกผู้ทำรายการและเวลาทุกครั้ง (ชีต + Audit Log)
  * - Repeat: NONE | WEEKLY | MONTHLY (ถึงวันที่ Until ถ้าระบุ) — หน้าเว็บกระจายเป็นวันในเดือนที่แสดงเอง
  * - กำหนดส่งงานแพ็ก (Dead Line) มาจากระบบกระจายงานแพ็กโดยตรง (summary.due) ไม่เก็บซ้ำที่นี่
  */
-var CAL_TYPES_ = ['TASK', 'CLEANING', 'OTHER'];
+var CAL_TYPES_ = ['TASK', 'CLEANING', 'HOLIDAY', 'OTHER'];
+/** สีที่ผู้ใช้เลือก: '' = ตามประเภท · หรือ #rrggbb เท่านั้น */
+function calColor_(v) { var s = str_(v).toLowerCase(); return /^#[0-9a-f]{6}$/.test(s) ? s : ''; }
 var CAL_REPEATS_ = ['NONE', 'WEEKLY', 'MONTHLY'];
 
 /** วันที่ปฏิทิน (อนาคตได้ · ปี 2000–2100) */
@@ -18,7 +20,10 @@ function calDay_(v, label) {
 }
 
 function calSheet_() {
-  return hasSheet_(CONFIG.SHEETS.CALENDAR) ? sheet_(CONFIG.SHEETS.CALENDAR) : ensureSheet_(CONFIG.SHEETS.CALENDAR);
+  if (!hasSheet_(CONFIG.SHEETS.CALENDAR)) return ensureSheet_(CONFIG.SHEETS.CALENDAR);
+  var sh = sheet_(CONFIG.SHEETS.CALENDAR);
+  if (!str_(sh.getRange(1, 15).getValue())) sh.getRange(1, 15).setValue('Color');   // ชีตเดิม: เพิ่มหัวคอลัมน์สี
+  return sh;
 }
 
 function calFromRow_(r, i) {
@@ -27,7 +32,8 @@ function calFromRow_(r, i) {
     company: str_(r[4]).toUpperCase(), repeat: str_(r[5]).toUpperCase() || 'NONE', until: dayStr_(r[6]), note: str_(r[7]),
     status: str_(r[8]).toUpperCase() || 'ACTIVE', createdAt: toDate_(r[9]) ? toDate_(r[9]).toISOString() : '', createdBy: str_(r[10]),
     updatedAt: toDate_(r[11]) ? toDate_(r[11]).toISOString() : '', updatedBy: str_(r[12]),
-    done: str_(r[13]).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x); })
+    done: str_(r[13]).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x); }),
+    color: calColor_(r[14])
   };
 }
 
@@ -38,7 +44,7 @@ function calRows_() {
 
 function calPublic_(e) {
   return { id: e.id, date: e.date, title: e.title, type: e.type, company: e.company, repeat: e.repeat, until: e.until, note: e.note,
-    createdBy: e.createdBy, createdAt: e.createdAt, updatedBy: e.updatedBy, updatedAt: e.updatedAt, done: e.done };
+    createdBy: e.createdBy, createdAt: e.createdAt, updatedBy: e.updatedBy, updatedAt: e.updatedAt, done: e.done, color: e.color || '' };
 }
 
 /** action: calendarList {from, to} — กิจกรรมที่อาจเกิดในช่วงวันที่ (รวมรายการทำซ้ำที่เริ่มก่อนช่วง) */
@@ -66,7 +72,7 @@ function calValidate_(ev) {
   var company = str_(ev.company).toUpperCase();
   if (company && company !== 'ALL' && !loadCompanies_().some(function (c) { return c.code === company; })) throw appError_('BAD_REQUEST', 'บริษัทไม่ถูกต้อง');
   if (company === 'ALL') company = '';
-  return { date: date, title: title, type: type, repeat: repeat, until: repeat === 'NONE' ? '' : until, company: company, note: safeText_(ev.note, 500) };
+  return { date: date, title: title, type: type, repeat: repeat, until: repeat === 'NONE' ? '' : until, company: company, note: safeText_(ev.note, 500), color: calColor_(ev.color) };
 }
 
 /** action: calendarSave {token, operator, event:{id?, date, title, type, company, repeat, until, note}} */
@@ -85,9 +91,9 @@ function apiCalendarSave_(p) {
         if (hit) return { event: calPublic_(calRows_().filter(function (e) { return e.id === hit; })[0] || {}), duplicate: true };
       }
       id = 'EV' + fmtDate_(now, 'yyMMddHHmmss') + Math.floor(Math.random() * 900 + 100);
-      var row = [id, v.date, v.title, v.type, v.company, v.repeat, v.until, v.note, 'ACTIVE', now, operator, now, operator, ''];
+      var row = [id, v.date, v.title, v.type, v.company, v.repeat, v.until, v.note, 'ACTIVE', now, operator, now, operator, '', v.color];
       var at = sh.getLastRow() + 1;
-      sh.getRange(at, 1, 1, 14).setNumberFormat('@');
+      sh.getRange(at, 1, 1, 15).setNumberFormat('@');
       sh.getRange(at, 10).setNumberFormat('yyyy-mm-dd hh:mm:ss'); sh.getRange(at, 12).setNumberFormat('yyyy-mm-dd hh:mm:ss');
       sh.getRange(at, 1, 1, row.length).setValues([row]);
       if (requestId) cache_().put('calreq_' + requestId, id, 600);
@@ -97,9 +103,10 @@ function apiCalendarSave_(p) {
     var cur = calRows_().filter(function (e) { return e.id === id; })[0];
     if (!cur || cur.status !== 'ACTIVE') throw appError_('NOT_FOUND', 'ไม่พบกิจกรรมนี้ (อาจถูกยกเลิกแล้ว)');
     sh.getRange(cur.row, 2, 1, 7).setValues([[v.date, v.title, v.type, v.company, v.repeat, v.until, v.note]]);
+    sh.getRange(cur.row, 15).setNumberFormat('@').setValue(v.color);
     sh.getRange(cur.row, 12, 1, 2).setValues([[now, operator]]);
     audit_('CALENDAR_UPDATED', s.role, s.client, id + ' ' + cur.date + ' ' + cur.title + ' → ' + v.date + ' ' + v.title + ' by ' + operator);
-    var out = calFromRow_(sh.getRange(cur.row, 1, 1, 14).getValues()[0], cur.row - 2);
+    var out = calFromRow_(sh.getRange(cur.row, 1, 1, 15).getValues()[0], cur.row - 2);
     return { event: calPublic_(out) };
   });
 }

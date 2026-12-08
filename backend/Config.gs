@@ -97,7 +97,7 @@ var CONFIG = {
     Audit_Log: ['Timestamp', 'Event', 'Role', 'Client', 'Detail'],
     // ปฏิทินกิจกรรม / ตารางทำความสะอาดคลัง (ไม่ลบแถว — ยกเลิกด้วย Status) · Done Dates = วันที่ทำเสร็จแล้ว (คั่นด้วย ,)
     Calendar: ['Event ID', 'Date', 'Title', 'Type', 'Company', 'Repeat', 'Until', 'Note', 'Status',
-      'Created At', 'Created By', 'Updated At', 'Updated By', 'Done Dates'],
+      'Created At', 'Created By', 'Updated At', 'Updated By', 'Done Dates', 'Color'],
     // ประวัติการเปลี่ยนรหัสสินค้า / Lot No. — ไม่แก้แถวประวัติเดิม ระบบอ่านรหัสเดิมเป็นรหัสใหม่ตามตารางนี้
     // Kind = CODE (Old/New = รหัสสินค้า) | LOT (Product Code = รหัสขณะเปลี่ยน · Old/New = Lot No.)
     Code_Changes: ['Changed At', 'Company Code', 'Kind', 'Product Code', 'Old Value', 'New Value', 'Changed By', 'Role', 'Reason'],
