@@ -2381,3 +2381,20 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 @media (prefers-reduced-motion: reduce) {
   .gc-sheet-card, .gc-tabs button.on svg, .input.invalid, .select.invalid, textarea.invalid { animation: none !important; }
 }
+
+/* ===== v1.16.13 — มือถือ: ตัวหนังสือไม่ล้นขอบ ===== */
+/* ปฏิทิน "กำลังจะถึง": แถวกว้างเท่าการ์ดเสมอ · ชื่อยาวขึ้นบรรทัดใหม่ (สูงสุด 2 บรรทัด) แทนการล้นขอบ */
+.cal-agenda { min-width: 0; }
+.cal-ag { width: 100%; min-width: 0; align-items: flex-start; }
+.cal-ag-d { flex: none; padding-top: 1px; }
+.cal-ag .grow { flex: 1 1 auto; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.45; overflow-wrap: anywhere; padding-top: 2px; }
+/* ตาข่ายนิรภัยบนมือถือ/แท็บเล็ต: คำยาวต่อเนื่อง (รหัส, Lot, URL, ชื่อยาว) ตัดขึ้นบรรทัดใหม่ได้ ไม่ดันขอบการ์ด
+   (ยกเว้นตาราง — ตารางเลื่อนแนวนอนใน .table-wrap ตามเดิม) */
+@media (max-width: 900px) {
+  .content, .modal, .dropdown, .toast { overflow-wrap: anywhere; }
+  .content table, .modal table { overflow-wrap: normal; }
+  .cal-chip, .pill, .dp-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .page-head:not(.dp-head) .actions { flex-wrap: wrap; min-width: 0; }
+  .btn { max-width: 100%; }
+  .rep-type > span { min-width: 0; }
+}

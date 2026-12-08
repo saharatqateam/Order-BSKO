@@ -244,12 +244,11 @@
       // ชื่อเอกสาร + เครื่องประดับเส้น
       '.ti{text-align:center;padding:3.6mm 0 3.6mm}' +
       '.ti h1{margin:0;font-size:' + (th ? '17pt' : '15.5pt') + ';letter-spacing:' + (th ? '.03em' : '.2em') + ';font-weight:800;color:' + ink + ';line-height:1.2' + (th ? '' : ';padding-left:.2em') + '}' +
-      '.orn{display:flex;align-items:center;justify-content:center;gap:2.2mm;margin:1.6mm auto 1.3mm;width:70mm}' +
-      '.orn i{flex:1;height:.3mm;background:' + color + '}.orn s{width:1.8mm;height:1.8mm;background:' + color + ';transform:rotate(45deg);flex:none}' +
+      '.orn{display:flex;align-items:center;justify-content:center;gap:0;margin:1.6mm auto 1.3mm;width:70mm}' +
+      '.orn i{flex:1;height:.25mm;background:' + color + ';opacity:.55}.orn s{width:14mm;height:.7mm;border-radius:.35mm;background:' + color + ';flex:none}' +
       '.ti p{margin:0;font-size:7.6pt;color:' + mute + ';letter-spacing:.2em;text-transform:uppercase;padding-left:.2em}' +
       // หัวข้อส่วน: ตัวพิมพ์ใหญ่ห่าง + เส้นยาวถึงขอบ
       'h2{font-size:8.2pt;margin:0 0 1.5mm;font-weight:800;letter-spacing:' + (th ? '.02em' : '.12em') + ';text-transform:uppercase;color:' + ink + ';display:flex;align-items:center;gap:2.4mm;white-space:nowrap}' +
-      'h2:before{content:"";width:1.6mm;height:1.6mm;background:' + color + ';transform:rotate(45deg);flex:none;margin-left:.4mm}' +
       'h2:after{content:"";flex:1;height:.2mm;background:' + line + '}' +
       'table{width:100%;border-collapse:collapse;table-layout:fixed}' +
       '.info{font-size:9pt;border-top:.45mm solid ' + ink + ';border-bottom:.45mm solid ' + ink + '}' +
