@@ -9,8 +9,17 @@
   var TYPES = {
     TASK: { label: 'งานที่ต้องทำ', cls: 'task' },
     CLEANING: { label: 'ทำความสะอาดคลัง', cls: 'clean' },
+    HOLIDAY: { label: 'วันหยุด', cls: 'hol' },
     OTHER: { label: 'อื่น ๆ', cls: 'other' }
   };
+  // สีที่เลือกเองได้ ('' = ตามประเภท) — Backend รับเฉพาะ #rrggbb
+  var COLORS = [
+    { v: '#dc2626', n: 'แดง' }, { v: '#ea580c', n: 'ส้ม' }, { v: '#ca8a04', n: 'เหลือง' }, { v: '#16a34a', n: 'เขียว' },
+    { v: '#0d9488', n: 'เขียวน้ำทะเล' }, { v: '#2563eb', n: 'น้ำเงิน' }, { v: '#7c3aed', n: 'ม่วง' }, { v: '#db2777', n: 'ชมพู' }, { v: '#475569', n: 'เทา' }
+  ];
+  function okColor(c) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : ''; }
+  function tcls(ev) { return TYPES[ev.type] ? TYPES[ev.type].cls : 'other'; }
+  function cstyle(ev) { var c = okColor(ev && ev.color); return c ? ' style="--cc:' + c + '"' : ''; }
   var REPEATS = { NONE: 'ครั้งเดียว', WEEKLY: 'ทุกสัปดาห์', MONTHLY: 'ทุกเดือน' };
   var TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
   var TH_DOW = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
@@ -126,7 +135,7 @@
         return out;
       }
 
-      function chip(cls, text, done) { return '<span class="cal-chip ' + cls + (done ? ' done' : '') + '">' + U.esc(text) + '</span>'; }
+      function chip(cls, text, done, ev) { return '<span class="cal-chip ' + cls + (done ? ' done' : '') + '"' + cstyle(ev) + '>' + U.esc(text) + '</span>'; }
 
       function draw() {
         if (!alive) return;
@@ -136,16 +145,17 @@
         for (var i = 0; i < first; i++) cells.push('<div class="cal-cell out"></div>');
         for (var d = 1; d <= n; d++) {
           var ds = ymd(cur.y, cur.m, d), x = map[ds] || { ev: [], due: [] };
-          var items = x.ev.map(function (o) { return chip(TYPES[o.ev.type] ? TYPES[o.ev.type].cls : 'other', o.ev.title, o.done); });
+          var items = x.ev.map(function (o) { return chip(tcls(o.ev), o.ev.title, o.done, o.ev); });
+          var hol = x.ev.some(function (o) { return o.ev.type === 'HOLIDAY'; });
           if (x.due.length) {
             var od = x.due.some(function (t) { return t.overdue; });
             items.unshift(chip('due' + (od ? ' late' : ''), 'ส่งงานแพ็ก ' + x.due.length));
           }
           // ช่องวันแบบกะทัดรัด: เลขวัน + จุดสีตามประเภท (รายละเอียดอยู่ในรายการด้านข้าง / กดดูรายวัน)
           var dots = (x.due.length ? '<i class="due' + (x.due.some(function (t) { return t.overdue; }) ? ' late' : '') + '"></i>' : '') +
-            x.ev.slice(0, 3).map(function (o) { return '<i class="' + (TYPES[o.ev.type] ? TYPES[o.ev.type].cls : 'other') + (o.done ? ' done' : '') + '"></i>'; }).join('');
+            x.ev.slice(0, 3).map(function (o) { return '<i class="' + tcls(o.ev) + (o.done ? ' done' : '') + '"' + cstyle(o.ev) + '></i>'; }).join('');
           var tip = (x.due.length ? ['ส่งงานแพ็ก ' + x.due.length + ' งาน'] : []).concat(x.ev.map(function (o) { return (o.done ? '✓ ' : '') + o.ev.title; }));
-          cells.push('<button type="button" class="cal-cell' + (ds === today ? ' today' : '') + (ds < today ? ' past' : '') + (items.length ? ' has' : '') + '" data-day="' + ds + '" title="' + U.esc(tip.join('\n')) + '" aria-label="' + thDate(ds) + (items.length ? ' · ' + items.length + ' รายการ' : '') + '">' +
+          cells.push('<button type="button" class="cal-cell' + (ds === today ? ' today' : '') + (hol ? ' hol-day' : '') + (ds < today ? ' past' : '') + (items.length ? ' has' : '') + '" data-day="' + ds + '" title="' + U.esc(tip.join('\n')) + '" aria-label="' + thDate(ds) + (items.length ? ' · ' + items.length + ' รายการ' : '') + '">' +
             '<span class="cal-d">' + d + '</span><span class="cal-dots">' + dots + '</span></button>');
         }
         while (cells.length % 7) cells.push('<div class="cal-cell out"></div>');
@@ -155,7 +165,7 @@
         Object.keys(map).sort().forEach(function (ds) {
           if (ds < start) return;
           map[ds].due.length && agenda.push({ d: ds, html: chip('due' + (map[ds].due.some(function (t) { return t.overdue; }) ? ' late' : ''), 'กำหนดส่ง') + ' งานแพ็ก ' + map[ds].due.length + ' งาน' });
-          map[ds].ev.forEach(function (o) { if (!o.done) agenda.push({ d: ds, html: chip(TYPES[o.ev.type] ? TYPES[o.ev.type].cls : 'other', (TYPES[o.ev.type] || TYPES.OTHER).label) + ' ' + U.esc(o.ev.title) }); });
+          map[ds].ev.forEach(function (o) { if (!o.done) agenda.push({ d: ds, html: chip(tcls(o.ev), (TYPES[o.ev.type] || TYPES.OTHER).label, false, o.ev) + ' ' + U.esc(o.ev.title) }); });
         });
 
         var thisMonth = r.ym === today.slice(0, 7);
@@ -169,7 +179,7 @@
           '<button class="btn sm primary" id="calAdd">' + I('plus') + '<span class="hide-s"> เพิ่ม</span></button></div>' +
           (err ? '<div class="db-empty muted small">โหลดกิจกรรมไม่ได้ — ' + U.esc(err.message) + ' <button class="btn sm ghost" id="calRetry">' + I('refresh') + ' ลองใหม่</button></div>' : '') +
           '<div class="cal-grid' + (events === null && !err ? ' loading' : '') + '">' + TH_DOW.map(function (w, i) { return '<div class="cal-dow' + (i === 0 || i === 6 ? ' we' : '') + '">' + w + '</div>'; }).join('') + cells.join('') + '</div>' +
-          '<div class="cal-legend"><span><i class="task"></i>งาน</span><span><i class="clean"></i>ทำความสะอาด</span><span><i class="other"></i>อื่น ๆ</span><span><i class="due"></i>ส่งงานแพ็ก</span></div>' +
+          '<div class="cal-legend"><span><i class="task"></i>งาน</span><span><i class="clean"></i>ทำความสะอาด</span><span><i class="hol"></i>วันหยุด</span><span><i class="other"></i>อื่น ๆ</span><span><i class="due"></i>ส่งงานแพ็ก</span></div>' +
           '</div><div class="cal-side"><div class="db-sub-t">' + (thisMonth ? 'กำลังจะถึง' : 'รายการเดือนนี้') + (agenda.length ? ' · ' + agenda.length : '') + '</div>' +
           (agenda.length ? '<div class="cal-agenda">' + agenda.slice(0, 7).map(function (a) {
             return '<button type="button" class="cal-ag" data-day="' + a.d + '"><span class="cal-ag-d"><b>' + (+a.d.slice(8)) + '</b><small>' + TH_MONTH[+a.d.slice(5, 7) - 1].slice(0, 3) + '.</small></span><span class="grow">' + a.html + '</span></button>';
@@ -201,7 +211,7 @@
               var e = o.ev, t = TYPES[e.type] || TYPES.OTHER;
               return '<div class="cal-li' + (o.done ? ' done' : '') + '">' +
                 '<button class="cal-tick" data-done="' + i + '" title="' + (o.done ? 'ทำเครื่องหมายว่ายังไม่เสร็จ' : 'ทำเครื่องหมายว่าเสร็จแล้ว') + '" aria-pressed="' + o.done + '">' + (o.done ? I('check') : '') + '</button>' +
-                '<div class="grow"><div class="t1">' + chip(t.cls, t.label) + ' ' + U.esc(e.title) + '</div>' +
+                '<div class="grow"><div class="t1">' + chip(t.cls, t.label, false, e) + ' ' + U.esc(e.title) + '</div>' +
                 '<div class="t2 muted small">' + [e.company || 'ทุกบริษัท', REPEATS[e.repeat] + (e.repeat !== 'NONE' && e.until ? ' ถึง ' + U.date(e.until) : ''), e.note].filter(Boolean).map(U.esc).join(' · ') + '</div>' +
                 '<div class="t2 muted small">บันทึกโดย ' + U.esc(e.updatedBy || e.createdBy || '–') + (e.updatedAt ? ' · ' + U.dateTime(e.updatedAt) : '') + '</div></div>' +
                 '<div class="nowrap"><button class="btn sm ghost" data-edit="' + i + '" title="แก้ไข">' + I('edit') + '</button>' +
@@ -242,6 +252,10 @@
               '<div class="field"><label for="ceRepeat">ทำซ้ำ</label><select class="select" id="ceRepeat">' + Object.keys(REPEATS).map(function (k) { return '<option value="' + k + '">' + REPEATS[k] + '</option>'; }).join('') + '</select></div>' +
               '<div class="field" id="ceUntilF"><label for="ceUntil">ทำซ้ำถึงวันที่ (ไม่บังคับ)</label><input class="input" type="date" id="ceUntil" value="' + U.esc(e.until || '') + '"></div>' +
               '<div class="field"><label for="ceCo">บริษัท / สต๊อก</label><select class="select" id="ceCo"><option value="">ทุกบริษัท</option>' + cos.map(function (c) { return '<option value="' + c.code + '">' + U.esc(c.code + ' · ' + (c.thaiName || c.name)) + '</option>'; }).join('') + '</select></div>' +
+              '<div class="field full"><label id="ceColL">สีที่แสดง</label><div class="ce-colors" role="radiogroup" aria-labelledby="ceColL">' +
+                '<button type="button" class="ce-sw auto" data-c="" role="radio" title="ตามประเภท" aria-label="สีตามประเภท"><span>ตามประเภท</span></button>' +
+                COLORS.map(function (c) { return '<button type="button" class="ce-sw" data-c="' + c.v + '" style="--cc:' + c.v + '" role="radio" title="' + c.n + '" aria-label="สี' + c.n + '"></button>'; }).join('') +
+              '</div></div>' +
               '<div class="field full"><label for="ceNote">หมายเหตุ</label><input class="input" id="ceNote" maxlength="500" value="' + U.esc(e.note || '') + '"></div>' +
               '</div><div class="hint" style="margin-top:8px">' + I('shield') + ' บันทึกโดย <b>' + U.esc(op) + '</b> · บันทึกผู้ทำรายการและเวลาทุกครั้ง · กำหนดส่งงานแพ็กแสดงจากระบบงานแพ็กอัตโนมัติ</div>',
             foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="ceSave">' + I('check') + ' บันทึก</button>',
@@ -250,11 +264,19 @@
               $('#ceType').value = e.type; $('#ceRepeat').value = e.repeat || 'NONE'; $('#ceCo').value = e.company || '';
               var syncU = function () { $('#ceUntilF').hidden = $('#ceRepeat').value === 'NONE'; };
               $('#ceRepeat').onchange = syncU; syncU();
+              // สี: ปุ่ม "ตามประเภท" แสดงสีของประเภทที่เลือกอยู่ · เลือกได้ทีละสี
+              var color = okColor(e.color).toLowerCase(), sws = Array.prototype.slice.call(m.el.querySelectorAll('.ce-sw'));
+              var paintSw = function () {
+                sws.forEach(function (b) { var on = b.getAttribute('data-c') === color; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+                var auto = m.el.querySelector('.ce-sw.auto'); auto.className = 'ce-sw auto ' + (TYPES[$('#ceType').value] || TYPES.OTHER).cls + (color ? '' : ' on');
+              };
+              sws.forEach(function (b) { b.onclick = function () { color = b.getAttribute('data-c'); paintSw(); }; });
+              $('#ceType').onchange = paintSw; paintSw();
               $('#ceSave').onclick = function () {
                 if (busy) return;
                 var body = {
                   id: ev ? ev.id : '', date: $('#ceDate').value, title: $('#ceTitle').value.trim(), type: $('#ceType').value,
-                  repeat: $('#ceRepeat').value, until: $('#ceRepeat').value === 'NONE' ? '' : $('#ceUntil').value, company: $('#ceCo').value, note: $('#ceNote').value.trim()
+                  repeat: $('#ceRepeat').value, until: $('#ceRepeat').value === 'NONE' ? '' : $('#ceUntil').value, company: $('#ceCo').value, note: $('#ceNote').value.trim(), color: color
                 };
                 if (!body.title) { $('#ceTitle').focus(); return App.ui.toast('กรุณาระบุชื่อกิจกรรม', 'warn'); }
                 if (!body.date) { $('#ceDate').focus(); return App.ui.toast('กรุณาระบุวันที่', 'warn'); }
