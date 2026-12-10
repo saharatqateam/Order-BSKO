@@ -442,15 +442,56 @@
         if (after !== before && frame) { clearTimeout(timer); timer = -1; }   // บังคับให้ ready() วาดใหม่ด้วย blob URL
       });
     }
+    /**
+     * ขนาดตัวอย่าง: 'width' = เต็มความกว้างช่องตัวอย่าง (ค่าเริ่มต้น อ่านตัวหนังสือได้ เลื่อนดูส่วนล่าง)
+     * 'page' = เห็นทั้งหน้า · ตัวเลข = ซูมตามที่เลือก (จำไว้ในเครื่อง)
+     */
+    var ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+    var zoom = localStorage.getItem('gcZoom') || 'width', curS = 1;
+    if (zoom !== 'width' && zoom !== 'page') zoom = +zoom > 0 ? +zoom : 'width';
+    function fits() {
+      var box = U.$('.gc-prev', m.el), cs = getComputedStyle(box);
+      return {
+        w: Math.max(0.2, (box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 794),
+        h: Math.max(0.2, (box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / 1123)
+      };
+    }
     function scale() {
-      var box = U.$('.gc-prev', m.el); if (!box || !frame) return;
-      var cs = getComputedStyle(box), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-      var s = (box.clientWidth - pad) / 794;
-      if (window.innerWidth > 900) s = Math.min(s, (box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / 1123);   // เดสก์ท็อป: เห็นทั้งหน้า
-      s = Math.min(1, Math.max(0.2, s));
+      var box = U.$('.gc-prev', m.el); if (!box || !frame || !box.clientWidth) return;
+      var f = fits(), s;
+      if (zoom === 'page') s = window.innerWidth > 900 ? Math.min(f.w, f.h) : f.w;
+      else if (zoom === 'width') s = Math.min(f.w, 1.6);
+      else s = zoom;
+      s = Math.min(2.5, Math.max(0.2, s));
+      curS = s;
       frame.style.transform = 'scale(' + s + ')';
       U.$('.gc-prev-in', m.el).style.height = Math.ceil(1123 * s) + 'px';
       U.$('.gc-prev-in', m.el).style.width = Math.ceil(794 * s) + 'px';
+      var pct = U.$('#gcZPct', m.el); if (pct) pct.textContent = Math.round(s * 100) + '%';
+      U.$$('[data-z]', m.el).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-z') === String(zoom)); });
+    }
+    function setZoom(z) {
+      var box = U.$('.gc-prev', m.el), oldS = curS;
+      var cx = box ? (box.scrollLeft + box.clientWidth / 2) / oldS : 0, cy = box ? (box.scrollTop + box.clientHeight / 2) / oldS : 0;
+      zoom = z;
+      try { localStorage.setItem('gcZoom', String(z)); } catch (e) {}
+      scale();
+      // คงจุดกึ่งกลางที่กำลังดูไว้หลังซูม
+      if (box && typeof z === 'number') { box.scrollLeft = cx * curS - box.clientWidth / 2; box.scrollTop = cy * curS - box.clientHeight / 2; }
+      else if (box && z === 'page') { box.scrollTop = 0; box.scrollLeft = 0; }
+    }
+    function zoomBar() {
+      return '<div class="gc-zoom" role="toolbar" aria-label="ขนาดตัวอย่าง">' +
+        '<button type="button" id="gcZOut" title="ย่อ" aria-label="ย่อ">' + I('minus') + '</button>' +
+        '<button type="button" id="gcZPct" class="gc-zpct" title="ขนาดจริง 100%">100%</button>' +
+        '<button type="button" id="gcZIn" title="ขยาย" aria-label="ขยาย">' + I('plus') + '</button>' +
+        '<span class="gc-zsep"></span>' +
+        '<button type="button" data-z="width" class="gc-ztxt" title="ขยายเต็มความกว้าง">พอดีความกว้าง</button>' +
+        '<button type="button" data-z="page" class="gc-ztxt" title="แสดงทั้งหน้า">ทั้งหน้า</button></div>';
+    }
+    function stepZoom(dir) {
+      var s = curS, next = dir > 0 ? ZOOMS.filter(function (z) { return z > s + 0.01; })[0] : ZOOMS.filter(function (z) { return z < s - 0.01; }).pop();
+      if (next) setZoom(next);
     }
     function bindForm() {
       var root = U.$('.gc-form', m.el);
@@ -713,7 +754,7 @@
       cls: 'gc-modal', sticky: true,
       body: '<div class="gc-tabs" id="gcTabs" role="tablist"><button type="button" role="tab" data-v="form" class="on" aria-selected="true">' + I('edit') + ' แก้ไขข้อมูล</button>' +
         '<button type="button" role="tab" data-v="prev" aria-selected="false">' + I('eye') + ' ดูตัวอย่าง A4</button></div>' +
-        '<div class="gc-wrap" data-view="form"><div class="gc-form"></div><div class="gc-prev"><div class="gc-prev-in"><iframe class="gc-frame" title="ตัวอย่างใบรับรอง A4"></iframe></div></div></div>',
+        '<div class="gc-wrap" data-view="form"><div class="gc-form"></div><div class="gc-pane"><div class="gc-prev"><div class="gc-prev-in"><iframe class="gc-frame" title="ตัวอย่างใบรับรอง A4"></iframe></div></div>' + zoomBar() + '</div></div>',
       foot: '<span class="muted small gc-foot-note">' + I('file') + ' A4 · 1 หน้า เต็มขอบกระดาษ</span><button class="btn gc-close" data-close>ปิด</button>' +
         '<button class="btn" id="gcPrint">' + I('print') + ' พิมพ์</button><button class="btn primary" id="gcPdf">' + I('download') + ' บันทึก PDF</button>',
       onOpen: function (mm) {
@@ -725,6 +766,10 @@
         U.$('#gcPrint', m.el).onclick = doPrint;
         U.$('#gcPdf', m.el).onclick = doPdf;
         U.$$('#gcTabs button', m.el).forEach(function (b) { b.onclick = function () { setView(b.getAttribute('data-v')); }; });
+        U.$$('.gc-zoom [data-z]', m.el).forEach(function (b) { b.onclick = function () { var z = b.getAttribute('data-z'); setZoom(z === 'width' || z === 'page' ? z : +z); }; });
+        U.$('#gcZOut', m.el).onclick = function () { stepZoom(-1); };
+        U.$('#gcZIn', m.el).onclick = function () { stepZoom(1); };
+        U.$('#gcZPct', m.el).onclick = function () { setZoom(1); };
         scale(); requestAnimationFrame(scale);
         if (window.ResizeObserver) { ro = new ResizeObserver(scale); ro.observe(U.$('.gc-prev', m.el)); } else window.addEventListener('resize', scale);
         // โหลดไลบรารี PDF ล่วงหน้าเบื้องหลัง
