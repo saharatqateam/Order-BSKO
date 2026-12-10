@@ -51,10 +51,12 @@ function clientId_(p) {
 }
 
 /**
- * ตรวจ PIN หนึ่งครั้ง (นับครั้งที่ผิด + ล็อก ตามนโยบายเดียวกับการเข้าสู่ระบบ) → คืน role ('ADMIN'|'STAFF') หรือ throw
+ * ตรวจ PIN หนึ่งครั้ง (นับครั้งที่ผิด + ล็อก ตามนโยบายเดียวกับการเข้าสู่ระบบ) → คืน role ที่ตรง หรือ throw
+ * roles: role ที่ยอมรับ ตามลำดับ (ค่าเริ่มต้น ADMIN, STAFF) · ['CERT'] = รหัสออกใบรับรองเท่านั้น
  * PIN ไม่ถูกบันทึกลง Log ใด ๆ
  */
-function checkPinAttempt_(p) {
+function checkPinAttempt_(p, roles) {
+  roles = roles || ['ADMIN', 'STAFF'];
   var client = clientId_(p);
   var cache = cache_();
   var maxAttempts = settingNum_('PIN_MAX_ATTEMPTS', CONFIG.PIN_MAX_ATTEMPTS);
@@ -70,8 +72,7 @@ function checkPinAttempt_(p) {
   var pin = String(p.pin == null ? '' : p.pin).trim();
   var role = null;
   if (/^\d{4,12}$/.test(pin)) {
-    if (pinMatches_('ADMIN', pin)) role = 'ADMIN';
-    else if (pinMatches_('STAFF', pin)) role = 'STAFF';
+    for (var i = 0; i < roles.length && !role; i++) if (pinMatches_(roles[i], pin)) role = roles[i];
   }
 
   if (!role) {
@@ -147,7 +148,28 @@ function apiChangePin_(p) {
   return { changed: true };
 }
 
+/**
+ * ออกใบรับรองผลความงอก: {pin, clientId, ref} -> {expiresAt}
+ * ตรวจรหัสออกใบรับรอง (PIN_HASH_CERT) ที่ Backend · นับครั้งผิด + ล็อกเหมือน PIN อื่น · ไม่บันทึกรหัสลง Log
+ * บันทึกเครื่องที่ทำและเวลาลง Audit Log ทุกครั้ง
+ */
+var CERT_UNLOCK_MIN_ = 10;
+function apiCertUnlock_(p) {
+  if (!props_().getProperty('PIN_HASH_CERT')) throw appError_('CERT_PIN_NOT_SET', 'ยังไม่ได้ตั้งรหัสออกใบรับรอง — กรุณาติดต่อผู้ดูแลระบบ');
+  var role = checkPinAttempt_(p, ['CERT']);
+  audit_('CERT_UNLOCK', role, clientId_(p), 'germination certificate ' + str_(p.ref).substr(0, 80));
+  return { expiresAt: Date.now() + CERT_UNLOCK_MIN_ * 60000, minutes: CERT_UNLOCK_MIN_ };
+}
+
 /* ======== ฟังก์ชันสำหรับรันจาก Apps Script Editor ======== */
+
+/** ตั้ง / เปลี่ยนรหัสออกใบรับรอง: ใส่เลขใน CERT_PIN แล้วกด Run จากนั้นลบออก (อย่า commit รหัสจริงขึ้น GitHub) */
+function setCertPin() {
+  var CERT_PIN = '';  // <-- ใส่รหัส 4–12 หลัก แล้วรัน จากนั้นลบออก
+  if (!CERT_PIN) throw new Error('กรุณาใส่ค่า CERT_PIN ในฟังก์ชัน setCertPin ก่อนรัน');
+  storePin_('CERT', CERT_PIN);
+  Logger.log('ตั้งรหัสออกใบรับรองเรียบร้อย — อย่าลืมลบรหัสออกจากโค้ด');
+}
 
 /** ตั้ง / เปลี่ยน PIN ร่วมของพนักงาน: ใส่เลขใหม่ใน NEW_PIN แล้วกด Run (เว้นว่าง = กลับเป็นค่าเริ่มต้น 1175) */
 function setStaffPin() {

@@ -14,6 +14,7 @@ var ROUTES_ = {
   getTransaction: apiGetTransaction_,
   getReport: apiGetReport_,
   verifyPin: apiVerifyPin_,
+  certUnlock: apiCertUnlock_,
   checkSession: apiCheckSession_,
   logout: apiLogout_,
   stockIn: apiStockIn_,
