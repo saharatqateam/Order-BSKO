@@ -304,8 +304,22 @@
       '</div><script>' + fitJs + '<\/script></body></html>';
   }
 
-  /** เปิดหน้าต่างออกใบรับรอง — x = แถวผลความงอก, o = { species, th, seq } */
+  /** ต้องกรอกรหัสออกใบรับรองก่อน — ตรวจที่ Backend (certUnlock) · ผ่านแล้วใช้ต่อได้ช่วงสั้น ๆ (จำไว้ในหน้านี้เท่านั้น) */
+  var certUntil = 0;
   function open(x, o) {
+    if (certUntil > Date.now()) return openNow(x, o);
+    App.ui.pin('กรอกรหัสเพื่อออกใบรับรองผลความงอก', {
+      title: 'รหัสออกใบรับรอง', hint: 'รหัส 4 หลัก',
+      submit: function (pin) { return App.api.call('certUnlock', { pin: pin, clientId: S.getClientId(), ref: String((x && (x.lot || x.crop)) || '') }); }
+    }).then(function (r) {
+      if (!r) return;
+      certUntil = Date.now() + Math.min(10, +r.minutes || 10) * 60000;
+      openNow(x, o);
+    });
+  }
+
+  /** เปิดหน้าต่างออกใบรับรอง — x = แถวผลความงอก, o = { species, th, seq } */
+  function openNow(x, o) {
     o = o || {};
     var cos = S.companies().filter(function (c) { return CERT_COS.indexOf(c.code) >= 0 && c.status === 'ACTIVE'; });
     if (!cos.length) return App.ui.toast('ไม่พบบริษัทที่ออกใบรับรองได้', 'warn');
