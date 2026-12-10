@@ -11,6 +11,7 @@ var REPORT_TYPES = {
   COMPANY: 'Company Inventory Report',
   LOTS: 'Stock by Lot Report',
   BY_DOC: 'Summary by Purpose / Doc Type Report',
+  BY_SALES: 'Stock Out by Sales Person Report',
   CONVERSION: 'PD-PI Conversion Report'
 };
 
@@ -70,6 +71,11 @@ function apiGetReport_(p) {
   if (docF === 'ALL') docF = '';
   if (docF && docF !== '-' && !docTypeInfo_(docF)) throw appError_('BAD_REQUEST', 'ไม่รู้จักวัตถุประสงค์ ' + docF);
   var docOk = function (t) { return !docF || (docF === '-' ? !t.docType : t.docType === docF); };
+  // กรองตามพนักงานขาย (ชื่อในรายชื่อ · '-' = ไม่ระบุ · ว่าง/ALL = ทั้งหมด)
+  var salesF = str_(p.sales).replace(/\s+/g, ' ');
+  if (salesF === 'ALL') salesF = '';
+  if (salesF && salesF !== '-' && CONFIG.SALES_PEOPLE.indexOf(salesF) < 0) throw appError_('BAD_REQUEST', 'ไม่รู้จักพนักงานขาย ' + salesF);
+  var salesOk = function (t) { return !salesF || (salesF === '-' ? !t.salesPerson : t.salesPerson === salesF); };
   var companies = {};
   loadCompanies_().forEach(function (c) { companies[c.code] = c; });
   var cname = function (c) { return companies[c] ? companies[c].name : c; };
@@ -171,6 +177,39 @@ function apiGetReport_(p) {
         rows.push([g.company, cname(g.company), tname, g.code, 'รวม ' + g.code, g.label, '', '', u, Object.keys(sum[u].docs).length, sum[u].lines, round4_(sum[u].qty)]);
       });
     });
+  } else if (type === 'BY_SALES') {
+    // สรุปการตัดสต๊อกตามพนักงานขาย → บริษัท → หน่วย · ไม่นับบรรทัดที่ถูกกลับรายการแล้ว
+    // แถว "รวม <ชื่อ>" ต่อหน่วย ท้ายรายชื่อแต่ละคน
+    columns = ['Sales Person', 'Company', 'Company Name', 'Unit', 'Orders', 'Customers', 'Lines', 'Quantity'];
+    var reversed = {};
+    txns.forEach(function (t) { if (t.relatedId) reversed[t.relatedId] = 1; });
+    var NONE = 'ไม่ระบุพนักงานขาย', sp = {};
+    txns.forEach(function (t) {
+      if (t.type !== 'OUT' || t.relatedId || reversed[t.id] || !inRange(t) || !docOk(t) || !salesOk(t)) return;
+      var who = t.salesPerson || NONE;
+      var person = sp[who] || (sp[who] = {});
+      var k = t.company + '|' + (t.unit || '-');
+      var r = person[k] || (person[k] = { company: t.company, unit: t.unit || '-', orders: {}, cust: {}, lines: 0, qty: 0 });
+      r.orders[t.ref || orderIdOf_(t) || t.id] = 1;
+      if (t.partnerName || t.partnerCode) r.cust[t.partnerCode || t.partnerName] = 1;
+      r.lines++; r.qty += t.qty;
+    });
+    var rank = function (n) { var i = CONFIG.SALES_PEOPLE.indexOf(n); return i < 0 ? 99 : i; };
+    rows = [];
+    Object.keys(sp).sort(function (a, b) { return rank(a) - rank(b) || (a < b ? -1 : 1); }).forEach(function (who) {
+      var list = Object.keys(sp[who]).sort().map(function (k) { return sp[who][k]; }), sum = {};
+      list.forEach(function (r) {
+        rows.push([who, r.company, cname(r.company), r.unit, Object.keys(r.orders).length, Object.keys(r.cust).length, r.lines, round4_(r.qty)]);
+        var s = sum[r.unit] || (sum[r.unit] = { orders: {}, cust: {}, lines: 0, qty: 0 });
+        Object.keys(r.orders).forEach(function (o) { s.orders[r.company + '|' + o] = 1; });
+        Object.keys(r.cust).forEach(function (c) { s.cust[c] = 1; });
+        s.lines += r.lines; s.qty += r.qty;
+      });
+      Object.keys(sum).sort().forEach(function (u) {
+        var s = sum[u];
+        rows.push([who, 'รวม ' + who, '', u, Object.keys(s.orders).length, Object.keys(s.cust).length, s.lines, round4_(s.qty)]);
+      });
+    });
   } else if (type === 'CONVERSION') {
     columns = ['Date & Time', 'Doc No.', 'Doc Type', 'Company', 'Direction', 'Product Code', 'Product Name', 'Lot No.', 'Crop / Type', 'Variety', 'Quantity', 'Unit', 'Operator', 'Remark', 'Transaction ID'];
     var convIds = {};
@@ -184,14 +223,14 @@ function apiGetReport_(p) {
   } else {
     columns = ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit',
       'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Doc Type', 'Purpose', 'Reference No.',
-      'Customer / Supplier Code', 'Customer / Supplier', 'Operator', 'Remark'];
+      'Customer / Supplier Code', 'Customer / Supplier', 'Sales Person', 'Operator', 'Remark'];
     var want = type === 'STOCK_IN' ? 'IN' : (type === 'STOCK_OUT' ? 'OUT' : null);
-    rows = txns.filter(function (t) { return inRange(t) && (!want || t.type === want) && docOk(t); })
+    rows = txns.filter(function (t) { return inRange(t) && (!want || t.type === want) && docOk(t) && salesOk(t); })
       .sort(function (a, b) { return a.company < b.company ? -1 : a.company > b.company ? 1 : (a.ts < b.ts ? -1 : 1); })
       .map(function (t) {
         return [fmtDate_(new Date(t.ts)), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit,
           t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docNo || t.docType, t.docType ? docTypeLabel_(t) : '', t.ref,
-          t.partnerCode, t.partnerName, t.operator, t.remark];
+          t.partnerCode, t.partnerName, t.salesPerson, t.operator, t.remark];
       });
   }
 
@@ -203,6 +242,8 @@ function apiGetReport_(p) {
     from: from, to: to,
     docType: docF,
     docTypeName: docF === '-' ? 'ไม่ระบุประเภทเอกสาร' : (docF ? docF + ' — ' + docTypeInfo_(docF).name : ''),
+    sales: salesF,
+    salesName: salesF === '-' ? 'ไม่ระบุพนักงานขาย' : salesF,
     generatedAt: fmtDate_(new Date()),
     columns: columns,
     rows: rows

@@ -42,6 +42,8 @@ var CONFIG = {
   CACHE_SECONDS: 900,         // snapshot cache (ผูกกับ DATA_VERSION — ทุกการทำรายการล้าง cache ทันที)
   LOCK_WAIT_MS: 25000,
   MAX_QTY: 1000000000,
+  // รายชื่อพนักงานฝ่ายขาย (เลือกได้ในหน้าตัดสต๊อก · ใช้แยกรายงานตามบุคคล) — ชื่อเดิมที่บันทึกแล้วไม่ถูกแก้ย้อนหลัง
+  SALES_PEOPLE: ['คุณอิศระพงษ์', 'คุณเฉลิมชัย', 'คุณผกามาศ', 'คุณอัครเดช', 'คุณศิริชัย', 'คุณชาติประชา'],
   MAX_ORDER_LINES: 60,        // จำนวนรายการสูงสุดต่อ 1 ออเดอร์ (รับเข้า/ตัดออกหลายรายการ)
 
   // ประเภทเอกสาร (วัตถุประสงค์) → รหัสเอกสาร = ตัวย่อ + เลขที่ผู้ทำรายการระบุเอง เช่น IV6812001
@@ -90,7 +92,7 @@ var CONFIG = {
       'Quantity', 'Balance Before', 'Balance After', 'Reference No.', 'Operator', 'Remark',
       'Product Name', 'Unit', 'Request ID', 'Related Txn ID', 'Role', 'Session',
       'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Lot Balance After',
-      'Doc Type', 'Partner Code', 'Partner Name'],
+      'Doc Type', 'Partner Code', 'Partner Name', 'Sales Person'],
     Settings: ['Key', 'Value', 'Description'],
     Users: ['User ID', 'Name', 'Role', 'Status'],
     Categories: ['Category Code', 'Category Name', 'Thai Name', 'Status'],

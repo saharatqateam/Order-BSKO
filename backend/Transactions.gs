@@ -432,6 +432,7 @@ function commitOrder_(spec) {
   var ref = safeText_(spec.ref, 100), remark = safeText_(spec.remark, 500);
   var docType = str_(spec.docType).toUpperCase();
   var partnerCode = safeText_(spec.partnerCode, 40), partnerName = safeText_(spec.partnerName, 200);
+  var salesPerson = validateSalesPerson_(spec.salesPerson);
 
   // ตรวจรูปแบบแต่ละบรรทัดก่อนเข้า lock
   var items = raw.map(function (it, i) {
@@ -538,7 +539,7 @@ function commitOrder_(spec) {
         x.it.ref, operator, remark, x.product.name, x.product.unit, lineRequestId_(base, i), '',
         spec.session.role, spec.session.token.substr(0, 8),
         safeText_(x.lot, 40), x.crop, x.variety, x.rdate, x.lotAfter,
-        docCell_(x.it), partnerCode, partnerName];
+        docCell_(x.it), partnerCode, partnerName, salesPerson];
       rows.push(x.row);
     });
     var sh = sheet_(CONFIG.SHEETS.TRANSACTIONS);
@@ -735,6 +736,14 @@ function validateDocNo_(docType, v) {
   return s;
 }
 
+/** พนักงานขาย: ว่าง = ไม่ระบุ · ต้องเป็นชื่อในรายชื่อ CONFIG.SALES_PEOPLE เท่านั้น */
+function validateSalesPerson_(v) {
+  var s = str_(v).replace(/\s+/g, ' ');
+  if (!s) return '';
+  if (CONFIG.SALES_PEOPLE.indexOf(s) < 0) throw appError_('BAD_REQUEST', 'ไม่พบพนักงานขาย "' + safeText_(s, 40) + '" ในรายชื่อ');
+  return s;
+}
+
 /** หัวคอลัมน์ใหม่ของชีต Transactions (เพิ่มให้อัตโนมัติครั้งแรกที่ใช้ — ไม่แตะข้อมูลเดิม) */
 function ensureTxnColumns_(sh) {
   var H = CONFIG.HEADERS.Transactions;
@@ -767,7 +776,8 @@ function apiStockOrder_(p) {
   return commitOrder_({
     type: type, company: p.company, items: p.items, ref: ref, operator: p.operator, remark: remark,
     receivedDate: p.receivedDate, requestId: p.requestId, session: s, attachments: p.attachments,
-    docType: docType, partnerCode: partner.code, partnerName: partner.name
+    docType: docType, partnerCode: partner.code, partnerName: partner.name,
+    salesPerson: type === 'OUT' ? p.salesPerson : ''
   });
 }
 

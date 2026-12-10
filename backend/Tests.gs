@@ -268,9 +268,17 @@ function runAcceptanceSuite_(masterData, staffPin) {
     expectErr(out({ docType: 'IV', docNo: '=1+1' }), 'BAD_REQUEST');     // อักขระไม่อนุญาต
     expectErr(call('stockOrder', { token: token, type: 'IN', company: target.company, operator: 'T', receivedDate: today, requestId: rid(),
       docType: 'IV', docNo: '1', items: [lotIn({ code: target.code, qty: 1 }, DL)] }), 'BAD_REQUEST');   // IV ใช้กับรับเข้าไม่ได้
-    var r1 = out({ docType: 'IV', docNo: 'iv 6812005', partner: { code: 'ALAM', name: 'ALAM AL Engaz FZ-LLC' } });
+    expectErr(out({ docType: 'IV', docNo: '6812004', salesPerson: 'คนนอกรายชื่อ' }), 'BAD_REQUEST');   // พนักงานขายต้องอยู่ในรายชื่อ
+    var sales0 = CONFIG.SALES_PEOPLE[2];
+    var r1 = out({ docType: 'IV', docNo: 'iv 6812005', partner: { code: 'ALAM', name: 'ALAM AL Engaz FZ-LLC' }, salesPerson: sales0 });
     assert(r1.ok, r1.error && r1.error.message);
     var t1 = r1.data.txns[0];
+    assert(txnById_(t1.id).salesPerson === sales0, 'ไม่ได้บันทึกพนักงานขาย');
+    var bs = call('getReport', { type: 'BY_SALES', company: target.company, from: today, to: today, sales: sales0 }).data;
+    assert(bs.rows.length && bs.rows.every(function (x) { return x[0] === sales0; }) && bs.rows.some(function (x) { return x[1] === 'รวม ' + sales0; }), 'รายงานแยกตามพนักงานขายไม่ถูกต้อง');
+    var so1 = call('getReport', { type: 'STOCK_OUT', company: target.company, from: today, to: today, sales: sales0 }).data;
+    var spCol = so1.columns.indexOf('Sales Person');
+    assert(spCol > 0 && so1.rows.length && so1.rows.every(function (x) { return x[spCol] === sales0; }), 'กรอง Stock Out ตามพนักงานขายไม่ถูกต้อง');
     assert(t1.ref === 'IV6812005' && t1.docType === 'IV' && t1.docNo === 'IV6812005' && t1.partnerName === 'ALAM AL Engaz FZ-LLC', 'รหัสการตัดไม่ถูกต้อง: ' + t1.ref);
     var r2 = out({ docType: 'ZZ', docNo: '0001' });
     assert(r2.ok && r2.data.txns[0].ref === 'ZZ0001', 'ตัด reject ไม่สำเร็จ');

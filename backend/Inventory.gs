@@ -97,7 +97,8 @@ function txnFromRow_(r) {
     // Doc Type แบบเต็ม (ตัวย่อ + เลข) — แถวเก่าที่เก็บแค่ตัวย่อ ใช้เลขอ้างอิงที่ขึ้นต้นด้วยตัวย่อแทน
     docNo: (function (d, c, ref) { return d.length > c.length ? d : (c && ref.indexOf(c) === 0 ? ref : d); })(str_(r[22]).toUpperCase().replace(/\s+/g, ''), docCodeOf_(r[22]), str_(r[8]).toUpperCase()),
     partnerCode: str_(r[23]),
-    partnerName: str_(r[24])
+    partnerName: str_(r[24]),
+    salesPerson: str_(r[25])
   };
 }
 
@@ -433,7 +434,8 @@ function apiBootstrap_(p) {
     sessionMinutes: settingNum_('SESSION_MINUTES', CONFIG.SESSION_MINUTES),
     timezone: CONFIG.TIMEZONE,
     appVersion: CONFIG.APP_VERSION,
-    docTypes: CONFIG.DOC_TYPES
+    docTypes: CONFIG.DOC_TYPES,
+    salesPeople: CONFIG.SALES_PEOPLE
   };
   return s;
 }
@@ -502,7 +504,7 @@ function apiGetTransactions_(p) {
     if (doc && doc !== 'ALL' && t.docType !== doc) return false;
     if (from && t.day < from) return false;
     if (to && t.day > to) return false;
-    if (q && [t.id, t.code, t.name, t.ref, t.operator, t.lot, t.crop, t.variety, t.docType, t.docNo, t.partnerCode, t.partnerName].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    if (q && [t.id, t.code, t.name, t.ref, t.operator, t.lot, t.crop, t.variety, t.docType, t.docNo, t.partnerCode, t.partnerName, t.salesPerson].join(' ').toLowerCase().indexOf(q) < 0) return false;
     return true;
   }).reverse();
   var page = rows.slice(offset, offset + limit);

@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.08-bsko10';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.10-bsko11';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -46,6 +46,8 @@ const WORKFLOW = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKING, 
 const WORK_STATUSES = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKING, ST.PACKED, ST.PROBLEM, ST.PAUSED];
 const IN_PROGRESS = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKING, ST.PAUSED];
 const PRIORITIES = ['ปกติ', 'ด่วน', 'ด่วนมาก'];
+/** พนักงานฝ่ายขาย (เลือกได้ตอนสั่งงานแพ็ก · ใช้แยกรายงานตามบุคคล) — ต้องตรงกับ CONFIG.SALES_PEOPLE ของ BSKO Warehouse */
+const SALES_PEOPLE = ['คุณอิศระพงษ์', 'คุณเฉลิมชัย', 'คุณผกามาศ', 'คุณอัครเดช', 'คุณศิริชัย', 'คุณชาติประชา'];
 const SHIP = { NO: 'ยังไม่จัดส่ง', YES: 'จัดส่งแล้ว' };
 const PHOTO_CATS = ['ด้านหน้าซอง', 'ด้านหลังซอง', 'วันหมดอายุ', 'สินค้าก่อนปิดกล่อง', 'กล่องหลังแพ็กเสร็จ'];
 const ROLE = { ADMIN: 'admin', SUP: 'supervisor', STOCK: 'stock', QC: 'qc', PACKER: 'packer' };
@@ -69,7 +71,7 @@ const SCHEMA = {
   Tasks: ['TaskId', 'CreatedAt', 'CreatedById', 'CreatedByName', 'AssigneeId', 'AssigneeName', 'RawText',
     'Priority', 'DueDate', 'Note', 'Status', 'StatusUpdatedAt', 'StatusUpdatedBy', 'AcceptedAt', 'PackedAt',
     'ProblemNote', 'ShippingStatus', 'ShippedAt', 'ShippedBy', 'ExceptionReason', 'ExceptionBy', 'ExceptionAt',
-    'CancelReason', 'PhotoFolderId', 'UpdatedAt', 'Version', 'Company', 'CustomerCode', 'CustomerName'],
+    'CancelReason', 'PhotoFolderId', 'UpdatedAt', 'Version', 'Company', 'CustomerCode', 'CustomerName', 'SalesPerson'],
   Employees: ['EmployeeId', 'Name', 'Role', 'PIN', 'Active', 'Email', 'LineUserId', 'LastLoginAt'],
   Task_Photos: ['PhotoId', 'TaskId', 'Category', 'FileId', 'ThumbFileId', 'FileUrl', 'UploadedById',
     'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt'],
@@ -193,6 +195,7 @@ const ACTIONS = {
   partners: partners_,
   addUsage: addUsage_,
   listUsage: listUsage_,
+  salesJobs: salesJobs_,
   checkUsage: checkUsage_,
   voidUsage: voidUsage_,
   pushKey: pushKey_,
@@ -763,7 +766,7 @@ function taskOut_(r, ctx, full) {
     cancelReason: s_(r.CancelReason), updatedAt: s_(r.UpdatedAt), version: Number(r.Version) || 1,
     photoCounts: counts, missing: missing, overdue: isOverdue_(r, ctx.today),
     attachCount: (ctx.files && ctx.files[r.TaskId]) || 0,
-    customerCode: s_(r.CustomerCode), customerName: s_(r.CustomerName),
+    customerCode: s_(r.CustomerCode), customerName: s_(r.CustomerName), salesPerson: s_(r.SalesPerson),
     helpers: helpersOf_(r, ctx.helpers)
   };
 }
@@ -831,7 +834,7 @@ function bootstrap_(user, p) {
     user: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABEL[user.role], can: { send: isMgr_(user), office: isOffice_(user), checkUsage: isMgr_(user), qc: isOffice_(user) } },
     appName: st.APP_NAME || DEFAULT_SETTINGS[0][1], version: APP_VERSION,
     statuses: ST, workflow: WORKFLOW, workStatuses: WORK_STATUSES, inProgress: IN_PROGRESS,
-    priorities: PRIORITIES, ship: SHIP, photoCats: PHOTO_CATS, required: requiredCats_(), companies: COMPANIES,
+    priorities: PRIORITIES, salesPeople: SALES_PEOPLE, ship: SHIP, photoCats: PHOTO_CATS, required: requiredCats_(), companies: COMPANIES,
     pollSeconds: Math.max(15, Number(st.POLL_SECONDS) || 30),
     doneDays: Number(st.DONE_VISIBLE_DAYS) || 7,
     employees: []
@@ -902,7 +905,7 @@ function listTasks_(user, f) {
   }
 
   // หน้าติดตามงาน (หัวหน้า): cache ตามรุ่นข้อมูล + เงื่อนไขค้นหา — เปลี่ยนตัวกรองกลับไปมา/เปิดหลายเครื่องไม่ต้องอ่านชีตซ้ำ
-  const fkey = { q: f.q || '', a: f.assigneeId || '', s: f.status || '', df: f.dateFrom || '', dt: f.dateTo || '', sh: f.shipping || '', c: f.company || '' };
+  const fkey = { q: f.q || '', a: f.assigneeId || '', s: f.status || '', df: f.dateFrom || '', dt: f.dateTo || '', sh: f.shipping || '', c: f.company || '', sp: f.sales || '' };
   const bkey = 'board:' + rev_() + ':' + today_() + ':' + hashKey_(fkey);
   const bhit = cacheGet_(bkey);
   if (bhit) return bhit;
@@ -923,8 +926,9 @@ function listBoard_(f) {
     if (from && d < from) return false;
     if (to && d > to) return false;
     if (f.shipping && (s_(r.ShippingStatus) || SHIP.NO) !== f.shipping) return false;
+    if (f.sales && (f.sales === '-' ? s_(r.SalesPerson) : s_(r.SalesPerson) !== f.sales)) return false;
     if (q) {
-      const hay = [r.RawText, r.Note, r.AssigneeName, r.CreatedByName, r.ProblemNote, r.Status, r.Company, r.CustomerName, r.CustomerCode]
+      const hay = [r.RawText, r.Note, r.AssigneeName, r.CreatedByName, r.ProblemNote, r.Status, r.Company, r.CustomerName, r.CustomerCode, r.SalesPerson]
         .map(s_).join('\n').toLowerCase() + '\n' + helpersOf_(r, ctx.helpers).map(function (h) { return h.name; }).join('\n').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
@@ -1157,6 +1161,14 @@ function cleanCustomer_(p) {
   return { code: code, name: name };
 }
 
+/** พนักงานขาย: ว่าง = ไม่ระบุ · ต้องเป็นชื่อในรายชื่อ SALES_PEOPLE เท่านั้น */
+function cleanSales_(v) {
+  const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  if (SALES_PEOPLE.indexOf(s) < 0) throw err_('ไม่พบพนักงานขาย "' + s.slice(0, 40) + '" ในรายชื่อ');
+  return s;
+}
+
 function createTask_(user, p) {
   requireMgr_(user);
   const text = checkText_(p.rawText);
@@ -1164,6 +1176,7 @@ function createTask_(user, p) {
   // งานส่วนกลางเสมอ: ไม่ระบุผู้รับผิดชอบ ทุกคนช่วยกันรับผิดชอบ
   const assignee = pickAssignee_('');
   const customer = cleanCustomer_(p);
+  const sales = cleanSales_(p.salesPerson);
   const priority = cleanPriority_(p.priority), due = cleanDue_(p.dueDate);
   let created = false;
   // ตรวจคำขอซ้ำภายใน lock — กดส่งซ้ำ / เน็ตหลุดแล้วส่งใหม่ จะไม่เกิดงานซ้ำ
@@ -1174,15 +1187,16 @@ function createTask_(user, p) {
       ensureHeaderOnce_('Tasks', 'Company');
       ensureHeaderOnce_('Tasks', 'CustomerCode');
       ensureHeaderOnce_('Tasks', 'CustomerName');
+      if (sales) ensureHeaderOnce_('Tasks', 'SalesPerson');
       append_('Tasks', {
         TaskId: id, Company: company, CreatedAt: now, CreatedById: user.id, CreatedByName: user.name,
         AssigneeId: '', AssigneeName: '', RawText: text,
-        CustomerCode: customer.code, CustomerName: customer.name,
+        CustomerCode: customer.code, CustomerName: customer.name, SalesPerson: sales,
         Priority: priority, DueDate: due, Note: String(p.note || '').trim(),
         Status: ST.WAITING, StatusUpdatedAt: now, StatusUpdatedBy: user.name,
         ShippingStatus: SHIP.NO, UpdatedAt: now, Version: 1
       });
-      log_(id, user, 'สร้างงาน', '', ST.WAITING, assignee, customer.name ? 'ลูกค้า: ' + customer.name + (customer.code ? ' (' + customer.code + ')' : '') : '');
+      log_(id, user, 'สร้างงาน', '', ST.WAITING, assignee, [customer.name ? 'ลูกค้า: ' + customer.name + (customer.code ? ' (' + customer.code + ')' : '') : '', sales ? 'พนักงานขาย: ' + sales : ''].filter(String).join('\n'));
       created = true;
       return { taskId: id, assigneeName: assignee.name };
     });
@@ -1270,8 +1284,17 @@ function editTask_(user, p) {
   requireMgr_(user);
   if (p.company !== undefined && !hdrKnown_('Tasks', 'Company')) withLock_(function () { ensureHeaderOnce_('Tasks', 'Company'); });
   if (p.customerName !== undefined && !(hdrKnown_('Tasks', 'CustomerCode') && hdrKnown_('Tasks', 'CustomerName'))) withLock_(function () { ensureHeaderOnce_('Tasks', 'CustomerCode'); ensureHeaderOnce_('Tasks', 'CustomerName'); });
+  if (p.salesPerson !== undefined && !hdrKnown_('Tasks', 'SalesPerson')) withLock_(function () { ensureHeaderOnce_('Tasks', 'SalesPerson'); });
   mutateTask_(user, p, function (r) {
     const changes = [];
+    if (p.salesPerson !== undefined) {
+      const raw = String(p.salesPerson == null ? '' : p.salesPerson).replace(/\s+/g, ' ').trim();
+      if (raw !== s_(r.SalesPerson)) {
+        const v = cleanSales_(raw);
+        changes.push('พนักงานขาย: ' + (s_(r.SalesPerson) || '-') + ' → ' + (v || '-'));
+        r.SalesPerson = v;
+      }
+    }
     if (p.customerName !== undefined) {
       const c = cleanCustomer_(p);
       if (c.name !== s_(r.CustomerName) || c.code !== s_(r.CustomerCode)) {
@@ -2147,6 +2170,35 @@ function appendMany_(name, objs) {
   sh.getRange(r, 1, rows.length, headers.length).setNumberFormat('@').setValues(rows);
   delete MEMO_['tb:' + name];
   bumpRev_(name);
+}
+
+/**
+ * รายงานงานแพ็กตามพนักงานขาย (หน้า "รายงาน" ของ BSKO Warehouse) — เฉพาะผู้ดูแล / สต๊อก / QC
+ * f: {dateFrom, dateTo, company, sales ('-' = ไม่ระบุ)} · นับตามวันที่สั่งงาน · ไม่รวมงานที่ยกเลิก
+ */
+function salesJobs_(user, f) {
+  requireOffice_(user);
+  f = f || {};
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(f.dateFrom || '') ? f.dateFrom : '';
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(f.dateTo || '') ? f.dateTo : '';
+  const company = COMPANIES.indexOf(f.company) >= 0 ? f.company : '';
+  const sales = String(f.sales || '').trim();
+  const rows = table_('Tasks').rows.filter(function (r) {
+    if (!r.TaskId || s_(r.Status) === ST.CANCELLED) return false;
+    const d = s_(r.CreatedAt).slice(0, 10);
+    if ((from && d < from) || (to && d > to)) return false;
+    if (company && s_(r.Company) !== company) return false;
+    if (sales && (sales === '-' ? s_(r.SalesPerson) : s_(r.SalesPerson) !== sales)) return false;
+    return true;
+  }).map(function (r) {
+    return {
+      id: s_(r.TaskId), company: s_(r.Company), createdAt: s_(r.CreatedAt), createdBy: s_(r.CreatedByName),
+      salesPerson: s_(r.SalesPerson), customerCode: s_(r.CustomerCode), customerName: s_(r.CustomerName),
+      priority: s_(r.Priority) || 'ปกติ', status: s_(r.Status), packedAt: s_(r.PackedAt),
+      shipping: s_(r.ShippingStatus) || SHIP.NO, shippedAt: s_(r.ShippedAt)
+    };
+  });
+  return { dateFrom: from, dateTo: to, salesPeople: SALES_PEOPLE, packed: ST.PACKED, rows: rows };
 }
 
 /** ประวัติการใช้สินค้า — ทุกคนดูได้ (ตรวจสอบย้อนหลัง) · ตัวกรอง: ช่วงวันที่ บริษัท สถานะ พนักงาน งาน คำค้น */
