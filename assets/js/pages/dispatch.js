@@ -14,7 +14,7 @@
   var D = App.dispatch = {
     token: U.storage.get('dpToken', null),
     user: null, cfg: null, mine: [], mineAt: 0, board: null, boardAt: 0,
-    filters: { q: '', assigneeId: '', status: 'open', dateFrom: '', dateTo: '', shipping: '' },
+    filters: { q: '', assigneeId: '', status: 'open', dateFrom: '', dateTo: '', shipping: '', sales: '' },
     tab: '', thumbs: {}, full: {}, dcache: {}, fileCache: {},
     pollRow: 0, timer: null, polling: false, booting: null
   };
@@ -457,8 +457,12 @@
       '<span class="dp-who-t">' + esc(short && names.length > 2 ? names.slice(0, 2).join(', ') + ' +' + (names.length - 2) : names.join(', ')) + '</span></span>';
   }
   function custHtml(t) {
-    return t.customerName ? '<div class="dp-cust">' + I('user') + '<b>' + esc(t.customerName) + '</b>' + (t.customerCode ? '<span class="mono muted">' + esc(t.customerCode) + '</span>' : '') + '</div>' : '';
+    var sp = t.salesPerson ? '<span class="dp-sp" title="พนักงานขาย">' + I('tag') + esc(t.salesPerson) + '</span>' : '';
+    if (!t.customerName) return sp ? '<div class="dp-cust">' + sp + '</div>' : '';
+    return '<div class="dp-cust">' + I('user') + '<b>' + esc(t.customerName) + '</b>' + (t.customerCode ? '<span class="mono muted">' + esc(t.customerCode) + '</span>' : '') + sp + '</div>';
   }
+  /** รายชื่อพนักงานขาย — จากเซิร์ฟเวอร์งานแพ็ก (สำรอง: รายชื่อของระบบคลัง) */
+  function salesList() { return (D.cfg && D.cfg.salesPeople && D.cfg.salesPeople.length) ? D.cfg.salesPeople : App.ui.salesPeople(); }
   function stCls(s) {
     var st = ST();
     if (s === st.WAITING) return 'wait';
@@ -714,7 +718,8 @@
       '<section class="card card-pad"><div class="dp-step"><span>1</span><b>ออเดอร์ของบริษัท</b><small class="req">จำเป็น</small></div><div class="dp-cos" id="dpCos"></div></section>' +
       '<section class="card card-pad"><div class="dp-step"><span>2</span><b>ลูกค้า</b><small class="req">จำเป็น</small></div>' +
       '<div class="prod-pick"><input class="input" id="dpCust" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัส ชื่อ หรือเลขผู้เสียภาษีของลูกค้าเพื่อค้นหา">' +
-      '<div class="dropdown hidden" id="dpCustDrop"></div></div><div class="muted small dp-cust-hint" id="dpCustHint"></div></section>' +
+      '<div class="dropdown hidden" id="dpCustDrop"></div></div><div class="muted small dp-cust-hint" id="dpCustHint"></div>' +
+      '<div class="field dp-sales"><label for="dpSales">พนักงานขาย <span class="muted">(ไม่บังคับ)</span></label><select class="select input" id="dpSales">' + App.ui.salesOptions(st.sales || '', '— ไม่ระบุ —', salesList()) + '</select></div></section>' +
       '<section class="card dp-paper"><div class="dp-paper-h"><div class="dp-step"><span>3</span><b>ข้อความออเดอร์จาก LINE</b></div>' +
       '<div class="dp-tools"><button class="btn sm ghost" id="dpPaste" type="button">' + I('clipboard') + ' วาง</button><button class="btn sm ghost" id="dpClear" type="button">' + I('x') + ' ล้าง</button></div></div>' +
       '<textarea id="dpText" class="dp-ta" spellcheck="false" placeholder="วางข้อความออเดอร์ที่นี่ — ชื่อสินค้า จำนวน ที่อยู่ และรายละเอียดอื่น ๆ&#10;ระบบเก็บข้อความตามต้นฉบับทุกตัวอักษร"></textarea>' +
@@ -788,6 +793,8 @@
     ta.addEventListener('input', function () { U.storage.set('dpDraft', ta.value); dirty(); count(); });
     ta.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); send(); } });
     due.addEventListener('change', function () { st.due = due.value; dirty(); });
+    var salesEl = U.$('#dpSales', view);
+    salesEl.addEventListener('change', function () { st.sales = salesEl.value; dirty(); });
     note.addEventListener('input', function () { st.note = note.value; dirty(); });
     U.$('#dpClear', view).onclick = function () { ta.value = ''; U.storage.del('dpDraft'); dirty(); count(); ta.focus(); };
     U.$('#dpPaste', view).onclick = function () {
@@ -823,10 +830,11 @@
       if (D.cfg.companies.indexOf(st.company) < 0) { App.ui.toast('กรุณาเลือกบริษัทของออเดอร์นี้', 'err'); U.$('#dpCos', view).scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'center' }); return; }
       if (!cust.name) { App.ui.toast('กรุณาเลือกหรือพิมพ์ชื่อลูกค้า', 'err'); custIn.classList.add('invalid'); custIn.focus(); return; }
       if (!text.trim()) { App.ui.toast('กรุณาวางข้อความออเดอร์จาก LINE ก่อน', 'err'); ta.focus(); return; }
-      var files = st.files.slice(), company = st.company, dueV = due.value, noteV = note.value.trim(), prio = st.priority;
+      var files = st.files.slice(), company = st.company, dueV = due.value, noteV = note.value.trim(), prio = st.priority, salesV = salesEl.value;
       App.ui.confirm({
         title: 'ตรวจสอบก่อนส่งงาน', okText: I('send') + ' ยืนยันส่งงาน',
         body: '<dl class="dp-sum"><dt>บริษัท</dt><dd>' + U.coBadge(company) + '</dd><dt>ลูกค้า</dt><dd>' + esc(cust.name) + (cust.code ? ' <span class="mono muted">' + esc(cust.code) + '</span>' : '') + '</dd>' +
+          (salesV ? '<dt>พนักงานขาย</dt><dd>' + esc(salesV) + '</dd>' : '') +
           '<dt>ผู้รับผิดชอบ</dt><dd>ทุกคนช่วยกัน</dd><dt>ความสำคัญ</dt><dd>' + esc(prio) + '</dd>' +
           (dueV ? '<dt>ครบกำหนด</dt><dd>' + esc(fmtDT(dueV, false)) + '</dd>' : '') + (noteV ? '<dt>หมายเหตุ</dt><dd>' + esc(noteV) + '</dd>' : '') +
           (files.length ? '<dt>ไฟล์แนบ</dt><dd>' + files.length + ' ไฟล์</dd>' : '') + '</dl>' +
@@ -837,7 +845,7 @@
         sending = true;
         if (!st.req) st.req = U.uuid();   // ส่งซ้ำ (เน็ตหลุด / กดซ้ำ) ด้วยรหัสเดิม → เซิร์ฟเวอร์ไม่สร้างงานซ้ำ
         App.ui.btnBusy(btn, true, 'กำลังส่งงาน…');
-        D.call('createTask', { company: company, rawText: text, customerCode: cust.code, customerName: cust.name, priority: prio, dueDate: dueV, note: noteV, requestId: st.req })
+        D.call('createTask', { company: company, rawText: text, customerCode: cust.code, customerName: cust.name, salesPerson: salesV, priority: prio, dueDate: dueV, note: noteV, requestId: st.req })
           .then(function (r) {
             var after = files.length ? uploadFiles(r.taskId, files, function (n, all) { btn.innerHTML = '<span class="spinner"></span> แนบไฟล์ ' + n + '/' + all; }) : Promise.resolve(null);
             return after.then(function (res) {
@@ -845,7 +853,7 @@
               if (res) msg += res.fail ? ' · แนบไฟล์ได้ ' + res.done + '/' + files.length + ' (แนบเพิ่มได้ในหน้ารายละเอียดงาน)' : ' · แนบไฟล์ ' + res.done + ' ไฟล์';
               App.ui.toast(msg, res && res.fail ? 'warn' : 'ok', 5000);
               ta.value = ''; due.value = ''; note.value = ''; custIn.value = '';
-              st.priority = 'ปกติ'; st.files = []; st.due = st.note = st.cust = ''; st.req = null; U.storage.del('dpDraft');
+              st.priority = 'ปกติ'; st.files = []; st.due = st.note = st.cust = st.sales = ''; st.req = null; U.storage.del('dpDraft'); salesEl.value = '';
               custHint(); drawPrio(); drawFiles(); count(); custIn.focus();
               D.boardAt = 0; D.refreshAll().catch(noop);
             });
@@ -876,6 +884,7 @@
       '<button class="btn dp-ftog" id="dpFTog" type="button" aria-expanded="false">' + I('filter') + ' ตัวกรอง<span class="nav-badge hidden" id="dpFCount"></span></button>' +
       '<select class="select input" id="dpFEmp" aria-label="พนักงาน"></select>' +
       '<select class="select input" id="dpFSt" aria-label="สถานะ">' + statusOpts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
+      '<select class="select input" id="dpFSp" aria-label="พนักงานขาย">' + App.ui.salesOptions('', 'พนักงานขายทุกคน', salesList()) + '<option value="-">ไม่ระบุพนักงานขาย</option></select>' +
       '<select class="select input" id="dpFShip" aria-label="การจัดส่ง"><option value="">การจัดส่งทั้งหมด</option><option>' + esc(D.cfg.ship.NO) + '</option><option>' + esc(D.cfg.ship.YES) + '</option></select>' +
       '<label class="dp-date"><span>ตั้งแต่</span><input class="input" type="date" id="dpFFrom"></label>' +
       '<label class="dp-date"><span>ถึง</span><input class="input" type="date" id="dpFTo"></label>' +
@@ -889,7 +898,7 @@
     q.value = f.q;
     U.$('#dpFEmp', view).innerHTML = '<option value="">ผู้ร่วมทำงานทุกคน</option><option value="' + POOL + '">ยังไม่มีคนเริ่ม</option>' +
       D.cfg.employees.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>'; }).join('');
-    U.$('#dpFEmp', view).value = f.assigneeId; U.$('#dpFSt', view).value = f.status; U.$('#dpFShip', view).value = f.shipping;
+    U.$('#dpFEmp', view).value = f.assigneeId; U.$('#dpFSt', view).value = f.status; U.$('#dpFShip', view).value = f.shipping; U.$('#dpFSp', view).value = f.sales || '';
     U.$('#dpFFrom', view).value = f.dateFrom; U.$('#dpFTo', view).value = f.dateTo;
 
     function draw() {
@@ -934,7 +943,7 @@
         '<div class="dp-row-r">' + attachBadge(t) + photoBadge(t) + I('chevronRight') + '</div></div>';
     }
     function fCount() {
-      var n = ['assigneeId', 'shipping', 'dateFrom', 'dateTo'].filter(function (k) { return f[k]; }).length + (f.status !== 'open' ? 1 : 0);
+      var n = ['assigneeId', 'shipping', 'sales', 'dateFrom', 'dateTo'].filter(function (k) { return f[k]; }).length + (f.status !== 'open' ? 1 : 0);
       var b = U.$('#dpFCount', view); b.textContent = n; b.classList.toggle('hidden', !n);
     }
     function reload() { fCount(); draw(); return D.loadBoard().catch(function (e) { App.ui.toast(e.message, 'err'); }); }
@@ -946,12 +955,12 @@
 
     var deb = U.debounce(function () { f.q = q.value; reload(); }, 380);
     q.addEventListener('input', deb);
-    [['dpFEmp', 'assigneeId'], ['dpFSt', 'status'], ['dpFShip', 'shipping'], ['dpFFrom', 'dateFrom'], ['dpFTo', 'dateTo']].forEach(function (x) {
+    [['dpFEmp', 'assigneeId'], ['dpFSt', 'status'], ['dpFShip', 'shipping'], ['dpFSp', 'sales'], ['dpFFrom', 'dateFrom'], ['dpFTo', 'dateTo']].forEach(function (x) {
       U.$('#' + x[0], view).addEventListener('change', function () { f[x[1]] = this.value; reload(); });
     });
     U.$('#dpFReset', view).onclick = function () {
-      D.filters = f = { q: '', assigneeId: '', status: 'open', dateFrom: '', dateTo: '', shipping: '' };
-      q.value = ''; U.$('#dpFEmp', view).value = ''; U.$('#dpFSt', view).value = 'open'; U.$('#dpFShip', view).value = ''; U.$('#dpFFrom', view).value = ''; U.$('#dpFTo', view).value = '';
+      D.filters = f = { q: '', assigneeId: '', status: 'open', dateFrom: '', dateTo: '', shipping: '', sales: '' };
+      q.value = ''; U.$('#dpFEmp', view).value = ''; U.$('#dpFSt', view).value = 'open'; U.$('#dpFShip', view).value = ''; U.$('#dpFSp', view).value = ''; U.$('#dpFFrom', view).value = ''; U.$('#dpFTo', view).value = '';
       reload();
     };
     U.$('#dpReload', view).onclick = function () {
@@ -1314,6 +1323,7 @@
       '<dl class="dp-kv">' +
       '<div class="w"><dt>ผู้ร่วมทำงาน</dt><dd>' + helpersHtml(t, false) + '</dd></div>' +
       '<div><dt>ลูกค้า</dt><dd>' + (t.customerName ? esc(t.customerName) + (t.customerCode ? ' <span class="mono muted">' + esc(t.customerCode) + '</span>' : '') : '–') + '</dd></div>' +
+      '<div><dt>พนักงานขาย</dt><dd>' + (t.salesPerson ? esc(t.salesPerson) : '–') + '</dd></div>' +
       '<div><dt>สั่งงานโดย</dt><dd>' + esc(t.createdByName) + '</dd></div>' +
       '<div><dt>บริษัท</dt><dd>' + esc(t.company || 'ไม่ระบุ') + '</dd></div>' +
       '<div><dt>ความสำคัญ</dt><dd>' + esc(t.priority) + '</dd></div>' +
@@ -1542,8 +1552,9 @@
       body: '<div class="dp-2"><div class="field"><label for="dpECo">บริษัท</label><select class="select input" id="dpECo">' + (t.company ? '' : '<option value="">— ไม่ระบุ —</option>') +
         D.cfg.companies.map(function (c) { return '<option' + (c === t.company ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label for="dpEPr">ความสำคัญ</label><select class="select input" id="dpEPr">' + D.cfg.priorities.map(function (p) { return '<option' + (p === t.priority ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></div></div>' +
-        '<div class="field"><label for="dpECu">ลูกค้า</label><div class="prod-pick"><input class="input" id="dpECu" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อลูกค้าเพื่อค้นหา" value="' +
+        '<div class="dp-2 dp-2w"><div class="field"><label for="dpECu">ลูกค้า</label><div class="prod-pick"><input class="input" id="dpECu" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อลูกค้าเพื่อค้นหา" value="' +
         esc(t.customerName ? (t.customerCode ? t.customerCode + ' · ' : '') + t.customerName : '') + '"><div class="dropdown hidden" id="dpECuDrop"></div></div></div>' +
+        '<div class="field"><label for="dpESp">พนักงานขาย</label><select class="select input" id="dpESp">' + App.ui.salesOptions(t.salesPerson || '', '— ไม่ระบุ —', salesList()) + '</select></div></div>' +
         '<div class="field"><label for="dpETx">ข้อความจาก LINE</label><textarea class="input dp-ask" id="dpETx" rows="9">' + esc(t.rawText) + '</textarea></div>' +
         '<div class="dp-2"><div class="field"><label for="dpEDue">วันครบกำหนด</label><input class="input" type="date" id="dpEDue" value="' + esc(t.dueDate) + '"></div>' +
         '<div class="field"><label for="dpENote">หมายเหตุ</label><input class="input" id="dpENote" value="' + esc(t.note) + '"></div></div><div class="dp-err" id="dpEErr"></div>',
@@ -1561,6 +1572,7 @@
           var p = { taskId: t.id, rawText: raw, priority: m.el.querySelector('#dpEPr').value, dueDate: m.el.querySelector('#dpEDue').value, note: m.el.querySelector('#dpENote').value.trim(), version: t.version,
             customerCode: c.code, customerName: c.name };
           var co = m.el.querySelector('#dpECo').value; if (co) p.company = co;
+          var sp = m.el.querySelector('#dpESp').value; if (sp !== (t.salesPerson || '')) p.salesPerson = sp;
           m.close(true);
           act('editTask', p, 'บันทึกการแก้ไขแล้ว');
         };

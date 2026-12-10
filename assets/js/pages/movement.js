@@ -8,7 +8,7 @@
   var U = App.util, I = App.icon, S = App.store;
 
   var LINE_FIELDS = ['mvCrop', 'mvVariety', 'mvLot', 'mvQty', 'mvLotFind', 'mvExp', 'mvGerm', 'mvPurity', 'mvMoist', 'mvSupplier', 'mvLoc', 'mvProdDate', 'mvProdPlace'];
-  var HEAD_FIELDS = ['mvDate', 'mvDoc', 'mvDocNo', 'mvPartner', 'mvOp', 'mvRemark'];
+  var HEAD_FIELDS = ['mvDate', 'mvDoc', 'mvDocNo', 'mvPartner', 'mvOp', 'mvSales', 'mvRemark'];
   var FIELDS = LINE_FIELDS.concat(HEAD_FIELDS);
   var QFIELDS = { mvExp: 'expiry', mvGerm: 'germination', mvPurity: 'purity', mvMoist: 'moisture', mvSupplier: 'supplier', mvLoc: 'location', mvProdDate: 'prodDate', mvProdPlace: 'prodPlace' };
   var PARENT_CO = 'PAR';   // สต๊อกเมล็ดพ่อแม่พันธุ์: บังคับ สายพันธุ์ Lot วันที่ผลิต สถานที่ผลิต
@@ -250,8 +250,8 @@
           var opF = field('mvOp', IN ? 'ผู้รับสินค้า' : 'ผู้เบิก / ผู้ดำเนินการ', true, '<input class="input" id="mvOp" maxlength="100" value="' + U.esc(S.operator()) + '" placeholder="ชื่อ-นามสกุล"' + dis + '>');
           return '<div class="form-grid c3">' +
             (IN ? field('mvDate', 'วันที่รับเข้า', true, '<input class="input" id="mvDate" type="date" max="' + U.ymd() + '" value="' + U.ymd() + '"' + dis + '>') : '') +
-            docF + noF + (IN ? '' : opF) + ptF + (IN ? opF : '') +
-            field('mvRemark', 'หมายเหตุ', false, '<input class="input" id="mvRemark" maxlength="500" placeholder="ถ้ามี"' + dis + '>', IN ? 'full' : '') +
+            docF + noF + (IN ? '' : opF) + ptF + (IN ? opF : field('mvSales', 'พนักงานขาย', false, '<select class="select input" id="mvSales"' + dis + '>' + App.ui.salesOptions('') + '</select>')) +
+            field('mvRemark', 'หมายเหตุ', false, '<input class="input" id="mvRemark" maxlength="500" placeholder="ถ้ามี"' + dis + '>', 'full') +
             '</div>';
         }
         var partnerBox = null;
@@ -773,7 +773,7 @@
           // รายการที่กรอกค้างไว้ (เลือกสินค้าและใส่จำนวนแล้ว) → เพิ่มให้อัตโนมัติ
           if (st.product && qtyVal() != null) { if (!addLine()) return; }
           if (!st.lines.length) return App.ui.toast('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ', 'warn');
-          var op = val('mvOp'), remark = val('mvRemark');
+          var op = val('mvOp'), remark = val('mvRemark'), sales = IN ? '' : val('mvSales');
           var rdate = '', code = docCode(), dinfo = App.ui.docType(code);
           var docNo = code ? App.ui.docNo(code, val('mvDocNo')) : val('mvDocNo');
           var ref = code ? code + docNo : docNo;
@@ -803,6 +803,7 @@
               (ref ? '<div class="k">' + (code ? 'รหัสเอกสาร' : 'เลขที่เอกสาร') + '</div><div class="v"><b class="mono">' + U.esc(ref) + '</b>' + (dinfo ? ' · ' + U.esc(dinfo.name) : '') + '</div>' : '') +
               (IN ? '<div class="k">วันที่รับเข้า</div><div class="v">' + U.date(rdate) + '</div>' : '') +
               (partner.name ? '<div class="k">' + App.ui.partnerKindLabel(partnerKind()) + '</div><div class="v">' + (partner.code ? '<span class="mono">' + U.esc(partner.code) + '</span> · ' : '') + U.esc(partner.name) + '</div>' : '') +
+              (sales ? '<div class="k">พนักงานขาย</div><div class="v">' + U.esc(sales) + '</div>' : '') +
               '<div class="k">' + (IN ? 'ผู้รับสินค้า' : 'ผู้เบิก') + '</div><div class="v">' + U.esc(op) + '</div></div>' +
               '<div class="ol-list ol-confirm">' + lines.map(function (x, i) {
                 return '<div class="ol-row"><span class="ol-n">' + (i + 1) + '</span><span class="grow"><span class="ol-nm">' + U.esc(x.name) + '</span>' +
@@ -830,6 +831,7 @@
             if (IN) payload.receivedDate = rdate;
             if (code) { payload.docType = code; payload.docNo = docNo; }
             if (partner.name) payload.partner = { code: partner.code, name: partner.name };
+            if (sales) payload.salesPerson = sales;
             App.api.call('stockOrder', payload).then(function (res) {
               st.busy = false;
               st.done = { res: res, ref: ref, lines: lines, atts: res.attachments || atts };
@@ -865,7 +867,8 @@
             '<div class="ok-ic" style="background:' + (IN ? 'var(--success)' : 'var(--primary)') + '">' + I('check') + '</div>' +
             '<h2 style="margin:0 0 2px;letter-spacing:-.02em;font-size:20px">' + T.verb + 'สินค้าสำเร็จ ' + txns.length + ' รายการ</h2>' +
             '<div class="muted small" style="margin-bottom:16px">' + (t0.ref ? (t0.docType ? 'รหัสเอกสาร' : 'ออเดอร์') + ' <b class="mono">' + U.esc(t0.ref) + '</b> · ' : '') + U.coLogo(t0.company, 14) + ' ' + U.esc(t0.company || '') + ' · ' + U.dateTime(t0.ts) + ' · ' + U.esc(t0.operator || '') +
-            (t0.partnerName ? '<br>' + App.ui.partnerKindLabel(App.ui.partnerKindOf(t0)) + ': ' + (t0.partnerCode ? '<span class="mono">' + U.esc(t0.partnerCode) + '</span> · ' : '') + U.esc(t0.partnerName) : '') + '</div>' +
+            (t0.partnerName ? '<br>' + App.ui.partnerKindLabel(App.ui.partnerKindOf(t0)) + ': ' + (t0.partnerCode ? '<span class="mono">' + U.esc(t0.partnerCode) + '</span> · ' : '') + U.esc(t0.partnerName) : '') +
+            (t0.salesPerson ? '<br>พนักงานขาย: ' + U.esc(t0.salesPerson) : '') + '</div>' +
             '<div class="card ol-done" style="max-width:620px;margin:0 auto;text-align:left;box-shadow:none;background:var(--bg)"><div class="ol-list">' +
             txns.map(function (t, i) {
               return '<div class="ol-row"><span class="ol-n">' + (i + 1) + '</span><span class="grow"><span class="ol-nm">' + U.esc(t.name) + '</span>' +

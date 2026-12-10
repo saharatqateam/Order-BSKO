@@ -7,19 +7,22 @@
     { id: 'STOCK_IN', t: 'Stock In', d: 'รายการรับสินค้าเข้าในช่วงวันที่', icon: 'in', range: true },
     { id: 'STOCK_OUT', t: 'Stock Out', d: 'รายการตัดสต๊อก / เบิกออกในช่วงวันที่', icon: 'out', range: true },
     { id: 'TRANSACTIONS', t: 'Transaction History', d: 'ธุรกรรมทั้งหมด (รับเข้า + ตัดออก)', icon: 'history', range: true },
+    { id: 'BY_SALES', t: 'Stock Out by Sales Person', d: 'สรุปการตัดสต๊อกแยกตามพนักงานขาย — จำนวนออเดอร์ ลูกค้า และจำนวนสินค้าของแต่ละคน', icon: 'users', range: true },
     { id: 'BY_DOC', t: 'Summary by Purpose', d: 'สรุปตามวัตถุประสงค์การตัด / ประเภทเอกสาร (HS IV IN PD PI OU XS ZZ …)', icon: 'tag', range: true },
     { id: 'CONVERSION', t: 'PD-PI Conversion', d: 'การแปลงสินค้า: ตัดต้นทาง (PD) → รับเข้าปลายทาง (PI)', icon: 'swap', range: true },
     { id: 'LOW_STOCK', t: 'Low Stock', d: 'สินค้าใกล้หมดและหมดสต๊อก ณ ปัจจุบัน', icon: 'alert', range: false },
     { id: 'COMPANY', t: 'Company Inventory', d: 'สรุปตามบริษัท × ประเภทสินค้า', icon: 'building', range: true },
     { id: 'LOTS', t: 'Stock by Lot', d: 'คงเหลือแยกตาม Lot · ชนิด · สายพันธุ์ · วันที่รับเข้า', icon: 'layers', range: true },
+    { id: 'PACK_SALES', t: 'Packing Jobs by Sales Person', d: 'งานแพ็กแยกตามพนักงานขาย — จำนวนงาน แพ็กเสร็จ ค้าง และจัดส่งแล้ว ของแต่ละคน', icon: 'users', range: true, pack: true },
     { id: 'PACK_USAGE', t: 'Pack Usage Summary', d: 'สรุปการใช้สินค้าในงานแพ็ก (บันทึกการใช้สินค้า) รวมตามสินค้า', icon: 'clipboard', range: true, pack: true },
     { id: 'PACK_USAGE_LOG', t: 'Pack Usage Log', d: 'รายการบันทึกการใช้ / เพิ่มสินค้าในงานแพ็ก ทุกบรรทัด พร้อมผู้บันทึกและสถานะตรวจ', icon: 'history', range: true, pack: true }
   ];
   /** รายงานงานแพ็ก: ดึงจากระบบกระจายงาน (บันทึกข้อมูลเท่านั้น ไม่ตัดสต๊อก) — ต้องเข้าสู่ระบบงานแพ็กในเครื่องนี้ */
-  function packReport(type, company, from, to) {
+  function packReport(type, company, from, to, sales) {
     var D = App.dispatch;
     if (!D || !D.token) return Promise.reject(new Error('รายงานงานแพ็กต้องเข้าสู่ระบบงานแพ็กก่อน — เปิดเมนู "งานแพ็ก" แล้วเข้าสู่ระบบ จากนั้นกลับมาที่หน้านี้'));
     var t = U.ymd();
+    if (type === 'PACK_SALES') return packSales(D, company, from, to, sales);
     return D.call('listUsage', { dateFrom: from || '2000-01-01', dateTo: to || t, company: company === 'ALL' ? '' : company }, { timeout: 60000 }).then(function (r) {
       var kindTh = function (k) { return k === 'ADD' ? 'เพิ่ม (+)' : 'ใช้ (−)'; };
       var co = company === 'ALL' ? 'ทุกบริษัท' : ((S.companies().filter(function (c) { return c.code === company; })[0] || {}).name || company);
@@ -46,8 +49,37 @@
       });
     });
   }
-  var DOC_REPORTS = ['BY_DOC', 'STOCK_IN', 'STOCK_OUT', 'TRANSACTIONS'];   // รายงานที่กรองตามวัตถุประสงค์ได้
-  var f = { type: 'BALANCE', company: null, from: '', to: '', doc: '' };
+  /** งานแพ็กแยกตามพนักงานขาย: รายการงานของแต่ละคน + แถว "รวม <ชื่อ>" (ไม่รวมงานที่ยกเลิก) */
+  function packSales(D, company, from, to, sales) {
+    return D.call('salesJobs', { dateFrom: from || '', dateTo: to || '', company: company === 'ALL' ? '' : company, sales: sales || '' }, { timeout: 60000 }).then(function (r) {
+      var NONE = 'ไม่ระบุพนักงานขาย', order = r.salesPeople || App.ui.salesPeople();
+      var rank = function (n) { var i = order.indexOf(n); return i < 0 ? 99 : i; };
+      var by = {};
+      (r.rows || []).forEach(function (t) { (by[t.salesPerson || NONE] = by[t.salesPerson || NONE] || []).push(t); });
+      var rows = [];
+      Object.keys(by).sort(function (a, b) { return rank(a) - rank(b) || (a < b ? -1 : 1); }).forEach(function (who) {
+        var list = by[who].sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; }), cust = {}, packed = 0, shipped = 0;
+        list.forEach(function (t) {
+          if (t.customerName) cust[t.customerCode || t.customerName] = 1;
+          if (t.status === r.packed) packed++;
+          if (t.shippedAt) shipped++;
+          rows.push([who, t.company, String(t.createdAt).slice(0, 16).replace('T', ' '), t.id, t.customerName + (t.customerCode ? ' (' + t.customerCode + ')' : ''),
+            t.priority, t.status, String(t.packedAt || '').slice(0, 16).replace('T', ' '), t.shipping, t.createdBy]);
+        });
+        rows.push([who, 'รวม ' + who, '', list.length + ' งาน', Object.keys(cust).length + ' ลูกค้า', '', 'แพ็กเสร็จ ' + packed + ' · ค้าง ' + (list.length - packed), '', 'จัดส่งแล้ว ' + shipped, '']);
+      });
+      var co = company === 'ALL' ? 'ทุกบริษัท' : ((S.companies().filter(function (c) { return c.code === company; })[0] || {}).name || company);
+      return {
+        title: 'Packing Jobs by Sales Person (งานแพ็กแยกตามพนักงานขาย)' + (sales ? ' — ' + (sales === '-' ? NONE : sales) : ''),
+        columns: ['Sales Person', 'Company', 'วันที่สั่งงาน', 'Task ID', 'ลูกค้า', 'ความสำคัญ', 'สถานะ', 'แพ็กเสร็จเมื่อ', 'การจัดส่ง', 'ผู้สั่งงาน'],
+        rows: rows, groupBy: 0,
+        meta: { generatedAt: new Date().toLocaleString('th-TH'), companyName: co, from: r.dateFrom, to: r.dateTo }
+      };
+    });
+  }
+  var DOC_REPORTS = ['BY_DOC', 'STOCK_IN', 'STOCK_OUT', 'TRANSACTIONS', 'BY_SALES'];   // รายงานที่กรองตามวัตถุประสงค์ได้
+  var SALES_REPORTS = ['BY_SALES', 'PACK_SALES', 'STOCK_OUT', 'TRANSACTIONS'];       // รายงานที่กรองตามพนักงานขายได้
+  var f = { type: 'BALANCE', company: null, from: '', to: '', doc: '', sales: '' };
 
   App.pages.reports = {
     title: 'Reports',
@@ -66,6 +98,7 @@
         '<div class="field"><label>บริษัท</label><select class="select input" id="repCo"><option value="ALL">ทุกบริษัท (แยกตามบริษัท)</option>' +
         S.companies().map(function (c) { return '<option value="' + c.code + '">' + U.esc(c.code + ' — ' + c.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label>วัตถุประสงค์ / Doc Type</label><select class="select input" id="repDoc">' + App.ui.docOptions(null, 'ทุกวัตถุประสงค์') + '<option value="-">ไม่ระบุประเภทเอกสาร</option></select></div>' +
+        '<div class="field"><label>พนักงานขาย</label><select class="select input" id="repSales">' + App.ui.salesOptions('', 'พนักงานขายทุกคน') + '<option value="-">ไม่ระบุพนักงานขาย</option></select></div>' +
         '<div class="field"><label>ช่วงเวลา</label><select class="select input" id="repPreset"><option value="month">เดือนนี้</option><option value="today">วันนี้</option><option value="7">7 วันล่าสุด</option><option value="30">30 วันล่าสุด</option><option value="year">ปีนี้</option><option value="all">ทั้งหมด</option><option value="custom">กำหนดเอง</option></select></div>' +
         '<div class="field"><label>ตั้งแต่วันที่</label><input class="input" type="date" id="repFrom"></div>' +
         '<div class="field"><label>ถึงวันที่</label><input class="input" type="date" id="repTo"></div></div>' +
@@ -78,8 +111,8 @@
         '<div id="repOut" style="margin-top:16px"></div>';
 
       var coSel = U.$('#repCo', view), fromEl = U.$('#repFrom', view), toEl = U.$('#repTo', view);
-      var docSel = U.$('#repDoc', view);
-      coSel.value = f.company; fromEl.value = f.from; toEl.value = f.to; docSel.value = f.doc;
+      var docSel = U.$('#repDoc', view), salesSel = U.$('#repSales', view);
+      coSel.value = f.company; fromEl.value = f.from; toEl.value = f.to; docSel.value = f.doc; salesSel.value = f.sales;
       U.$('#repPreset', view).value = 'month';
 
       function syncTypes() {
@@ -87,10 +120,12 @@
         var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
         [fromEl, toEl, U.$('#repPreset', view)].forEach(function (el) { el.disabled = !t.range; });
         docSel.disabled = DOC_REPORTS.indexOf(f.type) < 0;
+        salesSel.disabled = SALES_REPORTS.indexOf(f.type) < 0;
       }
       U.$$('.rep-type', view).forEach(function (b) { b.onclick = function () { f.type = b.getAttribute('data-t'); last = null; syncTypes(); U.$('#repOut', view).innerHTML = ''; }; });
       coSel.onchange = function () { f.company = this.value; last = null; };
       docSel.onchange = function () { f.doc = this.value; last = null; };
+      salesSel.onchange = function () { f.sales = this.value; last = null; };
       fromEl.onchange = function () { f.from = this.value; U.$('#repPreset', view).value = 'custom'; last = null; };
       toEl.onchange = function () { f.to = this.value; U.$('#repPreset', view).value = 'custom'; last = null; };
       U.$('#repPreset', view).onchange = function () {
@@ -108,10 +143,11 @@
         if (last) return Promise.resolve(last);
         var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
         var doc = DOC_REPORTS.indexOf(f.type) >= 0 ? f.doc : '';
-        if (t.pack) return packReport(f.type, f.company, f.from, f.to).then(function (r) { last = r; return r; });
-        return App.api.call('getReport', { type: f.type, company: f.company, from: t.range ? f.from : '', to: t.range ? f.to : '', docType: doc }).then(function (r) {
+        if (t.pack) return packReport(f.type, f.company, f.from, f.to, SALES_REPORTS.indexOf(f.type) >= 0 ? f.sales : '').then(function (r) { last = r; return r; });
+        var sales = SALES_REPORTS.indexOf(f.type) >= 0 ? f.sales : '';
+        return App.api.call('getReport', { type: f.type, company: f.company, from: t.range ? f.from : '', to: t.range ? f.to : '', docType: doc, sales: sales }).then(function (r) {
           last = {
-            title: r.title + (r.docTypeName ? ' — ' + r.docTypeName : ''), columns: r.columns, rows: r.rows, groupBy: r.columns.indexOf('Company'),
+            title: r.title + (r.docTypeName ? ' — ' + r.docTypeName : '') + (r.salesName ? ' — ' + r.salesName : ''), columns: r.columns, rows: r.rows, groupBy: f.type === 'BY_SALES' ? 0 : r.columns.indexOf('Company'),
             meta: { generatedAt: r.generatedAt, companyName: r.companyName, from: r.from, to: r.to }
           };
           return last;

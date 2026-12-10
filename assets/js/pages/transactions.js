@@ -45,7 +45,7 @@
         var q = f.q.toLowerCase();
         return rows.filter(function (t) {
           if (f.doc !== 'ALL' && t.docType !== f.doc) return false;
-          return !q || [t.id, t.code, t.name, t.operator, t.ref, t.lot, t.crop, t.variety, t.docType, t.docNo, t.partnerCode, t.partnerName].join(' ').toLowerCase().indexOf(q) >= 0;
+          return !q || [t.id, t.code, t.name, t.operator, t.ref, t.lot, t.crop, t.variety, t.docType, t.docNo, t.partnerCode, t.partnerName, t.salesPerson].join(' ').toLowerCase().indexOf(q) >= 0;
         });
       }
 
@@ -84,8 +84,8 @@
         b.onclick = function () {
           if (!rows) return;
           App.exporter.table(b.getAttribute('data-exp'), 'Transaction History Report (' + (f.from || '…') + ' ถึง ' + (f.to || '…') + ')',
-            ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Doc Type', 'Reference No.', 'Customer / Supplier Code', 'Customer / Supplier', 'Operator', 'Remark', 'Related Txn ID'],
-            visible().map(function (t) { return [U.dateTime(t.ts), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit, t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docNo || t.docType, t.ref, t.partnerCode, t.partnerName, t.operator, t.remark, t.relatedId]; }),
+            ['Date & Time', 'Transaction ID', 'Company', 'Product Code', 'Product Name', 'Type', 'Quantity', 'Unit', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Balance Before', 'Balance After', 'Doc Type', 'Reference No.', 'Customer / Supplier Code', 'Customer / Supplier', 'Sales Person', 'Operator', 'Remark', 'Related Txn ID'],
+            visible().map(function (t) { return [U.dateTime(t.ts), t.id, t.company, t.code, t.name, t.type, t.qty, t.unit, t.lot, t.crop, t.variety, t.receivedDate, t.before, t.after, t.docNo || t.docType, t.ref, t.partnerCode, t.partnerName, t.salesPerson || '', t.operator, t.remark, t.relatedId]; }),
             'transactions', 2);
         };
       });
@@ -110,6 +110,7 @@
           '<div class="k">' + (t.docType ? 'รหัสเอกสาร' : 'เอกสารอ้างอิง') + '</div><div class="v">' + (t.docType ? App.ui.docBadge(t) + ' ' : '') + (t.docType && t.ref === t.docNo ? '' : '<span class="mono">' + U.esc(t.ref || '–') + '</span>') +
             (t.docType ? '<div class="muted small">' + U.esc(t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการแปลงสินค้า (PD-PI)' : ((App.ui.docType(t.docType) || {}).name || '')) + '</div>' : '') + '</div>' +
           (t.partnerName ? '<div class="k">' + App.ui.partnerKindLabel(App.ui.partnerKindOf(t)) + '</div><div class="v">' + U.esc(t.partnerName) + (t.partnerCode ? '<div class="muted small mono">' + U.esc(t.partnerCode) + '</div>' : '') + '</div>' : '') +
+          (t.salesPerson ? '<div class="k">พนักงานขาย</div><div class="v">' + U.esc(t.salesPerson) + '</div>' : '') +
           '<div class="k">ผู้ดำเนินการ</div><div class="v">' + U.esc(t.operator) + ' <span class="muted small">(' + U.esc(t.role || '-') + ')</span></div>' +
           '<div class="k">หมายเหตุ</div><div class="v">' + U.esc(t.remark || '–') + '</div>' +
           (t.relatedId ? '<div class="k">ย้อนกลับรายการ</div><div class="v mono">' + U.esc(t.relatedId) + '</div>' : '') +

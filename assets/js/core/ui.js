@@ -521,6 +521,18 @@
     var s = S.snapshot, list = (s && s.settings && s.settings.docTypes) || APP_CONFIG.DOC_TYPES || [];
     return dir ? list.filter(function (d) { return (d.dirs || []).indexOf(dir) >= 0; }) : list;
   };
+  /* ---------------- พนักงานฝ่ายขาย ---------------- */
+  UI.salesPeople = function () {
+    var s = S.snapshot, list = s && s.settings && s.settings.salesPeople;
+    return (list && list.length ? list : APP_CONFIG.SALES_PEOPLE) || [];
+  };
+  /** <option> รายชื่อพนักงานขาย · cur = ชื่อที่เลือกไว้ (ชื่อเดิมที่ไม่อยู่ในรายชื่อแล้วก็ยังแสดง) */
+  UI.salesOptions = function (cur, blank, list) {
+    list = (list || UI.salesPeople()).slice();
+    if (cur && list.indexOf(cur) < 0) list.push(cur);
+    return '<option value="">' + U.esc(blank || '— ไม่ระบุ —') + '</option>' +
+      list.map(function (n) { return '<option value="' + U.esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + U.esc(n) + '</option>'; }).join('');
+  };
   UI.docType = function (code) { return UI.docTypes().filter(function (d) { return d.code === code; })[0] || null; };
   /** <option> จัดกลุ่ม ขาย / เบิก / ตัดออก / ซื้อ */
   UI.docOptions = function (dir, blank) {

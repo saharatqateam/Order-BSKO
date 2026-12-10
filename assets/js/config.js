@@ -24,6 +24,8 @@ window.APP_CONFIG = {
   COMPANY_LOGOS: { BSI: 'assets/img/logos/bsi.png', KSI: 'assets/img/logos/ksi.png', SPK: 'assets/img/logos/spk.png', OBI: 'assets/img/logos/obi.png' },
   // ประเภทสินค้าที่ต้องระบุ ชนิด / สายพันธุ์ / Lot No. เมื่อรับเข้า (ต้องตรงกับ Backend)
   LOT_CATEGORIES: ['SEED', 'BIO'],
+  // พนักงานฝ่ายขาย (ค่าสำรอง — ใช้ค่าจาก Backend เป็นหลัก ต้องตรงกับ CONFIG.SALES_PEOPLE)
+  SALES_PEOPLE: ['คุณอิศระพงษ์', 'คุณเฉลิมชัย', 'คุณผกามาศ', 'คุณอัครเดช', 'คุณศิริชัย', 'คุณชาติประชา'],
   // ประเภทเอกสาร / วัตถุประสงค์ (ค่าสำรอง — ใช้ค่าจาก Backend เป็นหลัก ต้องตรงกับ CONFIG.DOC_TYPES)
   DOC_TYPES: [
     { code: 'HP', name: 'ซื้อเงินสด', dirs: ['IN', 'OUT'], partner: 'SUPPLIER' },
