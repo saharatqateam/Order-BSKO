@@ -157,8 +157,21 @@
     U.$('#bellBtn').innerHTML = I('bell') + '<span class="badge-dot hidden" id="bellCount"></span>';
     U.$('#mobileSearchBtn').innerHTML = I('search');
     App.hydrateIcons(document.getElementById('searchWrap'));
+    fitSidebar();
   }
+  /** คอม: เพิ่มระดับความกระชับของเมนูด้านข้างทีละขั้นจนแสดงครบโดยไม่ต้องเลื่อน (มือถือใช้เมนูแบบเลื่อนเปิดตามเดิม) */
+  var SB_LEVELS = ['sb-d1', 'sb-d2', 'sb-d3', 'sb-d4'];
+  function fitSidebar() {
+    var sb = U.$('.sidebar'); if (!sb) return;
+    sb.classList.remove.apply(sb.classList, SB_LEVELS);
+    if (window.innerWidth <= 900) return;
+    for (var i = 0; i < SB_LEVELS.length && sb.scrollHeight > sb.clientHeight + 1; i++) sb.classList.add(SB_LEVELS[i]);
+  }
+  App.fitSidebar = fitSidebar;
+  window.addEventListener('resize', U.debounce(fitSidebar, 120));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSidebar);
   function highlight(id) {
+    setTimeout(fitSidebar, 0);   // เมนูบางรายการแสดง/ซ่อนตามสิทธิ์ → ตรวจความพอดีใหม่เมื่อเปลี่ยนหน้า
     U.$$('[data-nav]').forEach(function (a) {
       var g = a.getAttribute('data-navgroup');   // แท็บงานแพ็กบนมือถือ: ติดสถานะในทุกหน้าของงานแพ็ก
       a.classList.toggle('active', a.getAttribute('data-nav') === id || !!(g && String(id).indexOf(g) === 0));
