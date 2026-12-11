@@ -2819,3 +2819,15 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   .gt-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .gt-info { flex: none; }
 }
+
+/* ---- v1.16.45: รายละเอียดผลความงอกบนมือถือ — ชื่อพันธุ์และ Lot สำคัญที่สุด แสดงครบ ไม่ตัดด้วย "…" ----
+   แถวบน: ปุ่มเลื่อนผล (ซ้าย) + ปุ่มปิด (ขวา) · แถวล่าง: ชื่อเต็มความกว้าง + Lot / วันที่ */
+@media (max-width: 640px) {
+  .gt-modal .modal-head { flex-wrap: wrap; align-items: center; row-gap: 8px; padding-top: 12px; }
+  .gt-modal .modal-head > div:first-child { order: 2; flex: 1 1 100%; min-width: 0; }
+  .gt-modal .modal-head .gt-hnav { order: 0; margin-right: auto; }
+  .gt-modal .modal-head [data-close] { order: 1; }
+  .gt-modal .modal-head h2 { display: block; -webkit-line-clamp: unset; overflow: visible; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+  .gt-modal .modal-head .muted.small { white-space: normal; overflow: visible; text-overflow: clip; margin-top: 3px; font-size: 13px; line-height: 1.5; }
+  .gt-modal .modal-head .gt-sub-lot { font-size: 17px; letter-spacing: .01em; overflow-wrap: anywhere; }
+}
