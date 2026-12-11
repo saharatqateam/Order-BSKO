@@ -1444,13 +1444,12 @@
       (nx ? '<button class="btn ' + (blocked ? 'warn' : 'primary') + ' lg" data-status="' + esc(nx.status) + '">' + I(blocked ? 'camera' : nx.icon) + ' ' + (blocked ? 'ขาดรูป ' + t.missing.length + ' หมวด' : esc(nx.label)) + '</button>' : '') +
       '<button class="btn lg dp-more" data-act="more" aria-label="สถานะอื่น">' + I('more') + '</button></footer>';
   }
-  /** ส่วนจัดการงาน — full: ผู้ดูแล/พนักงานสต๊อกสินค้า · ไม่ full: ควบคุมคุณภาพ (เปลี่ยนสถานะ/ตีกลับ + อนุมัติข้อยกเว้นรูป) */
+  /** ส่วนจัดการงาน — full: ผู้ดูแล/พนักงานสต๊อกสินค้า · ไม่ full: ควบคุมคุณภาพ (เปลี่ยนสถานะ/ตีกลับ) · ไม่มีการอนุมัติข้อยกเว้นรูปแล้ว (ต้องถ่ายทุกหมวดที่จำเป็น) */
   function mgrHtml(t, full) {
     var st = ST(), cancelled = t.status === st.CANCELLED, rows = [];
     if (!full) {
       if (!cancelled) rows.push('<div class="dp-mgr-row"><select class="select input" id="dpMSt" aria-label="สถานะ">' + D.cfg.workStatuses.map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
         '<button class="btn" data-act="mgrStatus">เปลี่ยนสถานะ</button></div>');
-      if (!cancelled && t.missing.length && !t.exceptionAt) rows.push('<button class="btn warn block" data-act="exception">' + I('shield') + ' อนุมัติข้อยกเว้นรูป (ขาด ' + esc(t.missing.join(', ')) + ')</button>');
       if (t.exceptionAt) rows.push('<div class="dp-banner warn">' + I('shield') + '<span>อนุมัติข้อยกเว้นรูปโดย ' + esc(t.exceptionBy) + ' · ' + esc(fmtDT(t.exceptionAt)) + '<br>' + esc(t.exceptionReason) + '</span></div>');
       if (!rows.length) return '';
       return '<section><div class="dp-sec-t"><h3>ตรวจคุณภาพ</h3><span class="muted small">ควบคุมคุณภาพ · ตีกลับงาน/ลบรูปที่ไม่ผ่านได้</span></div><div class="dp-mgr">' + rows.join('') + '</div></section>';
@@ -1458,7 +1457,6 @@
     if (!cancelled) rows.push('<div class="dp-mgr-row"><select class="select input" id="dpMSt" aria-label="สถานะ">' + D.cfg.workStatuses.map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
       '<button class="btn" data-act="mgrStatus">เปลี่ยนสถานะ</button></div>');
     if (cancelled) rows.push('<button class="btn block" data-act="reopen">' + I('undo') + ' เปิดงานนี้อีกครั้ง (ส่งให้ทุกคนช่วยกัน)</button>');
-    if (!cancelled && t.missing.length && !t.exceptionAt) rows.push('<button class="btn warn block" data-act="exception">' + I('shield') + ' อนุมัติข้อยกเว้นรูป (ขาด ' + esc(t.missing.join(', ')) + ')</button>');
     if (t.exceptionAt) rows.push('<div class="dp-banner warn">' + I('shield') + '<span>อนุมัติข้อยกเว้นรูปโดย ' + esc(t.exceptionBy) + ' · ' + esc(fmtDT(t.exceptionAt)) + '<br>' + esc(t.exceptionReason) + '</span></div>');
     if (t.status === st.PACKED) rows.push(t.shipping === D.cfg.ship.YES
       ? '<button class="btn block" data-act="unship">' + I('undo') + ' ยกเลิกสถานะจัดส่ง</button>'
@@ -1504,6 +1502,7 @@
     var have = req.filter(function (c) { return counts[c]; }).length;
     return '<div class="dp-sec-t"><h3>รูปหลักฐาน</h3><span class="muted small num">' + d.photos.length + ' รูป</span></div>' +
       (req.length ? '<div class="dp-phsum"><div class="dp-phbar"><i style="width:' + Math.round(have / req.length * 100) + '%"></i></div><b>' + have + '/' + req.length + ' หมวดที่จำเป็น</b></div>' : '') +
+      (d.canUpload && have < req.length ? '<div class="dp-phtip">' + I('camera') + '<span>ต้องถ่ายครบทุกหมวดที่จำเป็น — ถ้างานนี้ไม่มีส่วนนั้นให้ถ่าย ให้ถ่าย<b>ส่วนที่สำคัญของงานนี้</b>แทนในหมวดนั้น (เช่น ฉลาก ชื่อสินค้า เลข Lot)</span></div>' : '') +
       '<div class="dp-pcats">' + D.cfg.photoCats.map(function (c, i) {
         var photos = d.photos.filter(function (p) { return p.category === c; });
         var pend = dr.pending[c] || [], r = req.indexOf(c) >= 0, n = photos.length, up = dr.uploading[c];
@@ -1568,7 +1567,6 @@
       case 'mgrStatus': return setStatus(U.$('#dpMSt', dr.el).value, el);
       case 'reopen': return reopen(el);
       case 'usage': closeDrawer(); location.hash = '#/dispatch-usage?for=' + encodeURIComponent(t.id) + '&company=' + encodeURIComponent(t.company); return;
-      case 'exception': return approveException();
       case 'ship': return setShip(true);
       case 'unship': return setShip(false);
       case 'edit': return editTask();
@@ -1604,7 +1602,7 @@
         return App.ui.confirm({
           title: 'ยังปิดงานไม่ได้', okText: 'เข้าใจแล้ว', cancelText: 'ปิด',
           body: '<div class="muted">ต้องแนบรูปหลักฐานให้ครบก่อนกด "แพ็กเสร็จแล้ว"</div><div class="dp-banner warn" style="margin-top:12px">' + I('camera') + '<span>ยังขาด: <b>' + esc(t.missing.join(', ')) + '</b></span></div>' +
-            '<div class="muted small" style="margin-top:10px">หากถ่ายรูปไม่ได้จริง ให้เลือก "พบปัญหา" เพื่อขอให้ฝ่ายควบคุมคุณภาพอนุมัติข้อยกเว้น</div>'
+            '<div class="muted small" style="margin-top:10px">ถ้างานนี้ไม่มีส่วนนั้นให้ถ่าย (เช่น ซองไม่มีวันหมดอายุ) ให้ถ่าย<b>ส่วนที่สำคัญของงานนี้</b>แทนในหมวดเดียวกัน เช่น ฉลาก ชื่อสินค้า หรือเลข Lot</div>'
         });
       }
       ask = App.ui.confirm({ title: 'ยืนยันแพ็กเสร็จแล้ว?', okText: I('checkCircle') + ' แพ็กเสร็จแล้ว', okClass: 'success',
@@ -1622,11 +1620,6 @@
       if (reason === null) return;
       act('reassignTask', { taskId: t.id, assigneeId: '', reason: reason, version: t.version }, 'เปิดงานอีกครั้งแล้ว — ทุกคนช่วยกันรับผิดชอบ', btn);
     });
-  }
-  function approveException() {
-    var t = dr.d.task;
-    askText('อนุมัติข้อยกเว้นรูปหลักฐาน', 'เหตุผลที่อนุมัติ', { required: true, html: '<div class="dp-banner warn" style="margin-bottom:12px">' + I('camera') + '<span>ขาด: ' + esc(t.missing.join(', ')) + '</span></div>', okText: 'อนุมัติ' })
-      .then(function (r) { if (r !== null) act('approveException', { taskId: t.id, reason: r, version: t.version }, 'อนุมัติข้อยกเว้นแล้ว'); });
   }
   function setShip(shipped) {
     var t = dr.d.task;

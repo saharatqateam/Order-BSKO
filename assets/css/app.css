@@ -2749,3 +2749,12 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 /* ---- v1.16.40: ปุ่มสแกนกลางแถบล่างทำงานตามหน้า (เช่น บันทึกการใช้สินค้า / สต๊อกวัสดุแพ็ก) — จุดเขียวบอกว่าเป็นการสแกนของหน้านี้ ---- */
 .tabbar a.scan.ctx span.fab { position: relative; }
 .tabbar a.scan.ctx span.fab::after { content: ''; position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--success); border: 2px solid #fff; }
+
+/* ---- v1.16.42: มือถือไม่ซูมเข้า-ออก / ไม่เลื่อนหน้าออกด้านข้าง ---- */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* ปุ่มเต็มความกว้างที่ข้อความยาว: ขึ้นบรรทัดใหม่แทนการล้นออกนอกปุ่ม (เดิมทำให้หน้างานเลื่อนออกด้านข้างได้) */
+.btn.block { white-space: normal; height: auto; min-height: var(--ctl); padding-top: 8px; padding-bottom: 8px; line-height: 1.35; text-align: center; }
+.btn.block.lg { min-height: 44px; }
+.dp-dr-b, .overlay { overflow-x: hidden; }
+.dp-phtip { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 10px; padding: 9px 12px; border-radius: 12px; background: #FFF7E6; color: #8A5A00; font-size: 12.5px; line-height: 1.45; }
+.dp-phtip svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }

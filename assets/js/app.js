@@ -291,6 +291,9 @@
       if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); gs.focus(); }
     });
     window.addEventListener('scroll', function () { U.$('#topbar').classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
+    // มือถือ: ไม่ให้ซูมเข้า-ออกด้วยสองนิ้ว (iPhone Safari ไม่สนใจ user-scalable=no จึงต้องกันเอง) · แตะสองครั้งไม่ซูม (touch-action ใน CSS)
+    ['gesturestart', 'gesturechange'].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
+    document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
     window.addEventListener('hashchange', route);
     // ปุ่มสแกนกลางแถบล่าง: ถ้าหน้าปัจจุบันตั้งการสแกนของตัวเองไว้ (เช่น บันทึกการใช้สินค้า) ให้ใช้แบบนั้นแทนการไปหน้าสแกนตัดสต๊อก
     U.$('#tabbar').addEventListener('click', function (e) {
