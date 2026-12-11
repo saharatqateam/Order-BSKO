@@ -141,8 +141,8 @@
       var products = S.products().filter(function (p) { return p.status === 'ACTIVE'; });
       var all = (snap.products || []).filter(function (p) { return p.status === 'ACTIVE'; });
       var d = snap.dashboard, series = d.series[co] || d.series.ALL, last = d.days.length - 1;
-      var low = products.filter(function (p) { return p.stockStatus === 'LOW'; });
-      var out = products.filter(function (p) { return p.stockStatus === 'OUT'; });
+      var low = products.filter(function (p) { return S.st(p) === 'LOW'; });
+      var out = products.filter(function (p) { return S.st(p) === 'OUT'; });
       var coLabel = co === 'ALL' ? 'ทุกบริษัท' : co + ' · ' + S.companyInfo(co).name;
       var companies = S.companies().filter(function (c) { return c.status === 'ACTIVE'; });
       var txn30 = sum(series.inCount) + sum(series.outCount);
@@ -194,8 +194,8 @@
         (co !== 'ALL' ? '' : '<div class="db-cos">' + companies.map(function (c) {
           var ps = all.filter(function (p) { return p.company === c.code; });
           var se = d.series[c.code] || { inCount: [0], outCount: [0] };
-          var lo = ps.filter(function (p) { return p.stockStatus === 'LOW'; }).length;
-          var ou = ps.filter(function (p) { return p.stockStatus === 'OUT'; }).length;
+          var lo = ps.filter(function (p) { return S.st(p) === 'LOW'; }).length;
+          var ou = ps.filter(function (p) { return S.st(p) === 'OUT'; }).length;
           return '<div class="card co-card db-co' + (co === c.code ? ' on' : '') + '" data-co="' + c.code + '" role="button" tabindex="0" title="' + U.esc(c.name) + '">' +
             U.coLogo(c.code, 30) + '<div class="db-co-b"><div class="db-co-n"><b style="color:' + U.coColor(c.code) + '">' + c.code + '</b> ' + U.int(ps.length) + ' รายการ</div>' +
             '<div class="db-co-m"><span style="color:var(--success)">+' + U.int(se.inCount[last]) + '</span> <span style="color:var(--danger)">−' + U.int(se.outCount[last]) + '</span> วันนี้' +
@@ -226,7 +226,7 @@
         (low.length + out.length ? low.concat(out).sort(function (a, b) { return a.balance - b.balance; }).slice(0, 6).map(function (p) {
           return '<a class="list-row click" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coLogo(p.company, 22) +
             '<div class="grow"><div class="t1">' + U.esc(p.name) + '</div><div class="t2"><span class="mono">' + U.esc(p.code) + '</span> · ' + p.company + '</div></div>' +
-            '<div class="db-qty"><div class="num nowrap">' + U.qtyUnit(p.balance, p.unit) + '</div>' + U.pill(p.stockStatus) + '</div></a>';
+            '<div class="db-qty"><div class="num nowrap">' + U.qtyUnit(p.balance, p.unit) + '</div>' + U.pill(S.st(p)) + '</div></a>';
         }).join('') : '<div class="db-empty muted small">' + I('check') + ' ไม่มีสินค้าที่ต้องแจ้งเตือน</div>') + '</div></div>' +
 
         '<div class="db-side">' +
@@ -466,7 +466,7 @@
 
     // 2) สถานะสต๊อกแยกบริษัท (stacked)
     var cos = o.companies.map(function (c) { return c.code; });
-    var cnt = function (st) { return cos.map(function (c) { return o.all.filter(function (p) { return p.company === c && p.stockStatus === st; }).length; }); };
+    var cnt = function (st) { return cos.map(function (c) { return o.all.filter(function (p) { return p.company === c && S.st(p) === st; }).length; }); };
     charts.push(new Chart(document.getElementById('chStatus'), {
       type: 'bar',
       data: { labels: cos, datasets: [

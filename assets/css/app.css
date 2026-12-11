@@ -2583,3 +2583,7 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
   .db-act-i { height: 32px; font-size: 12.5px; }
   .db-kpi.g-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---- v1.16.32: สถานะ "ไม่เคลื่อนไหว" — ยอด 0 และไม่มีรายการ 90 วัน (ไม่นับเป็นหมดสต๊อก) ---- */
+.pill.idle { background: #EEF1F5; color: #64748B; }
+.pill.idle::before { background: #94A3B8; }

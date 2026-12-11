@@ -10,8 +10,8 @@
     list = list.filter(function (p) {
       if (f.category !== 'ALL' && (p.category || '') !== (f.category === 'NONE' ? '' : f.category)) return false;
       if (f.pstatus !== 'ALL' && p.status !== f.pstatus) return false;
-      if (f.status === 'ALERT') return p.stockStatus !== 'IN';
-      if (f.status !== 'ALL' && p.stockStatus !== f.status) return false;
+      if (f.status === 'ALERT') return S.isAlert(p);
+      if (f.status !== 'ALL' && S.st(p) !== f.status) return false;
       return true;
     });
     var cmp = {
@@ -45,7 +45,7 @@
         '</div>' +
         '<div class="toolbar" style="padding-top:12px;padding-bottom:12px">' +
         '<button class="chip" data-st="ALL">ทั้งหมด</button><button class="chip" data-st="IN">In Stock</button>' +
-        '<button class="chip amber" data-st="LOW">' + I('alert') + ' ใกล้หมด</button><button class="chip red" data-st="OUT">หมดสต๊อก</button>' +
+        '<button class="chip amber" data-st="LOW">' + I('alert') + ' ใกล้หมด</button><button class="chip red" data-st="OUT">หมดสต๊อก</button><button class="chip" data-st="IDLE" title="ยอด 0 และไม่มีความเคลื่อนไหว 90 วัน — ไม่นับเป็นหมดสต๊อก">ไม่เคลื่อนไหว</button>' +
         '</div>' +
         '<div class="table-wrap"><table class="t cards"><thead><tr><th>No.</th><th>Company</th><th>Product Code</th><th>Product Name</th><th>Category</th><th class="r sortable" id="thStock">Current Stock ↕</th><th>Status</th></tr></thead><tbody id="invBody"></tbody></table></div>' +
         '<div class="t-foot" id="invFoot"></div></div>';
@@ -72,8 +72,8 @@
             '<td data-m="meta" class="mono nowrap"><span class="mobile-co">' + p.company + ' · </span>' + U.esc(p.code) + '</td>' +
             '<td data-m="title" class="t-name">' + U.esc(p.name) + (p.status !== 'ACTIVE' ? ' <span class="pill neutral nodot">ปิดใช้งาน</span>' : '') + '</td>' +
             '<td data-m="hide" class="cat-tag">' + U.esc(p.category || '–') + '</td>' +
-            '<td data-m="right" class="r num nowrap">' + U.qtyUnit(p.balance, p.unit) + '<div class="only-m" style="margin-top:4px">' + U.pill(p.stockStatus) + '</div></td>' +
-            '<td data-m="hide">' + U.pill(p.stockStatus) + '</td></tr>';
+            '<td data-m="right" class="r num nowrap">' + U.qtyUnit(p.balance, p.unit) + '<div class="only-m" style="margin-top:4px">' + U.pill(S.st(p)) + '</div></td>' +
+            '<td data-m="hide">' + U.pill(S.st(p)) + '</td></tr>';
         }).join('');
         U.$('#invFoot', view).innerHTML = '<span>แสดง ' + U.int(Math.min(f.limit, list.length)) + ' จาก ' + U.int(list.length) + ' รายการ</span>' +
           (list.length > f.limit ? '<button class="btn sm" id="invMore">แสดงเพิ่ม</button>' : '');
@@ -103,7 +103,7 @@
           var list = filtered();
           App.exporter.table(b.getAttribute('data-exp'), 'Inventory Balance (รายการสินค้าคงเหลือ)',
             ['No.', 'Company', 'Product Code', 'Product Name', 'Category', 'Unit', 'Barcode', 'Current Stock', 'Minimum Stock', 'Status'],
-            list.map(function (p, i) { return [i + 1, p.company, p.code, p.name, p.category, p.unit, p.barcode, p.balance, p.minEffective == null ? '' : p.minEffective, U.statusLabel[p.stockStatus]]; }),
+            list.map(function (p, i) { return [i + 1, p.company, p.code, p.name, p.category, p.unit, p.barcode, p.balance, p.minEffective == null ? '' : p.minEffective, U.statusLabel[S.st(p)]]; }),
             'inventory', 1);
         };
       });

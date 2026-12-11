@@ -87,8 +87,8 @@ window.App = window.App || {};
     })(),
     /** normalise text for instant search (case-insensitive, ignores spaces/dashes) */
     norm: function (s) { return String(s || '').toLowerCase().replace(/[\s\-_.:]+/g, ''); },
-    statusLabel: { IN: 'In Stock', LOW: 'Low Stock', OUT: 'Out of Stock' },
-    statusClass: { IN: 'in', LOW: 'low', OUT: 'out' },
+    statusLabel: { IN: 'In Stock', LOW: 'Low Stock', OUT: 'Out of Stock', IDLE: 'ไม่เคลื่อนไหว' },
+    statusClass: { IN: 'in', LOW: 'low', OUT: 'out', IDLE: 'idle' },
     pill: function (st) { return '<span class="pill ' + U.statusClass[st] + '">' + U.statusLabel[st] + '</span>'; },
     coColor: function (c) { return (APP_CONFIG.COMPANY_COLORS || {})[c] || '#64748B'; },
     /** แสดง Lot No. (ว่าง = ยอดยกมา / ไม่ระบุ Lot) */

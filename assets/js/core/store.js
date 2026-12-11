@@ -82,6 +82,19 @@
       S.emit('data', S.snapshot);
     },
 
+    /**
+     * สถานะที่ใช้แสดง/แจ้งเตือน: ยอด 0 พอดี และไม่มีความเคลื่อนไหวเลย หรือไม่มีใน 90 วัน → 'IDLE' (ไม่นับเป็นหมดสต๊อก)
+     * ยอดติดลบยังเป็น OUT เสมอ (เป็นปัญหาข้อมูลที่ต้องตรวจ) · ไม่เปลี่ยนข้อมูลจริง แค่การแสดงผล
+     */
+    IDLE_DAYS: 90,
+    st: function (p) {
+      if (!p || p.stockStatus !== 'OUT' || Math.abs(Number(p.balance) || 0) > 1e-9) return p && p.stockStatus;
+      var t = p.lastMovement ? Date.parse(p.lastMovement) : NaN;
+      return isNaN(t) || Date.now() - t > S.IDLE_DAYS * 864e5 ? 'IDLE' : 'OUT';
+    },
+    /** ต้องแจ้งเตือน (ใกล้หมด / หมดสต๊อกจริง) */
+    isAlert: function (p) { var s = S.st(p); return s === 'LOW' || s === 'OUT'; },
+
     products: function (company) {
       var list = (S.snapshot && S.snapshot.products) || [];
       company = company || S.company;

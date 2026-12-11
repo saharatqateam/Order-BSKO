@@ -192,8 +192,8 @@
   }
 
   function updateBell() {
-    var list = S.products().filter(function (p) { return p.status === 'ACTIVE' && p.stockStatus !== 'IN'; });
-    var low = list.filter(function (p) { return p.stockStatus === 'LOW'; });
+    var list = S.products().filter(function (p) { return p.status === 'ACTIVE' && S.isAlert(p); });
+    var low = list.filter(function (p) { return S.st(p) === 'LOW'; });
     var c = U.$('#bellCount');
     c.textContent = list.length > 99 ? '99+' : list.length;
     c.classList.toggle('hidden', !list.length);

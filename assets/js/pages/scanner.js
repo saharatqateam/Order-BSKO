@@ -391,7 +391,7 @@
           matches.map(function (p, i) {
             var q = 'company=' + p.company + '&code=' + encodeURIComponent(p.code);
             return '<div class="card scan-hit">' +
-              '<div class="sh-top">' + U.coBadge(p.company) + '<span class="sh-co">' + U.esc(S.companyInfo(p.company).name) + '</span>' + U.pill(p.stockStatus) + '</div>' +
+              '<div class="sh-top">' + U.coBadge(p.company) + '<span class="sh-co">' + U.esc(S.companyInfo(p.company).name) + '</span>' + U.pill(S.st(p)) + '</div>' +
               '<div class="sh-mid"><div class="sh-info"><div class="sh-name">' + U.esc(p.name) + '</div>' +
               '<div class="sh-meta"><span class="mono">' + U.esc(p.code) + '</span>' + (p.category ? ' · ' + U.esc(p.category) : '') + '</div></div>' +
               '<div class="sh-bal"><span class="num" id="bal' + i + '">' + U.num(p.balance) + '</span><small>' + U.esc(p.unit) + '</small></div></div>' +

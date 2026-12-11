@@ -54,7 +54,7 @@
           cell('Company', p.company + ' — ' + info.name) + cell('Product Code', '<span class="mono">' + U.esc(p.code) + '</span>', true) +
           cell('Category', S.categoryName(p.category)) + cell('Barcode', p.barcode ? '<span class="mono">' + U.esc(p.barcode) + '</span>' : '<span class="muted">ยังไม่มี</span>', true) +
           cell('Unit', p.unit) + cell('Minimum Stock', p.minEffective == null ? 'ไม่ได้กำหนด' : U.num(p.minEffective)) +
-          cell('Stock Status', U.statusLabel[p.stockStatus]) + cell('Opening Stock', U.num(p.opening)) +
+          cell('Stock Status', U.statusLabel[S.st(p)]) + cell('Opening Stock', U.num(p.opening)) +
           cell('รับเข้าทั้งหมด', '+' + U.num(p.totalIn)) + cell('ตัดออกทั้งหมด', '−' + U.num(p.totalOut)) +
           cell('Storage Location', p.location || '–') + cell('Product Status', p.status) +
           (p.company === 'PAR' ? cell('พ่อพันธุ์ / แม่พันธุ์', p.parentRole ? '<span class="par-chip">' + U.esc(App.ui.PARENT_ROLES[p.parentRole] || p.parentRole) + '</span>' : '<span style="color:var(--danger)">ยังไม่ระบุ — กดแก้ไขสินค้า</span>', true) +
