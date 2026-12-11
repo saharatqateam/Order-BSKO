@@ -57,18 +57,18 @@
       }).join('') + '</tbody></table>' : '<div class="db-empty muted small">ยังไม่มีรายการในเดือนนี้</div>') + '</div>';
   }
 
-  /** การแปลงสินค้า PD-PI รายเดือน (6 เดือนล่าสุดที่มีรายการ) */
+  /** การปรับเปลี่ยนสินค้า PD-PI รายเดือน (6 เดือนล่าสุดที่มีรายการ) */
   function convCard(d, co, coLabel) {
     var rows = (d.conversions && (d.conversions[co] || [])) || [];
     var cur = rows.filter(function (r) { return r.month === d.month; })[0];
-    return '<div class="card db-chart"><div class="card-head"><div><h3 class="card-title">แปลงสินค้า PD-PI รายเดือน</h3>' +
-      '<div class="card-sub">' + (cur ? 'เดือนนี้ ' + U.int(cur.count) + ' ครั้ง · ' + U.int(cur.lines) + ' รายการ' : 'เดือนนี้ยังไม่มีการแปลง') + ' · ' + U.esc(coLabel) + '</div></div>' +
-      '<a class="btn sm ghost" href="#/convert">' + I('swap') + ' แปลงสินค้า</a></div>' +
+    return '<div class="card db-chart"><div class="card-head"><div><h3 class="card-title">ปรับเปลี่ยนสินค้า PD-PI รายเดือน</h3>' +
+      '<div class="card-sub">' + (cur ? 'เดือนนี้ ' + U.int(cur.count) + ' ครั้ง · ' + U.int(cur.lines) + ' รายการ' : 'เดือนนี้ยังไม่มีการปรับเปลี่ยนสินค้า') + ' · ' + U.esc(coLabel) + '</div></div>' +
+      '<a class="btn sm ghost" href="#/convert">' + I('swap') + ' ปรับเปลี่ยนสินค้า</a></div>' +
       (rows.length ? '<table class="doc-tbl"><tbody>' + rows.map(function (r) {
         return '<tr><td class="nm nowrap"><b>' + U.esc(monthLabel(r.month)) + '</b><div class="muted small">' + U.int(r.count) + ' ครั้ง · ' + U.int(r.lines) + ' รายการ</div></td>' +
           '<td class="r num"><div style="color:var(--danger)"><span class="doc-badge">PD</span> −' + qtyList(r.out) + '</div>' +
           '<div style="color:var(--success);margin-top:3px"><span class="doc-badge in">PI</span> +' + qtyList(r['in']) + '</div></td></tr>';
-      }).join('') + '</tbody></table>' : '<div class="db-empty muted small">ยังไม่มีการแปลงสินค้า PD-PI</div>') + '</div>';
+      }).join('') + '</tbody></table>' : '<div class="db-empty muted small">ยังไม่มีการปรับเปลี่ยนสินค้า PD-PI</div>') + '</div>';
   }
 
   /**

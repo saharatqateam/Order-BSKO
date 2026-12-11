@@ -37,7 +37,7 @@
     { id: 'inventory', label: 'รายการสินค้า', en: 'Inventory', th: 'สินค้า', icon: 'box', rerender: ['data', 'company'], group: 'คลังสินค้า' },
     { id: 'stock-in', label: 'รับสินค้าเข้า', en: 'Stock In', th: 'รับเข้า', icon: 'in', page: 'stockIn', lock: 'stock.in', group: 'คลังสินค้า' },
     { id: 'stock-out', label: 'ตัดสต๊อกออก', en: 'Stock Out', th: 'ตัดสต๊อก', icon: 'out', page: 'stockOut', lock: 'stock.out', group: 'คลังสินค้า' },
-    { id: 'convert', label: 'แปลงสินค้า (PD-PI)', en: 'Conversion PD-PI', th: 'แปลงสินค้า', icon: 'swap', page: 'convert', lock: 'stock.out', group: 'คลังสินค้า' },
+    { id: 'convert', label: 'ปรับเปลี่ยนสินค้า (PD-PI)', en: 'Conversion PD-PI', th: 'ปรับเปลี่ยนสินค้า', icon: 'swap', page: 'convert', lock: 'stock.out', group: 'คลังสินค้า' },
     { id: 'receiving', label: 'ใบรับเข้าเมล็ดพันธุ์', en: 'Seed Receiving Form', th: 'ใบรับเข้า', icon: 'clipboard', page: 'receiving', lock: 'stock.in', group: 'คลังสินค้า' },
     { id: 'scanner', label: 'สแกนบาร์โค้ด', en: 'Barcode Scanner', th: 'สแกน', icon: 'scan', group: 'คลังสินค้า' },
     { id: 'transactions', label: 'ประวัติธุรกรรม', en: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'], group: 'ประวัติและรายงาน' },

@@ -108,7 +108,7 @@
           '<div class="k">จำนวน</div><div class="v num">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + ' ' + U.esc(t.unit) + '</div>' +
           '<div class="k">ยอดก่อน → หลัง</div><div class="v num">' + U.num(t.before) + ' → ' + U.num(t.after) + '</div>' +
           '<div class="k">' + (t.docType ? 'รหัสเอกสาร' : 'เอกสารอ้างอิง') + '</div><div class="v">' + (t.docType ? App.ui.docBadge(t) + ' ' : '') + (t.docType && t.ref === t.docNo ? '' : '<span class="mono">' + U.esc(t.ref || '–') + '</span>') +
-            (t.docType ? '<div class="muted small">' + U.esc(t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการแปลงสินค้า (PD-PI)' : ((App.ui.docType(t.docType) || {}).name || '')) + '</div>' : '') + '</div>' +
+            (t.docType ? '<div class="muted small">' + U.esc(t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการปรับเปลี่ยนสินค้า (PD-PI)' : ((App.ui.docType(t.docType) || {}).name || '')) + '</div>' : '') + '</div>' +
           (t.partnerName ? '<div class="k">' + App.ui.partnerKindLabel(App.ui.partnerKindOf(t)) + '</div><div class="v">' + U.esc(t.partnerName) + (t.partnerCode ? '<div class="muted small mono">' + U.esc(t.partnerCode) + '</div>' : '') + '</div>' : '') +
           (t.salesPerson ? '<div class="k">พนักงานขาย</div><div class="v">' + U.esc(t.salesPerson) + '</div>' : '') +
           '<div class="k">ผู้ดำเนินการ</div><div class="v">' + U.esc(t.operator) + ' <span class="muted small">(' + U.esc(t.role || '-') + ')</span></div>' +

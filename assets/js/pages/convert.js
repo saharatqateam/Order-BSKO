@@ -1,4 +1,4 @@
-/* แปลงสินค้า PD-PI (ปรับปรุงสต๊อก)
+/* ปรับเปลี่ยนสินค้า PD-PI (ปรับปรุงสต๊อก)
    ตัดสินค้าต้นทาง (PD<เลขที่>) แล้วรับเข้าเป็นสินค้าปลายทาง (PI<เลขที่>) ในคำสั่งเดียว — สำเร็จทั้งหมดหรือไม่บันทึกเลย
    เช่น 1101011020 เมล็ดพันธุ์แตงร้านกรีนภัทรา Kg. → 1101014330 เมล็ดพันธุ์แตงร้านกรีนภัทรา Green 100g.
    สินค้าปลายทางที่ไม่ระบุ Lot จะใช้ Lot / ชนิด / สายพันธุ์ และข้อมูลคุณภาพของ Lot ต้นทาง */
@@ -38,18 +38,18 @@
       var can = function () { return S.can('stock.out') && S.can('stock.in'); };
 
       function head() {
-        return '<div class="page-head"><div><h1>' + I('swap') + ' แปลงสินค้า (PD-PI)</h1><div class="sub">ปรับปรุงสต๊อก · ตัดสินค้าต้นทาง (PD) แล้วรับเข้าเป็นสินค้าใหม่ (PI) เช่น เมล็ดเปลือย Kg. → เมล็ดเคลือบ / แพ็กซอง</div></div>' +
+        return '<div class="page-head"><div><h1>' + I('swap') + ' ปรับเปลี่ยนสินค้า (PD-PI)</h1><div class="sub">ปรับปรุงสต๊อก · ตัดสินค้าต้นทาง (PD) แล้วรับเข้าเป็นสินค้าใหม่ (PI) เช่น เมล็ดเปลือย Kg. → เมล็ดเคลือบ / แพ็กซอง</div></div>' +
           '<div class="actions"><a class="btn sm" href="#/reports">' + I('report') + ' รายงาน PD-PI</a></div></div>';
       }
 
       function renderLocked() {
         view.innerHTML = head() + '<div class="card locked"><div class="ei">' + I('lock') + '</div>' +
           '<h2 style="margin:0 0 6px;letter-spacing:-.02em;font-size:18px">ต้องยืนยันสิทธิ์ก่อนทำรายการ</h2>' +
-          '<div class="muted" style="max-width:420px;margin:0 auto 16px">การแปลงสินค้าเป็นทั้งการตัดสต๊อกและรับเข้า ต้องกรอก PIN ของผู้มีสิทธิ์ทำรายการ</div>' +
+          '<div class="muted" style="max-width:420px;margin:0 auto 16px">การปรับเปลี่ยนสินค้าเป็นทั้งการตัดสต๊อกและรับเข้า ต้องกรอก PIN ของผู้มีสิทธิ์ทำรายการ</div>' +
           '<button class="btn primary" id="cvUnlock">' + I('unlock') + ' กรอก PIN</button></div>';
         U.$('#cvUnlock', view).onclick = askPin;
       }
-      function askPin() { App.ui.requirePermission('stock.out', 'กรอก PIN เพื่อแปลงสินค้า').then(function (ok) { if (alive && ok) render(); }); }
+      function askPin() { App.ui.requirePermission('stock.out', 'กรอก PIN เพื่อปรับเปลี่ยนสินค้า').then(function (ok) { if (alive && ok) render(); }); }
 
       /* ---------- ยอด Lot ต้นทาง (หักที่อยู่ในคำสั่งแล้ว) ---------- */
       function inCart(code, lk) { var s = 0; st.src.forEach(function (x) { if (x.code === code && lotKey(x.lot) === lk) s += x.qty; }); return r4(s); }
@@ -116,7 +116,7 @@
           (st.dst.length ? '<div class="ol-list cv-list">' + st.dst.map(function (x, i) { return lineRow(x, i, 'dst'); }).join('') + '</div>' : '') + pickBox('dst') + '</div></div>' +
           '<div class="step"><div class="step-n">4</div><div class="step-body"><div class="step-title">ข้อมูลเอกสาร</div><div class="form-grid c3">' +
           '<div class="field"><label for="cvNo">เลขที่เอกสาร <span class="req">*</span></label><div class="in-prefix on"><span class="pfx">' + U.esc(st.company || 'บริษัท') + '</span><input class="input mono" id="cvNo" maxlength="40" placeholder="เช่น 6812001" autocomplete="off" autocapitalize="characters" spellcheck="false"' + dis + '></div><div class="hint" id="cvNoHint"></div></div>' +
-          '<div class="field"><label for="cvDate">วันที่แปลง <span class="req">*</span></label><input class="input" id="cvDate" type="date" max="' + U.ymd() + '" value="' + U.ymd() + '"' + dis + '></div>' +
+          '<div class="field"><label for="cvDate">วันที่ปรับเปลี่ยน <span class="req">*</span></label><input class="input" id="cvDate" type="date" max="' + U.ymd() + '" value="' + U.ymd() + '"' + dis + '></div>' +
           '<div class="field"><label for="cvOp">ผู้ดำเนินการ <span class="req">*</span></label><input class="input" id="cvOp" maxlength="100" value="' + U.esc(S.operator()) + '"' + dis + '></div>' +
           '<div class="field full"><label for="cvRemark">หมายเหตุ</label><input class="input" id="cvRemark" maxlength="400" placeholder="เช่น เคลือบเมล็ด / แพ็กซอง 100g."' + dis + '></div>' +
           '</div></div></div></div>' +
@@ -168,18 +168,18 @@
         var box = U.$('#cvSummary', view); if (!box) return;
         var n = docNoOf(val('cvNo'));
         var ready = st.src.length && st.dst.length;
-        box.innerHTML = '<h3 class="card-title" style="margin-bottom:8px">สรุปการแปลง</h3>' +
+        box.innerHTML = '<h3 class="card-title" style="margin-bottom:8px">สรุปการปรับเปลี่ยน</h3>' +
           (st.company ? '<div class="row"><span class="muted">บริษัท</span><span>' + U.coLogo(st.company, 16) + ' <b>' + st.company + '</b></span></div>' : '') +
           (st.company && n ? '<div class="row"><span class="muted">เลขที่เอกสาร</span><b class="mono">' + U.esc(st.company + n) + '</b></div>' : '') +
           sumSide('src', 'ตัดออก', '<span class="doc-badge">PD' + U.esc(n) + '</span>') +
           sumSide('dst', 'รับเข้า', '<span class="doc-badge in">PI' + U.esc(n) + '</span>') +
-          '<button class="btn primary lg block" id="cvSubmit" style="margin-top:12px"' + (ready ? '' : ' disabled') + '>' + I('swap') + ' ยืนยันการแปลง</button>' +
+          '<button class="btn primary lg block" id="cvSubmit" style="margin-top:12px"' + (ready ? '' : ' disabled') + '>' + I('swap') + ' ยืนยันการปรับเปลี่ยน</button>' +
           (st.src.length || st.dst.length ? '<button class="btn sm ghost block" id="cvClear" style="margin-top:6px">' + I('trash') + ' ล้างคำสั่ง</button>' : '') +
           '<div class="muted small" style="margin-top:10px;display:flex;gap:6px">' + I('shield') + '<span>บันทึกการตัดและรับเข้าพร้อมกัน ถ้ายอดต้นทางไม่พอจะไม่บันทึกทั้งคำสั่ง แก้ไขย้อนหลังไม่ได้ (ใช้กลับรายการ)</span></div>';
         U.$('#cvSubmit', view).onclick = submit;
         var c = U.$('#cvClear', view);
         if (c) c.onclick = function () {
-          App.ui.confirm({ title: 'ล้างคำสั่งแปลงสินค้า', body: 'ลบรายการต้นทางและปลายทางทั้งหมด? (ยังไม่มีการบันทึกสต๊อก)', okText: 'ล้าง', okClass: 'danger' })
+          App.ui.confirm({ title: 'ล้างคำสั่งปรับเปลี่ยนสินค้า', body: 'ลบรายการต้นทางและปลายทางทั้งหมด? (ยังไม่มีการบันทึกสต๊อก)', okText: 'ล้าง', okClass: 'danger' })
             .then(function (ok) { if (ok) { st.src = []; st.dst = []; st.sp = null; st.dp = null; saveDraft(); render(); } });
         };
       }
@@ -239,7 +239,7 @@
             var c = b.getAttribute('data-co'); if (c === st.company) return;
             var go = function () { st.company = c; st.src = []; st.dst = []; st.sp = null; st.dp = null; saveDraft(); render(); };
             if (!st.src.length && !st.dst.length) return go();
-            App.ui.confirm({ title: 'เปลี่ยนบริษัท', body: 'การแปลงต้องเป็นสินค้าของบริษัทเดียว — เปลี่ยนเป็น <b>' + c + '</b> จะล้างรายการที่เพิ่มไว้', okText: 'เปลี่ยนและล้าง', okClass: 'danger' })
+            App.ui.confirm({ title: 'เปลี่ยนบริษัท', body: 'การปรับเปลี่ยนต้องเป็นสินค้าของบริษัทเดียว — เปลี่ยนเป็น <b>' + c + '</b> จะล้างรายการที่เพิ่มไว้', okText: 'เปลี่ยนและล้าง', okClass: 'danger' })
               .then(function (ok) { if (ok) go(); });
           };
         });
@@ -288,7 +288,7 @@
         var no = docNoOf(val('cvNo')), date = val('cvDate'), op = val('cvOp'), remark = val('cvRemark');
         if (!no) return need('cvNo', 'กรุณาระบุเลขที่เอกสาร (ต่อท้ายตัวย่อบริษัท)');
         if (!App.ui.docNoValid(no)) return need('cvNo', 'เลขที่เอกสารใช้ได้เฉพาะ A–Z 0–9 - / .');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > U.ymd()) return need('cvDate', 'วันที่แปลงไม่ถูกต้อง');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > U.ymd()) return need('cvDate', 'วันที่ปรับเปลี่ยนไม่ถูกต้อง');
         if (!op) return need('cvOp', 'กรุณาระบุชื่อผู้ดำเนินการ');
         var src = st.src.slice(), dst = st.dst.slice(), s0 = src[0];
         var rows = function (list, side) {
@@ -299,7 +299,7 @@
           }).join('');
         };
         App.ui.confirm({
-          title: 'ยืนยันการแปลงสินค้า PD-PI', wide: true, okText: 'ยืนยันการแปลง', okClass: 'primary',
+          title: 'ยืนยันการปรับเปลี่ยนสินค้า PD-PI', wide: true, okText: 'ยืนยันการปรับเปลี่ยน', okClass: 'primary',
           body: '<div class="kv"><div class="k">บริษัท</div><div class="v">' + U.coLogo(st.company, 16) + ' ' + U.esc(st.company) + '</div>' +
             '<div class="k">เลขที่เอกสาร</div><div class="v">' + docHtml(st.company, no) + '</div>' +
             '<div class="k">วันที่</div><div class="v">' + U.date(date) + '</div><div class="k">ผู้ดำเนินการ</div><div class="v">' + U.esc(op) + '</div></div>' +
@@ -324,7 +324,7 @@
             saveDraft();
             (res.balances || []).forEach(function (b) { S.patchProduct(st.company, b.code, { balance: b.balanceAfter, stockStatus: b.stockStatus }); });
             U.vibrate(40);
-            App.ui.toast(res.duplicate ? 'คำสั่งนี้ถูกบันทึกไปแล้ว' : 'แปลงสินค้าสำเร็จ', 'ok', 4000);
+            App.ui.toast(res.duplicate ? 'คำสั่งนี้ถูกบันทึกไปแล้ว' : 'ปรับเปลี่ยนสินค้าสำเร็จ', 'ok', 4000);
             if (alive) render();
             S.load(false).catch(function () {});
           }).catch(function (e) {
@@ -340,7 +340,7 @@
       function renderDone() {
         var r = st.done.res, txns = r.txns || [], t0 = txns[0] || {};
         view.innerHTML = head() + '<div class="card success-panel"><div class="ok-ic" style="background:var(--primary)">' + I('check') + '</div>' +
-          '<h2 style="margin:0 0 2px;letter-spacing:-.02em;font-size:20px">แปลงสินค้าสำเร็จ</h2>' +
+          '<h2 style="margin:0 0 2px;letter-spacing:-.02em;font-size:20px">ปรับเปลี่ยนสินค้าสำเร็จ</h2>' +
           '<div class="muted small" style="margin-bottom:16px">' + docHtml(t0.company, st.done.no) + ' · ' + U.coLogo(t0.company, 14) + ' ' + U.esc(t0.company || '') + ' · ' + U.dateTime(t0.ts) + '</div>' +
           '<div class="card ol-done" style="max-width:620px;margin:0 auto;text-align:left;box-shadow:none;background:var(--bg)"><div class="ol-list">' +
           txns.map(function (t, i) {
@@ -349,7 +349,7 @@
               '<span class="ol-q num ' + t.type + '">' + (t.type === 'IN' ? '+' : '−') + U.num(t.qty) + '<span class="muted small"> ' + U.esc(t.unit) + '</span>' +
               '<span class="ol-after muted small">' + U.num(t.before) + ' → ' + U.num(t.after) + '</span></span></div>';
           }).join('') + '</div></div>' +
-          '<div class="actions" style="justify-content:center;margin-top:18px"><button class="btn primary" id="cvAgain">' + I('plus') + ' แปลงรายการใหม่</button>' +
+          '<div class="actions" style="justify-content:center;margin-top:18px"><button class="btn primary" id="cvAgain">' + I('plus') + ' ปรับเปลี่ยนรายการใหม่</button>' +
           '<a class="btn" href="#/transactions?q=' + encodeURIComponent(st.done.no) + '">ดูประวัติ</a></div></div>';
         U.$('#cvAgain', view).onclick = function () { st.done = null; render(); };
       }

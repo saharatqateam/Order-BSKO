@@ -558,7 +558,7 @@
   UI.docBadge = function (t) {
     if (!t || !t.docType) return '';
     var d = UI.docType(t.docType);
-    var name = t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการแปลงสินค้า' : (d ? d.name : '');
+    var name = t.docType === 'PI' && t.type === 'IN' ? 'รับเข้าจากการปรับเปลี่ยนสินค้า' : (d ? d.name : '');
     return '<span class="doc-badge' + (t.type === 'IN' ? ' in' : '') + '" title="' + U.esc(name) + '">' + U.esc(t.docNo || t.docType) + '</span>';
   };
 
