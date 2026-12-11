@@ -286,7 +286,7 @@
     /** ลูกศรด้านข้าง: วางนอกขอบหน้าต่าง (บนพื้นหลัง) กึ่งกลางแนวตั้ง · จอแคบไม่มีที่ว่าง → ใช้ลูกศรบนรูปแทน */
     function placeSoon() { place(); requestAnimationFrame(function () { requestAnimationFrame(place); }); }
     function place() {
-      if (!multi || !m) return;
+      if (!multi || !m || !m.el.parentNode) return;
       var ov = m.el.parentNode, md = m.el, L = md.offsetLeft, R = ov.clientWidth - L - md.offsetWidth;
       var out = Math.min(L, R) >= 68;
       ov.classList.toggle('gt-out', out);

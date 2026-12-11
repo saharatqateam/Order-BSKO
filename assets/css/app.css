@@ -2609,3 +2609,8 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 @media (min-width: 901px) {
   .sidebar .nav a { margin-block: calc(var(--sb-fill, 0px) / 2); }
 }
+
+/* ---- v1.16.37: ช่องกรอกในหน้าต่าง (modal) ที่วางเป็นตาราง ให้ตรงแนวเดียวกัน ----
+   .modal .field + .field { margin-top:10px } ดันช่องที่ 2 ของแถวลง (เช่น ชื่อผู้ทดสอบ | ตำแหน่ง)
+   ในตาราง ระยะห่างมาจาก gap อยู่แล้ว จึงไม่ต้องมี margin เพิ่ม */
+.modal .form-grid > .field + .field { margin-top: 0; }
