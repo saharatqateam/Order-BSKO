@@ -2237,6 +2237,9 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 .cal-ag-d small { font-size: 10.5px; color: var(--muted); font-weight: 600; }
 .cal-ag .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-ag .cal-chip { font-size: 10.5px; padding: 0 5px; margin-right: 4px; }
+.cal-sales { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 7px; height: 19px; border-radius: 10px; background: rgba(11, 92, 173, .08); color: var(--primary, #0b5cad); font-size: 11.5px; font-weight: 600; vertical-align: 1px; }
+.cal-sales svg.i { width: 11px; height: 11px; }
+.cal-job .t2 svg.i { width: 12px; height: 12px; vertical-align: -1px; color: var(--primary, #0b5cad); }
 .cal-more { padding: 4px 6px; }
 .cal-none { display: flex; gap: 6px; align-items: center; padding: 10px 4px; }
 .cal-none svg { width: 14px; height: 14px; color: var(--success); }

@@ -127,12 +127,42 @@
           if (co !== 'ALL' && ev.company && ev.company !== co) return;
           occurrences(ev, r.from, r.to).forEach(function (d) { get(d).ev.push({ ev: ev, done: (ev.done || []).indexOf(d) >= 0 }); });
         });
-        due.forEach(function (t) {
+        dueList().forEach(function (t) {
           if (t.due < r.from || t.due > r.to) return;
           if (co !== 'ALL' && t.company !== co) return;
           get(t.due).due.push(t);
         });
         return out;
+      }
+
+      /** กำหนดส่ง: เข้าสู่ระบบงานแพ็กแล้ว → ใช้รายการงานล่าสุดในเครื่อง (อัปเดตทันทีเมื่อมีงานใหม่) · ไม่ได้เข้าสู่ระบบ → ใช้สรุปจากเซิร์ฟเวอร์ */
+      function dueList() {
+        var D = App.dispatch;
+        if (!D || !D.token || !D.cfg || !D.mine || !D.mine.length) return due;
+        var st = D.cfg.statuses || {};
+        return D.mine.filter(function (t) { return t.dueDate && t.status !== st.PACKED && t.status !== st.CANCELLED; })
+          .map(function (t) { return { id: t.id, company: t.company, due: t.dueDate, status: t.status, priority: t.priority, overdue: t.overdue }; });
+      }
+      /** รายละเอียดงานแพ็กจากข้อมูลที่โหลดไว้แล้วในระบบงานแพ็ก (ต้องเข้าสู่ระบบ) · null = ยังไม่มีสิทธิ์/ยังไม่โหลด */
+      function jobOf(id) {
+        var D = App.dispatch; if (!D || !D.token || !D.cfg) return null;
+        var lists = [D.mine || [], (D.board && D.board.tasks) || []];
+        for (var i = 0; i < lists.length; i++) for (var j = 0; j < lists[i].length; j++) if (lists[i][j].id === id) return lists[i][j];
+        return null;
+      }
+      function custLabel(j) {
+        if (!j) return '';
+        var n = j.customerName || j.customerCode;
+        if (n) return n;
+        var line = String(j.rawText || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean)[0] || '';
+        return line.length > 40 ? line.slice(0, 40) + '…' : line;
+      }
+      /** ข้อความงานแพ็ก 1 งาน: ลูกค้า · เซลล์ (HTML) */
+      function jobHtml(t) {
+        var j = jobOf(t.id);
+        if (!j) return 'งานแพ็ก <span class="muted small mono">' + U.esc(t.id) + '</span>';
+        var c = custLabel(j);
+        return '<b>' + U.esc(c || 'งานแพ็ก') + '</b>' + (j.salesPerson ? ' <span class="cal-sales">' + I('tag') + U.esc(j.salesPerson) + '</span>' : '');
       }
 
       function chip(cls, text, done, ev) { return '<span class="cal-chip ' + cls + (done ? ' done' : '') + '"' + cstyle(ev) + '>' + U.esc(text) + '</span>'; }
@@ -154,7 +184,7 @@
           // ช่องวันแบบกะทัดรัด: เลขวัน + จุดสีตามประเภท (รายละเอียดอยู่ในรายการด้านข้าง / กดดูรายวัน)
           var dots = (x.due.length ? '<i class="due' + (x.due.some(function (t) { return t.overdue; }) ? ' late' : '') + '"></i>' : '') +
             x.ev.slice(0, 3).map(function (o) { return '<i class="' + tcls(o.ev) + (o.done ? ' done' : '') + '"' + cstyle(o.ev) + '></i>'; }).join('');
-          var tip = (x.due.length ? ['ส่งงานแพ็ก ' + x.due.length + ' งาน'] : []).concat(x.ev.map(function (o) { return (o.done ? '✓ ' : '') + o.ev.title; }));
+          var tip = (x.due.length ? ['ส่งงานแพ็ก ' + x.due.length + ' งาน'].concat(x.due.map(function (t) { var j = jobOf(t.id); return j ? '  • ' + (custLabel(j) || 'งานแพ็ก') + (j.salesPerson ? ' (เซลล์ ' + j.salesPerson + ')' : '') : ''; }).filter(Boolean)) : []).concat(x.ev.map(function (o) { return (o.done ? '✓ ' : '') + o.ev.title; }));
           cells.push('<button type="button" class="cal-cell' + (ds === today ? ' today' : '') + (hol ? ' hol-day' : '') + (ds < today ? ' past' : '') + (items.length ? ' has' : '') + '" data-day="' + ds + '" title="' + U.esc(tip.join('\n')) + '" aria-label="' + thDate(ds) + (items.length ? ' · ' + items.length + ' รายการ' : '') + '">' +
             '<span class="cal-d">' + d + '</span><span class="cal-dots">' + dots + '</span></button>');
         }
@@ -164,7 +194,11 @@
         var start = r.from > today ? r.from : today, agenda = [];
         Object.keys(map).sort().forEach(function (ds) {
           if (ds < start) return;
-          map[ds].due.length && agenda.push({ d: ds, html: chip('due' + (map[ds].due.some(function (t) { return t.overdue; }) ? ' late' : ''), 'กำหนดส่ง') + ' งานแพ็ก ' + map[ds].due.length + ' งาน' });
+          var dl = map[ds].due;
+          if (dl.length && dl.every(function (t) { return jobOf(t.id); })) {
+            // เข้าสู่ระบบงานแพ็กแล้ว → แสดงทีละงาน: ลูกค้า + เซลล์
+            dl.forEach(function (t) { agenda.push({ d: ds, html: chip('due' + (t.overdue ? ' late' : ''), 'กำหนดส่ง') + ' ' + jobHtml(t) }); });
+          } else if (dl.length) agenda.push({ d: ds, html: chip('due' + (dl.some(function (t) { return t.overdue; }) ? ' late' : ''), 'กำหนดส่ง') + ' งานแพ็ก ' + dl.length + ' งาน' });
           map[ds].ev.forEach(function (o) { if (!o.done) agenda.push({ d: ds, html: chip(tcls(o.ev), (TYPES[o.ev.type] || TYPES.OTHER).label, false, o.ev) + ' ' + U.esc(o.ev.title) }); });
         });
 
@@ -218,14 +252,28 @@
                 '<button class="btn sm ghost" data-cancel="' + i + '" title="ยกเลิกกิจกรรม">' + I('trash') + '</button></div></div>';
             }).join('') + '</div>' : '<div class="db-empty muted small">ยังไม่มีกิจกรรมในวันนี้</div>') +
             (x.due.length ? '<div class="db-sub-t" style="margin-top:12px">กำหนดส่งงานแพ็ก ' + x.due.length + ' งาน</div><div class="cal-list">' + x.due.map(function (t) {
-              return '<a class="cal-li" href="' + link + '">' + U.coBadge(t.company) + '<div class="grow"><div class="t1 mono">' + U.esc(t.id) + '</div>' +
-                '<div class="t2 muted small">' + U.esc(t.status || '–') + (t.priority && t.priority !== 'ปกติ' ? ' · ' + U.esc(t.priority) : '') + '</div></div>' +
+              var j = jobOf(t.id), c = custLabel(j);
+              return '<a class="cal-li cal-job" href="' + link + '" data-job="' + U.esc(t.id) + '">' + U.coBadge(t.company) + '<div class="grow">' +
+                (j ? '<div class="t1"><b>' + U.esc(c || 'งานแพ็ก') + '</b>' + (j.customerName && j.customerCode ? ' <span class="muted small mono">' + U.esc(j.customerCode) + '</span>' : '') + '</div>' +
+                  '<div class="t2 small">' + I('tag') + ' เซลล์: <b>' + U.esc(j.salesPerson || 'ไม่ระบุ') + '</b></div>'
+                  : '<div class="t1 mono">' + U.esc(t.id) + '</div>') +
+                '<div class="t2 muted small">' + U.esc(t.status || '–') + (t.priority && t.priority !== 'ปกติ' ? ' · ' + U.esc(t.priority) : '') + (j ? ' · ' + U.esc(t.id) : '') + '</div></div>' +
                 (t.overdue ? '<span class="pill out">เกินกำหนด</span>' : '') + '</a>';
-            }).join('') + '</div>' : ''),
+            }).join('') + '</div>' +
+              (x.due.some(function (t) { return !jobOf(t.id); }) ? '<div class="hint" style="margin-top:8px">' + I('lock') + ' เข้าสู่ระบบงานแพ็กเพื่อดูชื่อลูกค้าและเซลล์ของแต่ละงาน</div>' : '') : ''),
           foot: '<button class="btn" data-close>ปิด</button><button class="btn primary" id="calDayAdd">' + I('plus') + ' เพิ่มกิจกรรมวันนี้</button>',
           onOpen: function (m) {
             var $$ = function (s) { return Array.prototype.slice.call(m.el.querySelectorAll(s)); };
             m.el.querySelector('#calDayAdd').onclick = function () { m.close(); editEvent(null, ds); };
+            // กดงาน → ไปหน้างานแพ็กแล้วเปิดรายละเอียดงานนั้นทันที (เมื่อเข้าสู่ระบบแล้ว)
+            $$('[data-job]').forEach(function (a) {
+              a.onclick = function (e) {
+                var id = a.getAttribute('data-job');
+                if (!jobOf(id) || !D.open) return;
+                e.preventDefault(); m.close(); location.hash = link;
+                setTimeout(function () { D.open(id); }, 350);
+              };
+            });
             $$('[data-edit]').forEach(function (b) { b.onclick = function () { m.close(); editEvent(x.ev[+b.getAttribute('data-edit')].ev, ds); }; });
             $$('[data-cancel]').forEach(function (b) { b.onclick = function () { m.close(); cancelEvent(x.ev[+b.getAttribute('data-cancel')].ev); }; });
             $$('[data-done]').forEach(function (b) {
@@ -326,7 +374,13 @@
       loadDue(false);
       load(false);
       var off = S.on('session', function () { if (alive) draw(); });
-      return function () { alive = false; off(); };
+      // รายละเอียดงาน (ลูกค้า/เซลล์) มาจากระบบงานแพ็กเมื่อเข้าสู่ระบบแล้วเท่านั้น — ข้อมูลสรุปแบบไม่ล็อกอินส่งแค่จำนวน
+      var D0 = App.dispatch, offs = [];
+      if (D0 && D0.on) {
+        offs = ['data', 'mine', 'board'].map(function (ev) { return D0.on(ev, function () { if (alive) draw(); }); });
+        if (D0.token && !D0.cfg && D0.boot) D0.boot().catch(function () {});
+      }
+      return function () { alive = false; off(); offs.forEach(function (f) { f(); }); };
     }
   };
 })(window.App);
