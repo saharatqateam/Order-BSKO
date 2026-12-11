@@ -318,6 +318,43 @@
     });
   }
 
+  /** วิธีทดสอบความงอก (ISTA) — ข้อความบนใบรับรองตามภาษา */
+  var METHODS = [
+    { k: 'BP', en: 'Between Paper (BP)', th: 'เพาะระหว่างกระดาษ (Between Paper: BP)' },
+    { k: 'TP', en: 'Top of Paper (TP)', th: 'เพาะบนกระดาษ (Top of Paper: TP)' },
+    { k: 'PP', en: 'Pleated Paper (PP)', th: 'เพาะในกระดาษพับจีบ (Pleated Paper: PP)' },
+    { k: 'SAND', en: 'Sand', th: 'เพาะในทราย (Sand)' },
+    { k: 'SOIL', en: 'Soil', th: 'เพาะในดิน (Soil)' }
+  ];
+  function methodOf(k) { return METHODS.filter(function (x) { return x.k === k; })[0] || METHODS[0]; }
+
+  /**
+   * เดาวิธีทดสอบจากรูป (ช่วยกรอก — ผู้ใช้เปลี่ยนเองได้เสมอ)
+   *  - TP: เพาะในกล่อง ถ่ายจากมุมบน → เมล็ด/แถววางแนวนอน ขอบภาพส่วนใหญ่เป็นแนวนอน
+   *  - BP: กระดาษม้วนกางออก → ต้นกล้ายืดตรงเป็นแนวตั้งเรียงเป็นคอลัมน์ ขอบภาพส่วนใหญ่เป็นแนวตั้ง และภาพมักกว้าง (2 แผ่นคู่กัน)
+   * คืน { k: 'TP'|'BP'|null, ratio, aspect } · null = ไม่แน่ใจ
+   */
+  function guessMethod(url) {
+    return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = url; }).then(function (img) {
+      var W = 200, H = Math.max(20, Math.round(W * img.naturalHeight / img.naturalWidth));
+      var c = document.createElement('canvas'); c.width = W; c.height = H;
+      var g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+      var d = g.getImageData(0, 0, W, H).data, L = new Float32Array(W * H), i, x, y;
+      for (i = 0; i < W * H; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+      var gx = 0, gy = 0;
+      for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) {
+        i = y * W + x;
+        var dx = (L[i + 1 - W] + 2 * L[i + 1] + L[i + 1 + W]) - (L[i - 1 - W] + 2 * L[i - 1] + L[i - 1 + W]);
+        var dy = (L[i + W - 1] + 2 * L[i + W] + L[i + W + 1]) - (L[i - W - 1] + 2 * L[i - W] + L[i - W + 1]);
+        if (Math.abs(dx) + Math.abs(dy) < 60) continue;   // ข้ามลายกระดาษ/สัญญาณรบกวน
+        gx += Math.abs(dx); gy += Math.abs(dy);
+      }
+      var ratio = gy ? gx / gy : 1, aspect = img.naturalWidth / img.naturalHeight;
+      var k = ratio >= 1.0 ? 'BP' : ratio <= 0.85 ? 'TP' : aspect >= 1.7 ? 'BP' : null;
+      return { k: k, ratio: Math.round(ratio * 100) / 100, aspect: Math.round(aspect * 100) / 100 };
+    });
+  }
+
   /** เปิดหน้าต่างออกใบรับรอง — x = แถวผลความงอก, o = { species, th, seq } */
   function openNow(x, o) {
     o = o || {};
@@ -336,7 +373,8 @@
       fresh: x.fresh == null ? '' : String(x.fresh), hard: x.hard == null ? '' : String(x.hard), dead: x.dead == null ? '' : String(x.dead),
       purity: '', genPurity: '', seeds: '', temp: '', qty: '', qtyUnit: 'kg', issueDate: today,
       certNo: '', pics: (x.pics || []).slice(0, 1), allPics: x.pics || [],
-      byLang: { th: { crop: o.th || sp, method: T.th.method0, remarks: x.note || '' }, en: { crop: sp, method: T.en.method0, remarks: x.note || '' } }
+      methodK: 'BP', methodAuto: null,
+      byLang: { th: { crop: o.th || sp, remarks: x.note || '' }, en: { crop: sp, remarks: x.note || '' } }
     };
     function coInfo(code, lang) {
       var c = cos.filter(function (k) { return k.code === code; })[0] || {}, s = (saved[code] || {})[lang] || {};
@@ -352,7 +390,7 @@
       v.coName = a.name; v.coAddr = a.addr; v.sig1p = a.p1; v.sig2p = a.p2; v.sig1n = s.n1; v.sig2n = s.n2; v.sig1on = s.on1; v.sig2on = s.on2;
     }
     applyCo();
-    function fields() { var b = v.byLang[v.lang]; return Object.assign({}, v, { crop: b.crop, method: b.method, remarks: b.remarks }); }
+    function fields() { var b = v.byLang[v.lang]; return Object.assign({}, v, { crop: b.crop, method: methodOf(v.methodK)[v.lang], remarks: b.remarks }); }
 
     var inp = function (id, label, val, attrs, cls) {
       return '<div class="field' + (cls ? ' ' + cls : '') + '"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" value="' + esc(val) + '"' + (attrs || '') + '></div>';
@@ -377,7 +415,7 @@
         '<div class="form-grid">' +
         inp('gcCoName', 'ชื่อบริษัท (' + lg + ') — เติมตามบริษัทที่เลือก', f.coName, ' maxlength="150"', 'full') +
         '<div class="field full"><label for="gcCoAddr">ที่อยู่ / โทร / เลขผู้เสียภาษี — เติมตามบริษัทที่เลือก</label><textarea class="input" id="gcCoAddr" rows="3" maxlength="300">' + esc(f.coAddr) + '</textarea></div>' +
-        inp('gcCertNo', 'เลขที่ใบรับรอง (รันตามวันที่ทดสอบ + ลำดับ)', f.certNo, ' maxlength="40"') + inp('gcIssue', 'วันที่ออก', f.issueDate, ' type="date"') +
+        inp('gcCertNo', 'เลขที่ใบรับรอง', f.certNo, ' maxlength="40"') + inp('gcIssue', 'วันที่ออก', f.issueDate, ' type="date"') +
         '</div>' +
         '<div class="gc-sec">ข้อมูลตัวอย่าง</div><div class="form-grid">' +
         inp('gcSci', 'ชื่อวิทยาศาสตร์ — ระบบจัดตัวเอียงตามหลักสากลให้อัตโนมัติ', f.sci, ' maxlength="120" placeholder="เช่น Cucumis sativus L."', 'full') +
@@ -385,7 +423,7 @@
         inp('gcLot', 'Lot No.', f.lot, ' maxlength="40"') + inp('gcTest', 'วันที่ทดสอบ', f.testDate, ' type="date"') +
         '<div class="field full"><label for="gcQty">ปริมาณที่รับรอง (น้ำหนัก หรือ จำนวนเมล็ด)</label><div class="gc-qty"><input class="input" id="gcQty" value="' + esc(f.qty) + '" inputmode="decimal" maxlength="14" placeholder="เช่น 1250 · เว้นว่าง = ไม่แสดง"><div class="gc-seg" id="gcQtyU">' +
         Object.keys(QTY_UNITS).map(function (k) { return '<button type="button" data-u="' + k + '" class="' + (v.qtyUnit === k ? 'on' : '') + '">' + QTY_UNITS[k].th + '</button>'; }).join('') + '</div></div></div>' +
-        inp('gcDays', 'ระยะเวลาทดสอบ (วัน)', f.days, ' inputmode="numeric" maxlength="4"') + inp('gcMethod', 'วิธีทดสอบความงอก (' + lg + ')', f.method, ' maxlength="80"') +
+        inp('gcDays', 'ระยะเวลาทดสอบ (วัน)', f.days, ' inputmode="numeric" maxlength="4"') + methodField() +
         inp('gcSeeds', 'จำนวนเมล็ดที่ทดสอบ', f.seeds, ' maxlength="40" placeholder="เช่น 400 (4 × 100)"') +
         '<div class="field"><label for="gcTemp">อุณหภูมิ (°C)</label><div class="gc-unit"><input class="input" id="gcTemp" value="' + esc(f.temp) + '" inputmode="decimal" maxlength="12" placeholder="เช่น 25 หรือ 20-30"><span>°C</span></div></div>' +
         '</div>' +
@@ -409,7 +447,7 @@
     var MAP = { gcCoName: 'coName', gcCoAddr: 'coAddr', gcCertNo: 'certNo', gcIssue: 'issueDate', gcSci: 'sci', gcVariety: 'variety', gcLot: 'lot', gcTest: 'testDate', gcDays: 'days',
       gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity', gcGenPur: 'genPurity', gcQty: 'qty',
       gcS1n: 'sig1n', gcS1p: 'sig1p', gcS2n: 'sig2n', gcS2p: 'sig2p' };
-    var LANGF = { gcCrop: 'crop', gcMethod: 'method', gcRemarks: 'remarks' };
+    var LANGF = { gcCrop: 'crop', gcRemarks: 'remarks' };
     var m, frame, ro, timer = 0, certEdited = false, busy = false;
 
     function remember() {
@@ -533,6 +571,8 @@
       });
       var te = U.$('#gcTemp', root);
       if (te) te.addEventListener('blur', function () { var c = tempTxt(te.value).replace(/ °C$/, ''); if (c !== te.value) { te.value = c; v.temp = c; preview(); } });
+      var ms = U.$('#gcMethod', root);
+      if (ms) ms.onchange = function () { v.methodK = ms.value; v.methodManual = true; U.$('#gcMethodHint', root).innerHTML = methodHint(); preview(); };
       U.$$('.gc-pic input', root).forEach(function (cb) {
         cb.onchange = function () {
           var id = cb.value;
@@ -542,9 +582,38 @@
           } else v.pics = v.pics.filter(function (x) { return x !== id; });
           cb.parentNode.classList.toggle('on', cb.checked);
           if (cb.checked) wantPhotos();
+          autoMethod();
           preview();
         };
       });
+    }
+    function methodField() {
+      return '<div class="field"><label for="gcMethod">วิธีทดสอบความงอก</label><select class="select input" id="gcMethod">' +
+        METHODS.map(function (x) { return '<option value="' + x.k + '"' + (x.k === v.methodK ? ' selected' : '') + '>' + esc(x.en) + '</option>'; }).join('') +
+        '</select><div class="hint gc-mhint" id="gcMethodHint">' + methodHint() + '</div></div>';
+    }
+    function methodHint() {
+      var a = v.methodAuto;
+      if (v.methodManual) return '';
+      if (a && a.busy) return '<span class="spinner"></span> กำลังดูรูปเพื่อเลือกวิธีทดสอบ…';
+      if (a && a.k) return I('image') + ' เลือกจากรูปอัตโนมัติ: ' + (a.k === 'TP' ? 'เพาะในกล่อง ถ่ายมุมบน → TP' : 'กระดาษม้วนกางออก → BP') + ' · เปลี่ยนได้';
+      if (a && a.done) return I('info') + ' ดูจากรูปไม่ชัด — กรุณาเลือกวิธีทดสอบ';
+      return '';
+    }
+    /** เดาวิธีทดสอบจากรูปแรกที่เลือก (เฉพาะเมื่อผู้ใช้ยังไม่ได้เลือกเอง) */
+    var methodRun = 0;
+    function autoMethod() {
+      if (v.methodManual) return;
+      var id = v.pics[0], run = ++methodRun;
+      var setHint = function () { var h = m && U.$('#gcMethodHint', m.el); if (h) h.innerHTML = methodHint(); };
+      if (!id) { v.methodAuto = null; setHint(); return; }
+      v.methodAuto = { busy: true }; setHint();
+      loadPhoto(id).then(guessMethod).then(function (r) {
+        if (run !== methodRun || v.methodManual) return;
+        v.methodAuto = { k: r.k, done: true, ratio: r.ratio, aspect: r.aspect };
+        if (r.k) { v.methodK = r.k; var s = m && U.$('#gcMethod', m.el); if (s) s.value = r.k; preview(); }
+        setHint();
+      }, function () { if (run === methodRun) { v.methodAuto = null; setHint(); } });
     }
     function redrawForm() {
       var root = U.$('.gc-form', m.el), top = root.scrollTop;
@@ -762,7 +831,7 @@
         U.$('.gc-form', m.el).innerHTML = formHtml();
         bindForm();
         frame.srcdoc = docHtml(fields());
-        wantPhotos();
+        wantPhotos(); autoMethod();
         U.$('#gcPrint', m.el).onclick = doPrint;
         U.$('#gcPdf', m.el).onclick = doPdf;
         U.$$('#gcTabs button', m.el).forEach(function (b) { b.onclick = function () { setView(b.getAttribute('data-v')); }; });
@@ -779,5 +848,5 @@
     });
   }
 
-  App.germCert = { open: open, _docHtml: docHtml };
+  App.germCert = { open: open, _docHtml: docHtml, _guessMethod: guessMethod };
 })(window.App);
