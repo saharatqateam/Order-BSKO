@@ -2758,3 +2758,51 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .dp-dr-b, .overlay { overflow-x: hidden; }
 .dp-phtip { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 10px; padding: 9px 12px; border-radius: 12px; background: #FFF7E6; color: #8A5A00; font-size: 12.5px; line-height: 1.45; }
 .dp-phtip svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+
+/* ---- v1.16.43: ตัวอย่างใบรับรอง — ซูมด้วยนิ้ว (ไม่มีแถบ + −) ---- */
+.gc-zoom { display: none !important; }
+.gc-pane { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.gc-prev { min-width: 0; }
+.gc-prev { padding: 12px; touch-action: pan-x pan-y; align-items: center; justify-content: flex-start; }
+.gc-prev.zoomed { align-items: flex-start; }
+.gc-frame { pointer-events: none; }   /* แตะ/บีบผ่านตัวเอกสารได้ (iframe ไม่กินนิ้ว) */
+.gc-ztip { flex: none; text-align: center; font-size: 12px; color: var(--muted); padding: 8px 0 0; }
+@media (max-width: 900px) {
+  .gc-prev { padding: 10px; }
+  /* ดูตัวอย่าง: ช่องตัวอย่างเต็มพื้นที่ที่เหลือ เห็นทั้งหน้า A4 ไม่ต้องเลื่อน */
+  .modal.gc-modal.gc-pv .modal-body { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 10px; }
+  .gc-modal.gc-pv .gc-tabs { flex: none; }
+  .gc-modal.gc-pv .gc-wrap { flex: 1 1 auto; min-height: 0; display: flex; }
+  .gc-modal.gc-pv .gc-pane { flex: 1 1 0; width: 100%; }
+  .gc-modal.gc-pv .gc-prev { flex: 1 1 auto; min-height: 0; }
+}
+
+/* ---- v1.16.43: รายละเอียดผลความงอกบนมือถือ — เห็นครบทุกข้อมูลและปุ่มออกใบรับรองในจอเดียว ไม่ต้องเลื่อน ---- */
+@media (max-width: 640px) {
+  .modal.gt-modal { max-height: 94vh; max-height: 94dvh; }
+  .gt-modal .modal-head { padding-bottom: 6px; }
+  .gt-modal .modal-head h2 { font-size: 18px; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .gt-modal .modal-head .muted.small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gt-modal .modal-body { padding: 0 12px 12px; }
+  .gt-detail { gap: 8px; }
+  .gt-media { gap: 6px; }
+  .gt-main { aspect-ratio: auto; height: 24vh; height: 24dvh; min-height: 140px; border-radius: 14px; }
+  .gt-main .gt-open { right: 8px; bottom: 8px; padding: 4px 9px; font-size: 11.5px; }
+  .gt-media .gt-photos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .gt-media .gt-photos a { flex: none; width: 60px; height: 44px; aspect-ratio: auto; border-radius: 8px; }
+  .gt-links .btn.sm { height: 28px; }
+  .gt-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .gt-lotbig { margin: 0; padding: 7px 10px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; flex-wrap: nowrap; }
+  .gt-lotbig span { font-size: 11.5px; }
+  .gt-lotbig b { font-size: 19px; }
+  .gt-info .gt-hero { padding: 7px 10px; gap: 6px; flex-wrap: wrap; align-content: center; }
+  .gt-hero .muted.small { font-size: 11.5px; }
+  .gt-big { font-size: 24px; }
+  .gt-tag { font-size: 11px; padding: 2px 8px; }
+  .gt-info .gt-grid { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .gt-kv { padding: 6px 8px; border-radius: 9px; }
+  .gt-kv span { font-size: 10.5px; }
+  .gt-kv b { font-size: 13px; }
+  .gt-kv:nth-child(7):last-child { grid-column: span 3; }
+  .gt-cert { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 2; margin-top: 2px; min-height: 46px; }
+}
