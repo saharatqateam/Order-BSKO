@@ -20,17 +20,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/app.css?v=1.16.52">
+  <link rel="stylesheet" href="assets/css/app.css?v=1.16.53">
   <style id="splashCss">
-    /* ---- v1.16.52: Splash — โลโก้เล็ก พื้นหลังสีไหลช้าๆ แล้วละลายเข้าสู่แอปอย่างนุ่มนวล ---- */
-    html.splashing, html.splashing body { overflow: hidden; }
-    html.splashing #app { opacity: 0; }
-    html.splashing #view { transform: translateY(14px); }
-    html.sp-reveal #app { transition: opacity .7s cubic-bezier(.22,1,.36,1); }
-    html.sp-reveal #view { transition: transform .9s cubic-bezier(.22,1,.36,1); }
+    /* ---- v1.16.53: Splash — โลโก้เล็ก พื้นหลังสีไหลช้าๆ แล้ว fade เข้าสู่แอปแบบชั้นเดียว (ลื่น ไม่กระตุก) ----
+       แอปอยู่ข้างใต้เต็มที่ตลอด · มีแค่ splash ชั้นเดียวที่จางหาย (opacity บน GPU) → ไม่มีจังหวะสว่างวูบ/ภาพกระตุก */
+    html.sp-lock, html.sp-lock body { overflow: hidden; }
+    html.splashing #view { transform: translateY(8px); }
+    html.sp-reveal #view { transition: transform 1s cubic-bezier(.22,1,.36,1); }
     .splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; background: #F5F7FA;
-      transition: opacity .7s cubic-bezier(.22,1,.36,1), visibility 0s linear .7s; }
-    .splash.sp-out { opacity: 0; visibility: hidden; pointer-events: none; }
+      will-change: opacity; transform: translateZ(0); transition: opacity .85s cubic-bezier(.4,0,.2,1); }
+    .splash.sp-out { opacity: 0; pointer-events: none; }
     /* แสงสีแบรนด์ไหลช้าๆ ด้านหลัง (ใช้ gradient ไม่ใช้ blur filter → ลื่นบนมือถือ) */
     .sp-aura { position: absolute; width: 78vmax; height: 78vmax; border-radius: 50%; opacity: 0; will-change: transform, opacity;
       animation: spAuraIn 1.4s cubic-bezier(.22,1,.36,1) forwards, var(--drift) 9s ease-in-out infinite alternate; }
@@ -41,7 +40,6 @@
     @keyframes spD1 { to { transform: translate(14vmax, 10vmax) scale(1.12); } }
     @keyframes spD2 { to { transform: translate(-12vmax, -12vmax) scale(1.08); } }
     @keyframes spD3 { to { transform: translate(-6vmax, 8vmax) scale(.9); } }
-    .sp-out .sp-aura { transition: transform .8s cubic-bezier(.22,1,.36,1); transform: scale(1.35); }
 
     .sp-mark { position: relative; width: min(44vw, 190px); aspect-ratio: 640 / 312; will-change: transform, opacity, filter;
       opacity: 0; transform: translateY(10px) scale(.94); filter: blur(10px);
@@ -55,15 +53,16 @@
       background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.8) 50%, transparent 65%) -130% 0 / 230% 100% no-repeat;
       animation: spShine 1.1s cubic-bezier(.45,0,.25,1) 1.15s forwards; }
     @keyframes spShine { to { background-position: 230% 0; } }
-    /* ออก: โลโก้ลอยขึ้นเล็กน้อยแล้วละลายหาย ขณะที่แอปค่อยๆ ปรากฏ */
-    .sp-out .sp-mark { animation: spMarkOut .7s cubic-bezier(.22,1,.36,1) forwards; }
-    @keyframes spMarkOut { from { opacity: 1; transform: scale(1); filter: blur(0); } to { opacity: 0; transform: translateY(-6px) scale(1.12); filter: blur(8px); } }
+    /* ออก: กรอบนอก (.sp-lift) ลอยขึ้น/ขยายเล็กน้อยแล้วจาง — ใช้ transition จึงต่อจากตำแหน่งปัจจุบันของโลโก้ ไม่กระโดด
+       (ไม่ใช้ blur ตอนออก เพราะต้องวาดใหม่ทุกเฟรม) */
+    .sp-lift { will-change: transform, opacity; transition: transform .85s cubic-bezier(.22,1,.36,1), opacity .6s cubic-bezier(.4,0,.2,1); }
+    .sp-out .sp-lift { transform: translateY(-4px) scale(1.06); opacity: 0; }
 
     @media (prefers-reduced-motion: reduce) {
       .sp-aura { animation: spAuraIn .3s ease forwards; }
       .sp-mark { animation: spAuraIn .3s ease forwards; transform: none; filter: none; }
       .sp-shine { display: none; }
-      .sp-out .sp-mark { animation: none; }
+      .sp-out .sp-lift { transform: none; }
       html.splashing #view { transform: none; }
     }
   </style>
@@ -71,33 +70,39 @@
 <body>
   <div class="splash" id="splash" role="status" aria-label="กำลังโหลด BSKO Warehouse">
     <i class="sp-aura a1" aria-hidden="true"></i><i class="sp-aura a2" aria-hidden="true"></i><i class="sp-aura a3" aria-hidden="true"></i>
-    <div class="sp-mark" aria-hidden="true"><img src="assets/img/brand/logo-2026.png" alt="" width="640" height="312" decoding="sync" fetchpriority="high"><i class="sp-shine"></i></div>
+    <div class="sp-lift" aria-hidden="true"><div class="sp-mark"><img src="assets/img/brand/logo-2026.png" alt="" width="640" height="312" decoding="sync" fetchpriority="high"><i class="sp-shine"></i></div></div>
   </div>
   <script>
     /* Splash: แสดง 3.5 วินาทีทุกครั้ง (App เรียก BSKOSplash.done() เมื่อข้อมูลพร้อม แต่ไม่ปิดก่อน 3.5 วินาที) (ข้อมูลที่ยังโหลดไม่เสร็จจะเติมเข้าหน้าเองเมื่อมาถึง) */
     (function () {
       var el = document.getElementById('splash'); if (!el) return;
-      var de = document.documentElement; de.classList.add('splashing');
-      var t0 = Date.now(), MIN = 3500, MAX = 3500, closed = false, pending = false;
-      function close() {
-        if (closed) return; closed = true;
-        de.classList.add('sp-reveal');
-        requestAnimationFrame(function () {
-          el.classList.add('sp-out'); de.classList.remove('splashing');   // splash ละลายออก + แอปค่อยๆ ปรากฏพร้อมกัน
-          setTimeout(function () { de.classList.remove('sp-reveal'); if (el.parentNode) el.parentNode.removeChild(el); }, 950);
-        });
-      }
-      window.BSKOSplash = {
+      var de = document.documentElement; de.classList.add('splashing', 'sp-lock');
+      var t0 = Date.now(), MIN = 3500, MAX = 3500, closed = false, pending = false, queue = [];
+      var api = window.BSKOSplash = {
+        busy: false,   // true ระหว่าง fade → งานวาดหน้าใหม่ที่หนัก (ข้อมูลใหม่มาถึง) รอจน fade จบก่อน
         step: function () {},
+        defer: function (fn) { if (api.busy) queue.push(fn); else fn(); },
         done: function () { if (pending) return; pending = true; setTimeout(close, Math.max(0, MIN - (Date.now() - t0))); }
       };
+      function close() {
+        if (closed) return; closed = true; api.busy = true;
+        // เริ่มที่ขอบเฟรม (2 rAF) → เฟรมแรกของ fade ไม่ชนงานอื่น
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          de.classList.add('sp-reveal');
+          el.classList.add('sp-out'); de.classList.remove('splashing');   // splash ชั้นเดียวจางหาย · เนื้อหาเลื่อนเข้าที่เบาๆ
+          setTimeout(function () {
+            de.classList.remove('sp-reveal', 'sp-lock'); if (el.parentNode) el.parentNode.removeChild(el);
+            api.busy = false; var q = queue; queue = []; q.forEach(function (fn) { try { fn(); } catch (e) {} });
+          }, 900);
+        }); });
+      }
       setTimeout(close, MAX);
     })();
   </script>
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
       <div class="brand brand-img">
-        <span class="logo-x"><a class="brand-link" href="#/dashboard" aria-label="BSKO Warehouse — หน้าภาพรวม"><img class="bsko-logo" src="assets/img/brand/logo-2026.png" alt="BSKO Warehouse" width="640" height="312" decoding="async" fetchpriority="high"></a><button type="button" class="xmas-hat" id="xmasHat" aria-label="แตะหมวกซานต้าเพื่อให้หิมะตก" title="แตะเพื่อให้หิมะตก ❄"><img src="assets/img/brand/santa-hat.svg?v=1.16.52" alt="" width="200" height="160" decoding="async"></button></span>
+        <span class="logo-x"><a class="brand-link" href="#/dashboard" aria-label="BSKO Warehouse — หน้าภาพรวม"><img class="bsko-logo" src="assets/img/brand/logo-2026.png" alt="BSKO Warehouse" width="640" height="312" decoding="async" fetchpriority="high"></a><button type="button" class="xmas-hat" id="xmasHat" aria-label="แตะหมวกซานต้าเพื่อให้หิมะตก" title="แตะเพื่อให้หิมะตก ❄"><img src="assets/img/brand/santa-hat.svg?v=1.16.53" alt="" width="200" height="160" decoding="async"></button></span>
       </div>
       <nav class="nav" id="nav"></nav>
       <div class="sidebar-foot" id="sidebarFoot"></div>
@@ -130,27 +135,27 @@
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="assets/js/config.js?v=1.16.52"></script>
-  <script src="assets/js/core/util.js?v=1.16.52"></script>
-  <script src="assets/js/core/icons.js?v=1.16.52"></script>
-  <script src="assets/js/core/api.js?v=1.16.52"></script>
-  <script src="assets/js/core/store.js?v=1.16.52"></script>
-  <script src="assets/js/core/ui.js?v=1.16.52"></script>
-  <script src="assets/js/core/exporter.js?v=1.16.52"></script>
-  <script src="assets/js/pages/dashboard.js?v=1.16.52"></script>
-  <script src="assets/js/pages/calendar.js?v=1.16.52"></script>
-  <script src="assets/js/pages/inventory.js?v=1.16.52"></script>
-  <script src="assets/js/pages/product.js?v=1.16.52"></script>
-  <script src="assets/js/pages/movement.js?v=1.16.52"></script>
-  <script src="assets/js/pages/convert.js?v=1.16.52"></script>
-  <script src="assets/js/pages/receiving.js?v=1.16.52"></script>
-  <script src="assets/js/pages/scanner.js?v=1.16.52"></script>
-  <script src="assets/js/pages/transactions.js?v=1.16.52"></script>
-  <script src="assets/js/pages/reports.js?v=1.16.52"></script>
-  <script src="assets/js/pages/germination.js?v=1.16.52"></script>
-  <script src="assets/js/pages/germcert.js?v=1.16.52"></script>
-  <script src="assets/js/pages/settings.js?v=1.16.52"></script>
-  <script src="assets/js/pages/dispatch.js?v=1.16.52"></script>
-  <script src="assets/js/app.js?v=1.16.52"></script>
+  <script src="assets/js/config.js?v=1.16.53"></script>
+  <script src="assets/js/core/util.js?v=1.16.53"></script>
+  <script src="assets/js/core/icons.js?v=1.16.53"></script>
+  <script src="assets/js/core/api.js?v=1.16.53"></script>
+  <script src="assets/js/core/store.js?v=1.16.53"></script>
+  <script src="assets/js/core/ui.js?v=1.16.53"></script>
+  <script src="assets/js/core/exporter.js?v=1.16.53"></script>
+  <script src="assets/js/pages/dashboard.js?v=1.16.53"></script>
+  <script src="assets/js/pages/calendar.js?v=1.16.53"></script>
+  <script src="assets/js/pages/inventory.js?v=1.16.53"></script>
+  <script src="assets/js/pages/product.js?v=1.16.53"></script>
+  <script src="assets/js/pages/movement.js?v=1.16.53"></script>
+  <script src="assets/js/pages/convert.js?v=1.16.53"></script>
+  <script src="assets/js/pages/receiving.js?v=1.16.53"></script>
+  <script src="assets/js/pages/scanner.js?v=1.16.53"></script>
+  <script src="assets/js/pages/transactions.js?v=1.16.53"></script>
+  <script src="assets/js/pages/reports.js?v=1.16.53"></script>
+  <script src="assets/js/pages/germination.js?v=1.16.53"></script>
+  <script src="assets/js/pages/germcert.js?v=1.16.53"></script>
+  <script src="assets/js/pages/settings.js?v=1.16.53"></script>
+  <script src="assets/js/pages/dispatch.js?v=1.16.53"></script>
+  <script src="assets/js/app.js?v=1.16.53"></script>
 </body>
 </html>

@@ -36,7 +36,12 @@
 
     on: function (ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); return function () { S.off(ev, fn); }; },
     off: function (ev, fn) { listeners[ev] = (listeners[ev] || []).filter(function (f) { return f !== fn; }); },
-    emit: function (ev, data) { (listeners[ev] || []).slice().forEach(function (f) { try { f(data); } catch (e) { console.error(e); } }); },
+    emit: function (ev, data) {
+      // ข้อมูลใหม่มาถึงระหว่าง Splash กำลัง fade → รอให้ fade จบก่อนค่อยวาดหน้าใหม่ (ไม่ให้ภาพกระตุก)
+      var sp = window.BSKOSplash;
+      if (ev === 'data' && sp && sp.busy) return sp.defer(function () { S.emit(ev, data); });
+      (listeners[ev] || []).slice().forEach(function (f) { try { f(data); } catch (e) { console.error(e); } });
+    },
 
     setCompany: function (c) {
       S.company = c || 'ALL';
