@@ -119,10 +119,10 @@
     S.approveException_(admin, { taskId: t5, reason: 'ทดสอบ: ลูกค้ารับเองที่หน้าร้าน' });
     S.updateStatus_(p4, { taskId: t5, status: S.ST.PACKED });
     // สต๊อกวัสดุแพ็กตัวอย่าง (ชีต Stock) — มีทั้งยอดปกติ ใกล้หมด และหมด
-    var mkS = function (cat, name, size, unit, opening, min) { return S.saveStockItem_(admin, { cat: cat, name: name, size: size, unit: unit, opening: opening, min: min }).id; };
+    var mkS = function (cat, name, size, unit, opening, min, barcode) { return S.saveStockItem_(admin, { cat: cat, name: name, size: size, unit: unit, opening: opening, min: min, barcode: barcode }).id; };
     var sSeed = mkS('สติ๊กเกอร์เมล็ดพันธุ์', 'สติ๊กเกอร์ฉลากซอง BSI', '5 × 3 ซม.', 'ดวง', 2400, 500);
     mkS('สติ๊กเกอร์ขวดไบโอ', 'สติ๊กเกอร์ขวด OBI-Max', '1 ลิตร', 'ดวง', 180, 200);
-    mkS('ฝาขวด', 'ฝาขวดเกลียว สีขาว', '28 มม.', 'ชิ้น', 650, 300);
+    mkS('ฝาขวด', 'ฝาขวดเกลียว สีขาว', '28 มม.', 'ชิ้น', 650, 300, '8851234500017');
     var sBottle = mkS('ขวด', 'ขวด HDPE', '500 มล.', 'ใบ', 320, 100);
     mkS('ขวด', 'ขวด HDPE', '1 ลิตร', 'ใบ', 0, 50);
     mkS('ซอง', 'ซองฟอยล์ซิปล็อก', '10 × 15 ซม.', 'ซอง', 1200, 400);

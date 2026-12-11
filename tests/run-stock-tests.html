@@ -149,6 +149,17 @@
     var same = before.every(function (r, i) { return after[i] === r; });
     return { fail: !(same && after.length === before.length + 1), detail: (before.length - 1) + ' → ' + (after.length - 1) + ' แถว · แถวเดิมไม่เปลี่ยน' };
   });
+  await t('S17: บาร์โค้ดบนกล่อง — ผูกได้ · ห้ามซ้ำ · ห้ามชนรหัสรายการอื่น · แก้ไขแล้วมีประวัติ', async function () {
+    var L = await list(), cap = L.items.filter(function (x) { return x.barcode === '8851234500017'; })[0];
+    if (!cap) return { fail: true, detail: 'ข้อมูลตัวอย่างไม่มีบาร์โค้ด' };
+    var r1 = await fails(call(stock, 'saveStockItem', { cat: 'ซอง', name: 'ซองบาร์โค้ดซ้ำ', opening: 1, barcode: '8851234500017' }), /ใช้กับรายการ/); if (r1.fail) return r1;
+    var r2 = await fails(call(stock, 'saveStockItem', { cat: 'ซอง', name: 'ซองชนรหัส', opening: 1, barcode: bottle.id.toLowerCase() }), /ใช้กับรายการ/); if (r2.fail) return r2;
+    var r3 = await fails(call(stock, 'saveStockItem', { cat: 'ซอง', name: 'ซองภาษาไทย', opening: 1, barcode: 'ขวด123' }), /ภาษาอังกฤษ/); if (r3.fail) return r3;
+    var e = await call(stock, 'saveStockItem', { id: bottle.id, cat: 'ขวด', name: bottle.name, size: bottle.size, unit: bottle.unit, min: bottle.min, barcode: ' 8850999000111\n' });
+    var g = await call(stock, 'stockLog', { itemId: bottle.id });
+    var p = await fails(call(packer, 'saveStockItem', { id: bottle.id, cat: 'ขวด', name: bottle.name, size: bottle.size, barcode: '1' }), /เฉพาะผู้ดูแล/); if (p.fail) return p;
+    return { fail: !(e.barcode === '8850999000111' && /บาร์โค้ด: – → 8850999000111/.test(g.rows[0].note)), detail: 'ฝาขวด ' + cap.barcode + ' · ขวด → ' + e.barcode + ' · ' + g.rows[0].note };
+  });
 
   document.getElementById('summary').innerHTML = '<span class="' + (fail ? 'fail' : 'pass') + '">ผ่าน ' + pass + '/' + (pass + fail) + '</span> <span class="muted">· ' + (Date.now() - t0) + ' ms</span>';
 })();

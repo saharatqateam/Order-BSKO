@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.11-bsko12';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.11-bsko13';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -87,7 +87,7 @@ const SCHEMA = {
     'VoidBy', 'VoidAt', 'VoidReason', 'Kind'],
   // สต๊อกวัสดุแพ็ก (สติ๊กเกอร์ ขวด ฝา ซอง กล่อง …) — 1 แถว = 1 รายการ · Balance เปลี่ยนผ่านระบบเท่านั้น (ทุกครั้งมีแถวใน Stock_Log)
   Stock: ['ItemId', 'Category', 'Name', 'Size', 'Unit', 'Balance', 'MinStock', 'Active', 'Note',
-    'CreatedAt', 'CreatedBy', 'UpdatedAt', 'UpdatedBy'],
+    'CreatedAt', 'CreatedBy', 'UpdatedAt', 'UpdatedBy', 'Barcode'],
   // ความเคลื่อนไหวสต๊อกวัสดุแพ็ก — เพิ่มแถวอย่างเดียว ไม่แก้/ไม่ลบแถวเดิม · Qty มีเครื่องหมาย (− ใช้ / + รับเข้า) · Before/After = ยอดก่อน/หลัง
   Stock_Log: ['LogId', 'BatchId', 'Timestamp', 'EmployeeId', 'EmployeeName', 'Type', 'ItemId', 'Category', 'ItemName',
     'Size', 'Unit', 'Qty', 'Before', 'After', 'TaskId', 'RefLogId', 'Note'],
@@ -2334,7 +2334,7 @@ function stockOut_(r) {
   const bal = numCell_(r.Balance), min = numCell_(r.MinStock);
   return {
     id: s_(r.ItemId), cat: s_(r.Category), name: s_(r.Name), size: s_(r.Size), unit: s_(r.Unit) || 'ชิ้น',
-    balance: bal, min: min, active: s_(r.Active).toUpperCase() !== 'FALSE', note: s_(r.Note),
+    balance: bal, min: min, active: s_(r.Active).toUpperCase() !== 'FALSE', note: s_(r.Note), barcode: s_(r.Barcode),
     state: stockState_(bal, min), updatedAt: s_(r.UpdatedAt), updatedBy: s_(r.UpdatedBy)
   };
 }
@@ -2500,10 +2500,22 @@ function saveStockItem_(user, p) {
   const min = cleanNonNeg_(p.min, 'Minimum stock ');
   const note = String(p.note || '').trim().slice(0, 300);
   const active = p.active === false || String(p.active).toUpperCase() === 'FALSE' ? 'FALSE' : 'TRUE';
+  // บาร์โค้ดที่ติดบนกล่อง (ไม่บังคับ) — ว่าง = ใช้รหัสรายการ (ItemId) เป็นบาร์โค้ดสำหรับพิมพ์ฉลาก
+  const barcode = String(p.barcode || '').replace(/[\u0000- \u007f]/g, '').trim();
+  if (barcode.length > 64) throw err_('บาร์โค้ดยาวเกินไป (ไม่เกิน 64 ตัวอักษร)');
+  if (barcode && !/^[\x21-\x7e]+$/.test(barcode)) throw err_('บาร์โค้ดต้องเป็นตัวอักษรภาษาอังกฤษ ตัวเลข หรือสัญลักษณ์เท่านั้น');
   return withLock_(function () {
     return once_(user, p, function () {
       ensureSheet_('Stock'); ensureSheet_('Stock_Log');
+      ensureHeaderOnce_('Stock', 'Barcode');
       const t = table_('Stock');
+      if (barcode) {
+        const bk = barcode.toLowerCase();
+        const taken = t.rows.filter(function (x) {
+          return s_(x.ItemId) && s_(x.ItemId) !== String(p.id || '') && (s_(x.Barcode).toLowerCase() === bk || s_(x.ItemId).toLowerCase() === bk);
+        })[0];
+        if (taken) throw err_('บาร์โค้ด ' + barcode + ' ใช้กับรายการ ' + stockLabel_(taken) + ' อยู่แล้ว');
+      }
       const key = (cat + '|' + name + '|' + size).toLowerCase();
       const dup = t.rows.filter(function (x) {
         return s_(x.ItemId) && s_(x.ItemId) !== String(p.id || '') && s_(x.Active).toUpperCase() !== 'FALSE' &&
@@ -2514,9 +2526,9 @@ function saveStockItem_(user, p) {
       if (p.id) {
         const r = t.rows.filter(function (x) { return s_(x.ItemId) === String(p.id); })[0];
         if (!r) throw err_('ไม่พบรายการวัสดุนี้');
-        const was = { Category: s_(r.Category), Name: s_(r.Name), Size: s_(r.Size), Unit: s_(r.Unit), MinStock: String(numCell_(r.MinStock)), Active: s_(r.Active).toUpperCase() === 'FALSE' ? 'FALSE' : 'TRUE', Note: s_(r.Note) };
-        const nw = { Category: cat, Name: name, Size: size, Unit: unit, MinStock: String(min), Active: active, Note: note };
-        const lab = { Category: 'หมวด', Name: 'ชื่อ', Size: 'ขนาด', Unit: 'หน่วย', MinStock: 'Minimum', Active: 'ใช้งาน', Note: 'หมายเหตุ' };
+        const was = { Category: s_(r.Category), Name: s_(r.Name), Size: s_(r.Size), Unit: s_(r.Unit), MinStock: String(numCell_(r.MinStock)), Active: s_(r.Active).toUpperCase() === 'FALSE' ? 'FALSE' : 'TRUE', Note: s_(r.Note), Barcode: s_(r.Barcode) };
+        const nw = { Category: cat, Name: name, Size: size, Unit: unit, MinStock: String(min), Active: active, Note: note, Barcode: barcode };
+        const lab = { Category: 'หมวด', Name: 'ชื่อ', Size: 'ขนาด', Unit: 'หน่วย', MinStock: 'Minimum', Active: 'ใช้งาน', Note: 'หมายเหตุ', Barcode: 'บาร์โค้ด' };
         const diff = Object.keys(nw).filter(function (k) { return was[k] !== nw[k]; }).map(function (k) { return lab[k] + ': ' + (was[k] || '–') + ' → ' + (nw[k] || '–'); });
         if (!diff.length) return stockOut_(r);
         Object.keys(nw).forEach(function (k) { r[k] = nw[k]; });
@@ -2529,7 +2541,7 @@ function saveStockItem_(user, p) {
       const opening = cleanNonNeg_(p.opening, 'ยอดตั้งต้น');
       const row = {
         ItemId: newId_('S'), Category: cat, Name: name, Size: size, Unit: unit, Balance: opening, MinStock: min, Active: active, Note: note,
-        CreatedAt: now, CreatedBy: user.name, UpdatedAt: now, UpdatedBy: user.name
+        CreatedAt: now, CreatedBy: user.name, UpdatedAt: now, UpdatedBy: user.name, Barcode: barcode
       };
       appendMany_('Stock', [row]);
       appendMany_('Stock_Log', [stockLogRow_(user, newId_('SO'), now, STOCK_T.OPEN, row, opening, 0, opening, { note: 'เพิ่มรายการใหม่' })]);
