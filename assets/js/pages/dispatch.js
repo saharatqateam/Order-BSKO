@@ -2279,6 +2279,121 @@
     var SK_ST = { OK: ['in', 'ปกติ'], LOW: ['low', 'ต่ำกว่า Minimum'], OUT: ['out', 'หมด'] };
     function skLabel(x) { return x.name + (x.size ? ' · ' + x.size : ''); }
     function skItem(id) { return ((st.stock && st.stock.items) || []).filter(function (x) { return x.id === id; })[0]; }
+    /** บาร์โค้ดของรายการ = บาร์โค้ดที่ผูกไว้ (มีอยู่บนกล่อง) หรือรหัสรายการ (พิมพ์ฉลากติดกล่องเอง) */
+    function skCode(x) { return x.barcode || x.id; }
+    function skByCode(code) {
+      var k = String(code || '').trim().toLowerCase();
+      if (!k) return null;
+      return ((st.stock && st.stock.items) || []).filter(function (x) { return (x.barcode && x.barcode.toLowerCase() === k) || x.id.toLowerCase() === k; })[0] || null;
+    }
+    /** ผลการสแกน: { ok: fn } = เปิดหน้าตัดใช้ · { msg, code, add } = แจ้งเหตุที่ตัดไม่ได้ */
+    function skScanHit(code) {
+      var x = skByCode(code);
+      if (!x) return { msg: 'ไม่พบบาร์โค้ดนี้ในสต๊อกวัสดุแพ็ก', code: code, add: !!(st.stock && st.stock.canManage),
+        hint: st.stock && st.stock.canManage ? '' : 'ให้พนักงานสต๊อกหรือผู้ดูแลผูกบาร์โค้ดกับรายการก่อน' };
+      if (!x.active) return { msg: skLabel(x) + ' ปิดใช้งานแล้ว', code: code };
+      if (x.balance <= 0) return { msg: skLabel(x) + ' หมดสต๊อก — ตัดใช้ไม่ได้', code: code };
+      return { ok: function () { skMove(x, -1, { scanned: code }); } };
+    }
+    /** กล้องสแกนครั้งเดียว: onCode(code) → { ok: fn } ปิดกล้องแล้วทำต่อ · { msg } แจ้งแล้วสแกนต่อ */
+    function skCam(title, sub, onCode) {
+      var SC = App.pages.scanner;
+      if (!SC || !SC.Engine) { App.ui.toast('ไม่พบตัวสแกน', 'err'); return; }
+      U.unlockAudio && U.unlockAudio();
+      var engine = null, holdT = 0, done = false;
+      App.ui.modal({
+        title: title, subtitle: sub, cls: 'du-cam-modal sk-cam-modal',
+        body: '<div class="scan-stage du-stage"><div id="skReader"></div><div class="scan-frame"><i></i><div class="scan-line"></div></div>' +
+          '<div class="scan-ctrls hidden" id="skCtrls"><button class="glass-btn zoom" id="skZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
+          '<button class="glass-btn hidden" id="skTorch" aria-label="ไฟฉาย" title="ไฟฉาย">' + I('torch') + '</button></div>' +
+          '<div class="scan-idle" id="skIdle"><div><span class="spinner" style="display:inline-block;width:28px;height:28px"></span><div style="margin-top:10px">กำลังเปิดกล้อง…</div></div></div></div>' +
+          '<div class="alert warn hidden" id="skCamErr" style="margin-top:12px"></div>' +
+          '<div class="du-last" id="skLast"><span class="muted">เล็งบาร์โค้ดบนกล่องให้อยู่ในกรอบ — อ่านได้แล้วจะไปขั้นถัดไปทันที</span></div>',
+        foot: '<button class="btn" data-close>ปิด</button>',
+        onOpen: function (m) {
+          var last = U.$('#skLast', m.el), sg = U.$('.du-stage', m.el);
+          last.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-sk-newbc]'); if (!b) return;
+            var c = b.getAttribute('data-sk-newbc'); done = true; m.close(null); skForm(null, c);
+          });
+          engine = SC.Engine('skReader', function (code) {
+            if (done) return;
+            var r = onCode(code);
+            if (r && r.ok) { done = true; U.beep(); U.vibrate && U.vibrate(70); m.close(code); r.ok(); return; }
+            U.vibrate && U.vibrate([60, 60, 60]);
+            last.className = 'du-last err';
+            last.innerHTML = I('alert') + '<div><b>' + esc(r.msg) + '</b><small class="mono">' + esc(code) + '</small>' + (r.hint ? '<small>' + esc(r.hint) + '</small>' : '') + '</div>' +
+              (r.add ? '<button type="button" class="btn sm" data-sk-newbc="' + esc(code) + '">' + I('plus') + ' เพิ่มเป็นรายการใหม่</button>' : '');
+            engine.pause(); sg.classList.add('hit'); clearTimeout(holdT);
+            holdT = setTimeout(function () { if (done) return; sg.classList.remove('hit'); engine.resume(true); }, 1400);
+          });
+          var zb = U.$('#skZoom', m.el), tb = U.$('#skTorch', m.el);
+          zb.onclick = function () { engine.cycleZoom().then(function (t) { zb.textContent = t; zb.classList.toggle('on', engine.zoomed()); }); };
+          tb.onclick = function () { engine.toggleTorch().then(function (on) { tb.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+          engine.start().then(function () {
+            var i = U.$('#skIdle', m.el); if (i) i.remove();
+            U.$('#skCtrls', m.el).classList.remove('hidden');
+            zb.textContent = engine.zoomLabel(); tb.classList.toggle('hidden', !engine.hasTorch());
+          }).catch(function (e) {
+            var i = U.$('#skIdle', m.el); if (i) i.remove();
+            var b = U.$('#skCamErr', m.el); b.innerHTML = I('alert') + '<div>' + esc(e.message) + '<div class="small" style="margin-top:4px">ใช้เครื่องยิงบาร์โค้ด หรือพิมพ์รหัสในช่องบนหน้าสต๊อกแทนได้</div></div>'; b.classList.remove('hidden');
+          });
+        },
+        onClose: function () { done = true; clearTimeout(holdT); if (engine) engine.stop(); }
+      });
+    }
+    /** Code 128 (ชุด B + ชุด C สำหรับตัวเลขยาว ๆ ให้แท่งสั้นลง) → SVG */
+    var C128 = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 ' +
+      '221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 ' +
+      '231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 ' +
+      '314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 ' +
+      '111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 ' +
+      '114131 311141 411131 211412 211214 211232 2331112').split(' ');
+    function c128Vals(s) {
+      var v = [], set = '', i = 0;
+      function to(t) { if (set !== t) { v.push(set ? (t === 'C' ? 99 : 100) : (t === 'C' ? 105 : 104)); set = t; } }
+      while (i < s.length) {
+        var run = 0; while (i + run < s.length && /\d/.test(s[i + run])) run++;
+        if (run >= 4 || (run >= 2 && run === s.length)) {
+          if (run % 2) { to('B'); v.push(s.charCodeAt(i) - 32); i++; run--; }
+          to('C'); while (run >= 2) { v.push(+s.substr(i, 2)); i += 2; run -= 2; }
+        } else { to('B'); v.push(s.charCodeAt(i) - 32); i++; }
+      }
+      var sum = v[0]; for (var j = 1; j < v.length; j++) sum += j * v[j];
+      v.push(sum % 103, 106);
+      return v;
+    }
+    function c128Svg(s) {
+      var x = 10, bars = '';
+      c128Vals(s).forEach(function (val) {
+        C128[val].split('').forEach(function (w, k) { w = +w; if (!(k % 2)) bars += 'M' + x + ' 0h' + w + 'v40h-' + w + 'z'; x += w; });
+      });
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (x + 10) + ' 40" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="' + bars + '" fill="#000"/></svg>';
+    }
+    /** พิมพ์ฉลากบาร์โค้ด (ตัดตามเส้นประแล้วติดที่กล่อง) */
+    function skPrint(list) {
+      list = list.filter(function (x) { return x.active; });
+      if (!list.length) { App.ui.toast('ไม่มีรายการที่พิมพ์ฉลากได้', 'warn'); return; }
+      var w = window.open('', '_blank');
+      if (!w) { App.ui.toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาต Pop-up แล้วลองอีกครั้ง', 'err', 5000); return; }
+      var lbl = list.map(function (x) {
+        return '<div class="lb"><div class="n">' + esc(x.name) + '</div><div class="s">' + esc([x.cat, x.size].filter(Boolean).join(' · ')) + '</div>' +
+          c128Svg(skCode(x)) + '<div class="c">' + esc(skCode(x)) + '</div></div>';
+      }).join('');
+      w.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ฉลากบาร์โค้ดวัสดุแพ็ก</title><style>' +
+        '@page{size:A4;margin:8mm}body{margin:0;font-family:system-ui,"Noto Sans Thai","Leelawadee UI",sans-serif;color:#000}' +
+        '.bar{position:sticky;top:0;background:#fff;padding:10px 12px;border-bottom:1px solid #ddd;display:flex;gap:10px;align-items:center;flex-wrap:wrap}' +
+        '.bar button{font:inherit;font-weight:700;padding:8px 18px;border-radius:8px;border:0;background:#1e3a8a;color:#fff;cursor:pointer}.bar span{color:#555;font-size:13px}' +
+        '.grid{display:flex;flex-wrap:wrap;gap:3mm;padding:3mm}.lb{width:62mm;height:34mm;box-sizing:border-box;border:1px dashed #999;border-radius:2mm;padding:2mm 3mm;display:flex;flex-direction:column;break-inside:avoid;overflow:hidden}' +
+        '.n{font-weight:700;font-size:10pt;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.s{font-size:8pt;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+        '.lb svg{display:block;width:100%;height:13mm;margin-top:auto}.c{font:8.5pt ui-monospace,Consolas,monospace;text-align:center;letter-spacing:.5px;margin-top:.6mm}' +
+        '@media print{.bar{display:none}}</style></head><body><div class="bar"><b>ฉลากบาร์โค้ด ' + list.length + ' รายการ</b><button onclick="print()">พิมพ์</button><span>ตัดตามเส้นประแล้วติดที่กล่อง · สแกนแล้วกรอกจำนวนเพื่อตัดสต๊อก</span></div>' +
+        '<div class="grid">' + lbl + '</div></body></html>');
+      w.document.close();
+      // คอมพิวเตอร์: เปิดหน้าพิมพ์ให้เลย · มือถือ: กดปุ่ม "พิมพ์" / แชร์เอง
+      var ua = navigator.userAgent || '';
+      if (!/iPad|iPhone|iPod|Android/i.test(ua) && !(/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) setTimeout(function () { try { w.focus(); w.print(); } catch (e) {} }, 350);
+    }
     function loadStock() {
       var lf = st.lf;
       return Promise.all([D.call('listStock', {}), D.call('stockLog', { type: lf.type, itemId: lf.itemId, dateFrom: lf.dateFrom, dateTo: lf.dateTo })])
@@ -2299,6 +2414,7 @@
         '<div class="sk-i-bal"><b class="num">' + U.num(x.balance) + '</b><span>' + esc(x.unit) + '</span></div>' +
         '<div class="sk-bar" title="' + (x.min > 0 ? 'เส้นกลาง = Minimum ' + U.num(x.min) : 'ยังไม่ได้ตั้ง Minimum') + '"><i style="width:' + pct.toFixed(1) + '%"></i>' + (x.min > 0 ? '<em></em>' : '') + '</div>' +
         '<div class="sk-i-min">Minimum <b class="num">' + (x.min > 0 ? U.num(x.min) + ' ' + esc(x.unit) : 'ไม่ได้ตั้ง') + '</b></div>' +
+        '<div class="sk-i-bc" title="' + (x.barcode ? 'บาร์โค้ดบนกล่อง' : 'รหัสรายการ — พิมพ์ฉลากบาร์โค้ดจากเมนู ⋯') + '">' + I('barcode') + '<span class="mono">' + esc(skCode(x)) + '</span></div>' +
         (x.mismatch !== undefined ? '<div class="sk-warn">' + I('alert') + '<span>ยอดในชีต Stock ไม่ตรงกับประวัติ (ประวัติ ' + U.num(x.mismatch) + ') — มีการแก้ตัวเลขในชีตโดยตรง</span></div>' : '') +
         '<div class="sk-i-act">' +
           (x.active ? '<button type="button" class="btn sm primary" data-sk-use="' + esc(x.id) + '"' + (x.balance > 0 ? '' : ' disabled title="หมดสต๊อก"') + '>' + I('minus') + ' ตัดใช้</button>' : '') +
@@ -2332,7 +2448,7 @@
       var list = d.items.filter(function (x) {
         if (sf.cat && x.cat !== sf.cat) return false;
         if (sf.alert && (!x.active || x.state === 'OK')) return false;
-        if (q && [x.name, x.size, x.cat, x.note].join('\n').toLowerCase().indexOf(q) < 0) return false;
+        if (q && [x.name, x.size, x.cat, x.note, x.barcode, x.id].join('\n').toLowerCase().indexOf(q) < 0) return false;
         return true;
       });
       var cats = d.cats.filter(function (c) { return d.items.some(function (x) { return x.cat === c; }); });
@@ -2341,13 +2457,18 @@
       var logItem = lf.itemId ? skItem(lf.itemId) : null;
       body.innerHTML = '<div class="sk-wrap">' +
         '<section class="card card-pad sk-head">' +
+          '<div class="sk-scan">' +
+            '<button type="button" class="btn primary sk-cam" id="skCam"' + (act.length ? '' : ' disabled') + '>' + I('scan') + '<span><b>สแกนตัดสต๊อก</b><small>สแกนบาร์โค้ดที่กล่อง แล้วกรอกจำนวน</small></span></button>' +
+            '<div class="prod-pick du-find sk-scan-in">' + I('barcode') + '<input class="input" id="skScan" placeholder="ยิงเครื่องสแกน หรือพิมพ์บาร์โค้ด" autocomplete="off" enterkeyhint="go" aria-label="บาร์โค้ดวัสดุแพ็ก"' + (act.length ? '' : ' disabled') + '></div>' +
+          '</div>' +
           '<div class="sk-sum">' +
             '<button type="button" class="sk-tile' + (!sf.alert ? ' on' : '') + '" data-sk-alert="0"><span>วัสดุทั้งหมด</span><b class="num">' + act.length + '</b></button>' +
             '<button type="button" class="sk-tile warn' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>ต่ำกว่า Minimum</span><b class="num">' + d.low + '</b></button>' +
             '<button type="button" class="sk-tile bad' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>หมดสต๊อก</span><b class="num">' + d.out + '</b></button>' +
-            (mgr ? '<button type="button" class="btn primary sk-add" id="skAdd">' + I('plus') + ' เพิ่มรายการ</button>' : '') +
+            (mgr ? '<div class="sk-mgr"><button type="button" class="btn" id="skPrint"' + (act.length ? '' : ' disabled') + ' title="พิมพ์ฉลากบาร์โค้ดของรายการที่แสดงอยู่ ไปติดที่กล่อง">' + I('print') + ' พิมพ์ฉลาก</button>' +
+              '<button type="button" class="btn sk-add" id="skAdd">' + I('plus') + ' เพิ่มรายการ</button></div>' : '') +
           '</div>' +
-          '<div class="sk-filters"><div class="dp-q">' + I('search') + '<input class="input" type="search" id="skQ" placeholder="ค้นหาชื่อ ขนาด…" value="' + esc(sf.q) + '"></div>' +
+          '<div class="sk-filters"><div class="dp-q">' + I('search') + '<input class="input" type="search" id="skQ" placeholder="ค้นหาชื่อ ขนาด บาร์โค้ด…" value="' + esc(sf.q) + '"></div>' +
             '<div class="sk-chips" role="group" aria-label="หมวดวัสดุ"><button type="button" class="chip' + (!sf.cat ? ' on' : '') + '" data-sk-cat="">ทั้งหมด</button>' +
             cats.map(function (c) { return '<button type="button" class="chip' + (sf.cat === c ? ' on' : '') + '" data-sk-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div>' +
           '<div class="muted small sk-note">' + I('shield') + '<span>บันทึกในชื่อ <b>' + esc(D.user.name) + '</b> พร้อมเวลา · ตัดได้ไม่เกินยอดคงเหลือ · ทุกความเคลื่อนไหวเก็บในชีต Stock_Log ตรวจย้อนหลังได้</span></div>' +
@@ -2370,6 +2491,26 @@
       U.$('#skLType', body).onchange = function () { st.lf.type = this.value; reLog(); };
       U.$('#skLFrom', body).onchange = function () { st.lf.dateFrom = this.value; reLog(); };
       U.$('#skLTo', body).onchange = function () { st.lf.dateTo = this.value; reLog(); };
+      // เครื่องยิงบาร์โค้ด (USB / Bluetooth) พิมพ์รหัสแล้วกด Enter ให้เอง
+      var scan = U.$('#skScan', body);
+      scan.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var v = scan.value.trim(); if (!v) return;
+        var r = skScanHit(v);
+        if (r.ok) { scan.value = ''; U.beep(); r.ok(); return; }
+        U.vibrate && U.vibrate([60, 60, 60]); scan.select();
+        if (r.add) {
+          App.ui.confirm({ title: 'ไม่พบบาร์โค้ดนี้', body: '<div class="muted">บาร์โค้ด <b class="mono">' + esc(v) + '</b> ยังไม่ได้ผูกกับรายการใด — เพิ่มเป็นรายการใหม่ หรือผูกกับรายการเดิมได้จากเมนู ⋯ → แก้ไขรายการ</div>', okText: 'เพิ่มเป็นรายการใหม่' })
+            .then(function (y) { if (y) { scan.value = ''; skForm(null, v); } });
+        } else App.ui.toast(r.msg + (r.hint ? ' — ' + r.hint : ''), 'err', 4500);
+      });
+      U.$('#skCam', body).onclick = function () { skCam('สแกนตัดสต๊อก', 'สแกนบาร์โค้ดที่ติดบนกล่องวัสดุ แล้วกรอกจำนวนที่ใช้', skScanHit); };
+      var pr = U.$('#skPrint', body);
+      if (pr) pr.onclick = function () {
+        var shown = U.$$('.sk-item[data-id]', body).map(function (el) { return skItem(el.getAttribute('data-id')); }).filter(Boolean);
+        skPrint(shown);
+      };
       wrap.addEventListener('click', function (e) {
         var b;
         if ((b = e.target.closest('[data-sk-cat]'))) { st.sf.cat = b.getAttribute('data-sk-cat'); return drawStock(); }
@@ -2383,12 +2524,12 @@
       });
     }
     /** ตัดใช้ (sign −1) / รับเข้า (sign +1) ทีละรายการ — ส่ง requestId เดิมถ้ากดซ้ำ (กันบันทึกซ้ำ) */
-    function skMove(x, sign) {
+    function skMove(x, sign, opt) {
       if (!x) return;
       var use = sign < 0, req = U.uuid(), busy = false;
       var tasks = use ? D.mine.filter(function (t) { return t.status !== ST().CANCELLED && canWork(t); }) : [];
       App.ui.modal({
-        title: use ? 'ตัดใช้วัสดุแพ็ก' : 'รับเข้าวัสดุแพ็ก', subtitle: esc(x.cat) + ' · <b>' + esc(skLabel(x)) + '</b>', cls: 'sk-modal', sticky: true,
+        title: use ? 'ตัดใช้วัสดุแพ็ก' : 'รับเข้าวัสดุแพ็ก', subtitle: esc(x.cat) + ' · <b>' + esc(skLabel(x)) + '</b>' + (opt && opt.scanned ? ' <span class="sk-scanned">' + I('barcode') + ' สแกนแล้ว</span>' : ''), cls: 'sk-modal', sticky: true,
         body: '<div class="sk-m-bal"><span>คงเหลือตอนนี้</span><b class="num">' + U.num(x.balance) + ' ' + esc(x.unit) + '</b>' + (x.min > 0 ? '<small>Minimum ' + U.num(x.min) + '</small>' : '') + '</div>' +
           '<div class="field"><label for="skQty">จำนวนที่' + (use ? 'ใช้' : 'รับเข้า') + ' (' + esc(x.unit) + ')</label>' +
           '<div class="du-step sk-step"><button type="button" data-st="-1" aria-label="ลดจำนวน">' + I('minus') + '</button><input class="input num" id="skQty" value="1" inputmode="decimal" autocomplete="off"><button type="button" data-st="1" aria-label="เพิ่มจำนวน">' + I('plus') + '</button></div>' +
@@ -2436,11 +2577,13 @@
     function skMore(x) {
       if (!x) return;
       var mgr = st.stock.canManage, items = [{ label: 'ดูประวัติรายการนี้', icon: 'history', value: 'log' }];
+      if (x.active) items.push({ label: 'พิมพ์ฉลากบาร์โค้ด', icon: 'print', value: 'print' });
       if (mgr) items.push({ label: 'ปรับยอดตามนับจริง', icon: 'clipboard', value: 'adj' }, { label: 'แก้ไขรายการ / Minimum', icon: 'edit', value: 'edit' });
       menu(skLabel(x), items).then(function (v) {
         if (v === 'log') { st.lf.itemId = x.id; st.slog = null; drawStock(); var lg = U.$('.sk-log', view); if (lg) lg.scrollIntoView({ behavior: 'smooth', block: 'start' }); loadStock(); }
         if (v === 'adj') skAdjust(x);
         if (v === 'edit') skForm(x);
+        if (v === 'print') skPrint([x]);
       });
     }
     function skAdjust(x) {
@@ -2474,9 +2617,9 @@
         }
       });
     }
-    function skForm(x) {
+    function skForm(x, newBc) {
       var d = st.stock, isNew = !x, req = U.uuid(), busy = false;
-      x = x || { cat: st.sf.cat || d.cats[0], name: '', size: '', unit: 'ชิ้น', min: 0, active: true, note: '' };
+      x = x || { id: '', cat: st.sf.cat || d.cats[0], name: '', size: '', unit: 'ชิ้น', min: 0, active: true, note: '', barcode: newBc || '' };
       App.ui.modal({
         title: isNew ? 'เพิ่มรายการวัสดุแพ็ก' : 'แก้ไขรายการ / Minimum', subtitle: isNew ? 'เพิ่มแล้วจะอยู่ในชีต Stock' : esc(skLabel(x)), sticky: true,
         body: '<div class="form-grid">' +
@@ -2487,6 +2630,10 @@
           '<div class="field"><label for="skMin">Minimum stock</label><input class="input num" id="skMin" inputmode="decimal" value="' + esc(String(x.min || '')) + '" placeholder="0 = ไม่แจ้งเตือน"></div>' +
           (isNew ? '<div class="field"><label for="skOpen">ยอดตั้งต้น</label><input class="input num" id="skOpen" inputmode="decimal" placeholder="0"></div>'
             : '<div class="field"><label>ยอดคงเหลือ</label><div class="sk-diff"><b class="num">' + U.num(x.balance) + ' ' + esc(x.unit) + '</b> <span class="muted small">เปลี่ยนผ่านรับเข้า / ปรับยอด</span></div></div>') +
+          '<div class="field full"><label for="skBc">บาร์โค้ดบนกล่อง <span class="muted">(ไม่บังคับ)</span></label>' +
+            '<div class="sk-bc-in"><input class="input mono" id="skBc" maxlength="64" value="' + esc(x.barcode || '') + '" placeholder="ยิง / สแกนบาร์โค้ดที่มีอยู่บนกล่อง" autocomplete="off" enterkeyhint="done">' +
+            '<button type="button" class="btn" id="skBcCam" aria-label="สแกนบาร์โค้ดด้วยกล้อง">' + I('scan') + ' สแกน</button></div>' +
+            '<div class="muted small sk-bc-hint">ว่างไว้ = ใช้รหัสรายการ' + (x.id ? ' <b class="mono">' + esc(x.id) + '</b>' : '') + ' เป็นบาร์โค้ด แล้วพิมพ์ฉลากไปติดที่กล่อง (เมนู ⋯ → พิมพ์ฉลากบาร์โค้ด)</div></div>' +
           '<div class="field full"><label for="skNote2">หมายเหตุ <span class="muted">(ไม่บังคับ)</span></label><input class="input" id="skNote2" maxlength="300" value="' + esc(x.note) + '" placeholder="เช่น ผู้ขาย / จุดเก็บ"></div>' +
           (isNew ? '' : '<label class="gc-chk field full"><input type="checkbox" id="skActive"' + (x.active ? ' checked' : '') + '><span>ใช้งานอยู่ (ปิด = ซ่อนจากพนักงาน แต่เก็บประวัติไว้)</span></label>') +
           '</div><div class="dp-err" id="skErr"></div>',
@@ -2497,15 +2644,28 @@
           cat.onchange = sizeReq; sizeReq();
           ['skMin', 'skOpen'].forEach(function (id) { var el = U.$('#' + id, m.el); if (el) el.addEventListener('input', function () { el.value = el.value.replace(/[^\d.,]/g, ''); }); });
           setTimeout(function () { U.$(isNew ? '#skName' : '#skMin', m.el).focus(); }, 60);
+          // บาร์โค้ด: เครื่องยิงส่ง Enter ตามท้าย — ไม่ให้กด Enter แล้วบันทึกทันที · ปุ่มกล้องสแกนใส่ช่องให้
+          var bc = U.$('#skBc', m.el);
+          var bcTaken = function (v) { var o = skByCode(v); return o && o.id !== x.id ? o : null; };
+          bc.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); bc.blur(); } });
+          U.$('#skBcCam', m.el).onclick = function () {
+            skCam('สแกนบาร์โค้ดบนกล่อง', 'บาร์โค้ดที่สแกนจะใช้ค้นหารายการนี้ตอนตัดสต๊อก', function (code) {
+              var o = bcTaken(code);
+              if (o) return { msg: 'บาร์โค้ดนี้ใช้กับ ' + skLabel(o) + ' อยู่แล้ว' };
+              return { ok: function () { bc.value = code; err.textContent = ''; } };
+            });
+          };
           go.onclick = function () {
             if (busy) return;
             var name = U.$('#skName', m.el).value.trim(), size = U.$('#skSize', m.el).value.trim();
+            var bcv = bc.value.trim(), taken = bcv && bcTaken(bcv);
+            if (taken) { err.textContent = 'บาร์โค้ด ' + bcv + ' ใช้กับ ' + skLabel(taken) + ' อยู่แล้ว'; bc.focus(); return; }
             if (name.length < 2) { err.textContent = 'กรุณาระบุชื่อรายการ'; U.$('#skName', m.el).focus(); return; }
             if (sizeReq() && !size) { err.textContent = cat.value + ' ต้องระบุขนาด'; U.$('#skSize', m.el).focus(); return; }
             busy = true; App.ui.btnBusy(go, true, 'กำลังบันทึก…');
             var act = U.$('#skActive', m.el), op = U.$('#skOpen', m.el);
             D.call('saveStockItem', { id: isNew ? '' : x.id, requestId: req, cat: cat.value, name: name, size: size, unit: U.$('#skUnit', m.el).value.trim(),
-              min: U.$('#skMin', m.el).value.replace(/,/g, ''), opening: op ? op.value.replace(/,/g, '') : '', note: U.$('#skNote2', m.el).value.trim(), active: act ? act.checked : true })
+              min: U.$('#skMin', m.el).value.replace(/,/g, ''), opening: op ? op.value.replace(/,/g, '') : '', note: U.$('#skNote2', m.el).value.trim(), barcode: bcv, active: act ? act.checked : true })
               .then(function (r) { m.close(true); App.ui.toast((isNew ? 'เพิ่ม ' : 'บันทึก ') + skLabel(r) + ' แล้ว', 'ok'); loadStock(); },
                 function (e) { err.textContent = e.message; busy = false; App.ui.btnBusy(go, false); });
           };
