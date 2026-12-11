@@ -14,9 +14,9 @@
       if (!f.from && !f.to) { f.from = U.addDays(U.ymd(), -29); f.to = U.ymd(); }
 
       view.innerHTML =
-        '<div class="page-head"><div><h1>ความเคลื่อนไหวสต๊อก</h1><div class="sub" id="txSub">Transaction History · บันทึกแบบ Append-only แก้ไขด้วยรายการย้อนกลับเท่านั้น</div></div>' +
+        '<div class="page-head tx-head"><div><h1>ความเคลื่อนไหวสต๊อก</h1><div class="sub" id="txSub">Transaction History · บันทึกแบบ Append-only แก้ไขด้วยรายการย้อนกลับเท่านั้น</div></div>' +
         '<div class="actions"><button class="btn" data-exp="csv">' + I('download') + ' CSV</button><button class="btn" data-exp="xlsx">' + I('sheet') + ' Excel</button></div></div>' +
-        '<div class="card"><div class="toolbar">' +
+        '<div class="card"><div class="toolbar tx-tools">' +
         '<div class="grow">' + I('search') + '<input class="input" id="txQ" type="search" placeholder="ค้นหา รหัสเอกสาร, รหัส/ชื่อสินค้า, ลูกค้า/ผู้จำหน่าย, ผู้ดำเนินการ" value="' + U.esc(f.q) + '" autocomplete="off"></div>' +
         '<select class="select" id="txType"><option value="ALL">ทุกประเภท</option><option value="IN">รับเข้า (IN)</option><option value="OUT">ตัดออก (OUT)</option></select>' +
         '<select class="select" id="txDoc">' + App.ui.docOptions(null, 'ทุกวัตถุประสงค์') + '</select>' +
@@ -25,7 +25,7 @@
         '</div><div id="txBody">' + App.ui.loading(6) + '</div></div>';
 
       U.$('#txType', view).value = f.type;
-      U.$('#txDoc', view).value = f.doc;
+      U.$('#txDoc', view).value = f.doc === 'ALL' ? '' : f.doc;   // ตัวเลือก "ทุกวัตถุประสงค์" มีค่าว่าง
 
       function load() {
         var my = ++reqSeq;
@@ -55,6 +55,7 @@
         list.forEach(function (t) { if (t.type === 'IN') inQ += t.qty; else outQ += t.qty; });
         U.$('#txSub', view).innerHTML = (S.company === 'ALL' ? 'ทุกบริษัท' : U.esc(S.company)) + ' · ' + U.int(list.length) + ' รายการ · <span style="color:var(--success)">รับเข้า +' + U.num(inQ) + '</span> · <span style="color:var(--danger)">ตัดออก −' + U.num(outQ) + '</span>';
         if (!list.length) { U.$('#txBody', view).innerHTML = App.ui.empty('ไม่พบรายการ', 'ลองเปลี่ยนช่วงวันที่หรือเงื่อนไขการค้นหา', 'history'); return; }
+        if (phone.matches) return drawPhone(list);
         U.$('#txBody', view).innerHTML = '<div class="table-wrap"><table class="t cards"><thead><tr><th>Date &amp; Time</th><th>Transaction ID</th><th>Company</th><th>Product Code</th><th>Product Name</th><th>Lot</th><th>Type</th><th class="r">Quantity</th><th>Doc / Partner</th><th>Operator</th></tr></thead><tbody>' +
           list.slice(0, 1000).map(function (t, i) {
             return '<tr class="click" data-i="' + i + '">' +
@@ -75,9 +76,32 @@
         };
       }
 
+      /* มือถือ: รายการแบบกระชับ — บรรทัดแรก ชื่อสินค้า + จำนวน (สำคัญสุด) · บรรทัดสอง Lot / เอกสาร / คู่ค้า · บรรทัดเล็ก วันเวลา บริษัท ผู้ทำ รหัส */
+      var phone = window.matchMedia('(max-width: 640px)');
+      function drawPhone(list) {
+        var body = U.$('#txBody', view);
+        body.innerHTML = '<div class="txm-list">' + list.slice(0, 1000).map(function (t, i) {
+          var IN = t.type === 'IN';
+          var doc = (t.ref || t.docType ? App.ui.docBadge(t) + (t.ref && t.ref !== t.docNo ? ' <span class="mono">' + U.esc(t.ref) + '</span>' : '') : '');
+          var tags = [U.lotLabel(t), doc, t.partnerName ? '<span class="txm-partner">' + U.esc(t.partnerName) + '</span>' : ''].filter(Boolean).join('');
+          return '<button type="button" class="txm ' + t.type + '" data-i="' + i + '">' +
+            '<span class="txm-top"><span class="txm-name">' + U.esc(t.name) + '</span>' +
+              '<span class="txm-q num">' + U.qtyUnit(t.qty, t.unit, IN ? '+' : '−') + '</span></span>' +
+            (tags ? '<span class="txm-tags">' + tags + '</span>' : '') +
+            '<span class="txm-meta">' + U.dateTime(t.ts) + ' · ' + U.esc(t.company) + ' · ' + U.esc(t.operator) +
+              '<span class="txm-id mono">' + U.esc(t.id) + (t.relatedId ? ' ' + I('undo') : '') + (t.att ? ' ' + I('clip') : '') + '</span></span>' +
+            '</button>';
+        }).join('') + '</div>' + (list.length > 1000 ? '<div class="t-foot">แสดง 1,000 รายการแรก — ใช้ Export เพื่อดูทั้งหมด</div>' : '');
+        U.$('.txm-list', body).onclick = function (e) {
+          var b = e.target.closest('.txm[data-i]'); if (b) App.pages.transactions.detail(list[+b.getAttribute('data-i')], load);
+        };
+      }
+      var onBp = function () { if (alive && rows) draw(); };   // หมุนจอ/ปรับขนาด ข้ามจุด 640px → วาดรูปแบบที่ตรงกัน
+      phone.addEventListener ? phone.addEventListener('change', onBp) : phone.addListener(onBp);
+
       U.$('#txQ', view).addEventListener('input', U.debounce(function () { f.q = this.value.trim(); if (rows) draw(); }, 80));
       U.$('#txType', view).onchange = function () { f.type = this.value; load(); };
-      U.$('#txDoc', view).onchange = function () { f.doc = this.value; if (rows) draw(); };
+      U.$('#txDoc', view).onchange = function () { f.doc = this.value || 'ALL'; if (rows) draw(); };
       U.$('#txFrom', view).onchange = function () { f.from = this.value; load(); };
       U.$('#txTo', view).onchange = function () { f.to = this.value; load(); };
       U.$$('[data-exp]', view).forEach(function (b) {
@@ -91,7 +115,7 @@
       });
       load();
       var off = S.on('data', function () { if (alive) load(); });
-      return function () { alive = false; off(); };
+      return function () { alive = false; off(); phone.removeEventListener ? phone.removeEventListener('change', onBp) : phone.removeListener(onBp); };
     },
 
     detail: function (t, reload) {
