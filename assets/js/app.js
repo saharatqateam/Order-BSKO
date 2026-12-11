@@ -212,17 +212,106 @@
     if (sl) sl.innerHTML = S.company === 'ALL' ? '' : U.coLogo(S.company, 26);
   }
 
+  /* ---------- กระดิ่งแจ้งเตือน: รวมเรื่องจริงจากทุกส่วนงาน (งานแพ็ก · ปฏิทิน · ความงอก · สต๊อก) ---------- */
+  var BN = { s: null, g: null, cal: null, at: 0, busy: false };
+  var BN_TYPE = { TASK: 'งานที่ต้องทำ', CLEANING: 'ทำความสะอาดคลัง', HOLIDAY: 'วันหยุด', OTHER: 'กิจกรรม' };
+  /** โหลดข้อมูลแจ้งเตือนจากระบบอื่น (อ่านอย่างเดียว · เว้นช่วงอย่างน้อย 60 วินาที เว้นแต่ force) */
+  function bellLoad(force) {
+    if (BN.busy || (!force && Date.now() - BN.at < 60000)) return;
+    BN.busy = true; BN.at = Date.now();
+    var D = App.dispatch, G = App.germ, today = U.ymd(), jobs = [];
+    if (D && D.summary) {
+      var c = D.summaryCached && D.summaryCached();
+      if (c && !BN.s) BN.s = c.data;
+      jobs.push(D.summary(false).then(function (s) { BN.s = s; }, function () {}));
+    }
+    if (G) {
+      if (G.data()) BN.g = G.data();
+      if (!G.fresh()) jobs.push(G.load(false).then(function (d) { BN.g = d; }, function () {}));
+    }
+    jobs.push(App.api.call('calendarList', { from: today, to: U.addDays(today, 1) }).then(function (d) { BN.cal = (d && d.events) || []; }, function () {}));
+    updateBell();
+    Promise.all(jobs).then(function () { BN.busy = false; updateBell(); });
+  }
+
+  App.bellRefresh = function () { bellLoad(true); };
+
   function updateBell() {
-    var list = S.products().filter(function (p) { return p.status === 'ACTIVE' && S.isAlert(p); });
-    var low = list.filter(function (p) { return S.st(p) === 'LOW'; });
+    var co = S.company, today = U.ymd(), tmr = U.addDays(today, 1), groups = [], total = 0, hot = 0;
+    function row(href, icon, tone, title, sub, right) {
+      return '<a class="dd-item bn-i ' + tone + '" href="' + href + '"><span class="bn-ic">' + I(icon) + '</span><div class="grow"><div class="t">' + title + '</div>' +
+        (sub ? '<div class="muted small">' + sub + '</div>' : '') + '</div>' + (right || '') + '</a>';
+    }
+    function group(icon, name, n, rows, more) {
+      if (!rows.length) return;
+      total += n;
+      groups.push('<div class="bn-g"><div class="bn-gh">' + I(icon) + '<span>' + name + '</span><b class="num">' + U.int(n) + '</b></div>' + rows.join('') + (more || '') + '</div>');
+    }
+    function moreLink(href, text) { return '<a class="bn-more" href="' + href + '">' + text + ' ›</a>'; }
+
+    // 1) งานแพ็ก: เกินกำหนด / ต้องส่งวันนี้-พรุ่งนี้ · พบปัญหา · รอคนรับ
+    var s = BN.s, D = App.dispatch;
+    if (s) {
+      var jobs = D && D.isMgr && D.isMgr() ? '#/dispatch-board' : '#/dispatch-tasks';
+      var x = (co !== 'ALL' && s.byCompany && s.byCompany[co]) || (co === 'ALL' ? s.all : null) || {};
+      var due = (s.due || []).filter(function (t) { return (co === 'ALL' || t.company === co) && (t.overdue || t.due <= tmr); })
+        .sort(function (a, b) { return (b.overdue ? 1 : 0) - (a.overdue ? 1 : 0) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0); });
+      var pr = [];
+      if (x.problem) { pr.push(row(jobs, 'alert', 'red', 'งานแพ็กพบปัญหา ' + U.int(x.problem) + ' งาน', 'ต้องตรวจสอบและแก้ไข')); hot += x.problem; }
+      due.slice(0, 5).forEach(function (t) {
+        var late = t.overdue || t.due < today, now = late || t.due === today;
+        if (now) hot++;
+        pr.push(row(jobs, late ? 'clock' : 'truck', now ? 'red' : 'amber',
+          (late ? 'งานแพ็กเกินกำหนดส่ง' : t.due === today ? 'งานแพ็กต้องส่งวันนี้' : 'งานแพ็กต้องส่งพรุ่งนี้') + (t.priority && t.priority !== 'ปกติ' ? ' · <span class="bn-pri">' + U.esc(t.priority) + '</span>' : ''),
+          'กำหนดส่ง ' + U.dayLabel(t.due) + (t.status ? ' · ' + U.esc(t.status) : ''), U.coBadge(t.company)));
+      });
+      var pool = co === 'ALL' ? (s.pool || 0) : 0;
+      if (pool) pr.push(row('#/dispatch-tasks', 'users', 'blue', 'งานรอคนรับ ' + U.int(pool) + ' งาน', 'ยังไม่มีผู้รับผิดชอบ'));
+      group('clipboard', 'งานแพ็กสินค้า', (x.problem || 0) + due.length + pool, pr, due.length > 5 ? moreLink(jobs, 'ดูงานแพ็กทั้งหมด') : '');
+    }
+
+    // 2) ปฏิทิน: กิจกรรมวันนี้ / พรุ่งนี้ที่ยังไม่เสร็จ
+    if (BN.cal && App.calendar) {
+      var occ = [];
+      BN.cal.forEach(function (ev) {
+        if (co !== 'ALL' && ev.company && ev.company !== co) return;
+        App.calendar.occurrences(ev, today, tmr).forEach(function (d) { if ((ev.done || []).indexOf(d) < 0) occ.push({ ev: ev, d: d }); });
+      });
+      occ.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+      group('calendar', 'ปฏิทิน', occ.length, occ.slice(0, 5).map(function (o) {
+        var hol = o.ev.type === 'HOLIDAY';
+        if (o.d === today && !hol) hot++;
+        return row('#/dashboard', hol ? 'flag' : 'calendar', hol ? 'red' : o.d === today ? 'amber' : 'blue', U.esc(o.ev.title || BN_TYPE[o.ev.type] || 'กิจกรรม'),
+          (o.d === today ? 'วันนี้' : 'พรุ่งนี้') + ' · ' + (BN_TYPE[o.ev.type] || 'กิจกรรม'), o.ev.company ? U.coBadge(o.ev.company) : '');
+      }), occ.length > 5 ? moreLink('#/dashboard', 'ดูปฏิทิน') : '');
+    }
+
+    // 3) ความงอก: Lot เดือนล่าสุดที่ต่ำกว่าเกณฑ์
+    var G = App.germ, rows = (BN.g && BN.g.rows) || [];
+    if (G && rows.length) {
+      var month = rows[0].sheet;
+      var low = rows.filter(function (r) { return r.sheet === month && r.germ != null && r.germ < G.FAIR; }).sort(function (a, b) { return a.germ - b.germ; });
+      group('sprout', 'ผลตรวจความงอก', low.length, low.slice(0, 4).map(function (r) {
+        return row('#/germination', 'sprout', 'amber', 'Lot ' + U.esc(r.lot || '–') + ' ความงอก ' + (Math.round(r.germ * 10) / 10) + '%',
+          U.esc(r.crop || r.sp || '') + ' · ต่ำกว่าเกณฑ์ ' + G.FAIR + '% · ตรวจ ' + U.esc(r.dateText || ''));
+      }), low.length > 4 ? moreLink('#/germination', 'ดูผลตรวจทั้งหมด ' + U.int(low.length) + ' lot') : '');
+    }
+
+    // 4) สต๊อก: หมด / ใกล้หมด
+    var list = S.products().filter(function (p) { return p.status === 'ACTIVE' && S.isAlert(p); })
+      .sort(function (a, b) { return (S.st(a) === 'LOW' ? 0 : 1) - (S.st(b) === 'LOW' ? 0 : 1) || a.balance - b.balance; });
+    var nLow = list.filter(function (p) { return S.st(p) === 'LOW'; }).length;
+    group('box', 'สต๊อกสินค้า · หมด ' + U.int(list.length - nLow) + ' · ใกล้หมด ' + U.int(nLow), list.length, list.slice(0, 4).map(function (p) {
+      return '<a class="dd-item" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coBadge(p.company) + '<div class="grow"><div class="t">' + U.esc(p.name) + '</div><div class="muted small">คงเหลือ ' + U.num(p.balance) + ' ' + U.esc(p.unit) + '</div></div>' + U.pill(p.stockStatus) + '</a>';
+    }), list.length > 4 ? moreLink('#/inventory?status=ALERT', 'ดูสต๊อกที่ต้องติดตามทั้งหมด ' + U.int(list.length) + ' รายการ') : '');
+
     var c = U.$('#bellCount');
-    c.textContent = list.length > 99 ? '99+' : list.length;
-    c.classList.toggle('hidden', !list.length);
-    U.$('#bellDrop').innerHTML = '<div class="bd-head"><b>การแจ้งเตือนสต๊อก' + (S.company !== 'ALL' ? ' · ' + U.esc(S.company) : '') + '</b><span class="muted small">' + low.length + ' ใกล้หมด · ' + (list.length - low.length) + ' หมด</span></div>' +
-      (list.length ? list.sort(function (a, b) { return (a.stockStatus === 'LOW' ? 0 : 1) - (b.stockStatus === 'LOW' ? 0 : 1) || a.balance - b.balance; }).slice(0, 30).map(function (p) {
-        return '<a class="dd-item" href="#/product/' + p.company + '/' + encodeURIComponent(p.code) + '">' + U.coBadge(p.company) + '<div class="grow"><div class="t">' + U.esc(p.name) + '</div><div class="muted small">คงเหลือ ' + U.num(p.balance) + ' ' + U.esc(p.unit) + '</div></div>' + U.pill(p.stockStatus) + '</a>';
-      }).join('') + '<a class="bd-foot" href="#/inventory?status=ALERT">ดูทั้งหมด ' + U.int(list.length) + ' รายการ</a>'
-        : '<div class="dd-empty">' + I('check') + '<div>ไม่มีสินค้าที่ต้องแจ้งเตือน</div></div>');
+    c.textContent = total > 99 ? '99+' : total;
+    c.classList.toggle('hidden', !total);
+    var waiting = BN.busy && !BN.s;
+    U.$('#bellDrop').innerHTML = '<div class="bd-head"><b>การแจ้งเตือน' + (co !== 'ALL' ? ' · ' + U.esc(co) : '') + '</b><span class="muted small">' +
+      (total ? U.int(total) + ' เรื่อง' + (hot ? ' · <span class="bn-hot">ด่วน ' + U.int(hot) + '</span>' : '') : 'ไม่มีเรื่องค้าง') + (waiting ? ' · กำลังโหลด…' : '') + '</span></div>' +
+      (groups.length ? groups.join('') : '<div class="dd-empty">' + I('check') + '<div>' + (waiting ? 'กำลังโหลดการแจ้งเตือน…' : 'ทุกอย่างเรียบร้อย ไม่มีเรื่องที่ต้องแจ้งเตือน') + '</div></div>');
   }
 
   function updateRole() {
@@ -275,7 +364,8 @@
     var unlock = function () { U.unlockAudio(); document.removeEventListener('touchend', unlock, true); document.removeEventListener('click', unlock, true); };
     document.addEventListener('touchend', unlock, true); document.addEventListener('click', unlock, true);
     var bell = U.$('#bellBtn'), drop = U.$('#bellDrop');
-    bell.onclick = function (e) { e.stopPropagation(); drop.classList.toggle('hidden'); };
+    bell.onclick = function (e) { e.stopPropagation(); if (!drop.classList.toggle('hidden')) bellLoad(false); };
+    setInterval(function () { if (document.visibilityState === 'visible') bellLoad(false); }, 90000);
     document.addEventListener('click', function (e) { if (!drop.contains(e.target)) drop.classList.add('hidden'); });
     drop.addEventListener('click', function (e) { if (e.target.closest('a')) drop.classList.add('hidden'); });
 
@@ -308,7 +398,7 @@
       if (current.nav && (current.nav.rerender || []).indexOf('company') >= 0) App.refreshView();
     });
     S.on('data', function () {
-      buildCompany(); updateBell(); updateRole();
+      buildCompany(); updateBell(); updateRole(); bellLoad(false);
       if (current.nav && (current.nav.rerender || []).indexOf('data') >= 0) App.refreshView();
     });
     S.on('session', updateRole);
