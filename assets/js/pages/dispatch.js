@@ -2316,12 +2316,12 @@
       var engine = null, holdT = 0, done = false;
       App.ui.modal({
         title: title, subtitle: sub, cls: 'du-cam-modal sk-cam-modal',
-        body: '<div class="scan-stage du-stage"><div id="skReader"></div><div class="scan-frame"><i></i><div class="scan-line"></div></div>' +
-          '<div class="scan-ctrls hidden" id="skCtrls"><button class="glass-btn zoom" id="skZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
+        body: '<div class="scan-stage du-stage"><div id="skReader"></div><div class="scan-frame"><i></i><div class="scan-line"></div></div><div class="scan-flash" id="skFlash"></div>' +
+          '<div class="scan-ctrls hidden" id="skCtrls"><button class="glass-btn hidden" id="skFlip" aria-label="สลับกล้อง" title="สลับกล้อง (เลือกเลนส์)">' + I('flip') + '</button><button class="glass-btn zoom" id="skZoom" aria-label="ซูม" title="ซูม (สแกนระยะไกล)">1x</button>' +
           '<button class="glass-btn hidden" id="skTorch" aria-label="ไฟฉาย" title="ไฟฉาย">' + I('torch') + '</button></div>' +
           '<div class="scan-idle" id="skIdle"><div><span class="spinner" style="display:inline-block;width:28px;height:28px"></span><div style="margin-top:10px">กำลังเปิดกล้อง…</div></div></div></div>' +
           '<div class="alert warn hidden" id="skCamErr" style="margin-top:12px"></div>' +
-          '<div class="du-last" id="skLast"><span class="muted">เล็งบาร์โค้ดบนกล่องให้อยู่ในกรอบ — อ่านได้แล้วจะไปขั้นถัดไปทันที</span></div>',
+          '<div class="du-last" id="skLast"><span class="muted">เล็งบาร์โค้ดบนกล่องให้อยู่ในกรอบ · เอียงหรือกลับหัวก็อ่านได้ — อ่านได้แล้วจะไปขั้นถัดไปทันที</span></div>',
         foot: '<button class="btn" data-close>ปิด</button>',
         onOpen: function (m) {
           var last = U.$('#skLast', m.el), sg = U.$('.du-stage', m.el);
@@ -2332,7 +2332,7 @@
           engine = SC.Engine('skReader', function (code) {
             if (done) return;
             var r = onCode(code);
-            if (r && r.ok) { done = true; U.beep(); U.vibrate && U.vibrate(70); m.close(code); r.ok(); return; }
+            if (r && r.ok) { done = true; U.beep(); U.vibrate && U.vibrate(70); var fl = U.$('#skFlash', m.el); if (fl) fl.classList.add('on'); m.close(code); r.ok(); return; }
             U.vibrate && U.vibrate([60, 60, 60]);
             last.className = 'du-last err';
             last.innerHTML = I('alert') + '<div><b>' + esc(r.msg) + '</b><small class="mono">' + esc(code) + '</small>' + (r.hint ? '<small>' + esc(r.hint) + '</small>' : '') + '</div>' +
@@ -2343,10 +2343,22 @@
           var zb = U.$('#skZoom', m.el), tb = U.$('#skTorch', m.el);
           zb.onclick = function () { engine.cycleZoom().then(function (t) { zb.textContent = t; zb.classList.toggle('on', engine.zoomed()); }); };
           tb.onclick = function () { engine.toggleTorch().then(function (on) { tb.classList.toggle('on', on); }).catch(function (e) { App.ui.toast(e.message, 'warn'); }); };
+          var fb = U.$('#skFlip', m.el);
+          function camUi() { zb.textContent = engine.zoomLabel(); zb.classList.toggle('on', engine.zoomed()); tb.classList.toggle('hidden', !engine.hasTorch()); tb.classList.remove('on'); }
+          // สลับกล้อง/เลนส์ เหมือนหน้าสแกนตัดสต๊อก — เครื่องจำกล้องที่เลือกไว้ใช้ครั้งต่อไป
+          fb.onclick = function () {
+            fb.disabled = true;
+            engine.switchCamera().then(function (name) { camUi(); App.ui.toast('ใช้กล้อง: ' + name, 'info'); })
+              .catch(function (e) { App.ui.toast(e.message, 'warn'); })
+              .then(function () { fb.disabled = false; });
+          };
           engine.start().then(function () {
             var i = U.$('#skIdle', m.el); if (i) i.remove();
             U.$('#skCtrls', m.el).classList.remove('hidden');
-            zb.textContent = engine.zoomLabel(); tb.classList.toggle('hidden', !engine.hasTorch());
+            camUi();
+            if (navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(function (l) {
+              fb.classList.toggle('hidden', (l || []).filter(function (d) { return d.kind === 'videoinput'; }).length < 2);
+            }).catch(function () {});
           }).catch(function (e) {
             var i = U.$('#skIdle', m.el); if (i) i.remove();
             var b = U.$('#skCamErr', m.el); b.innerHTML = I('alert') + '<div>' + esc(e.message) + '<div class="small" style="margin-top:4px">ใช้เครื่องยิงบาร์โค้ด หรือพิมพ์รหัสในช่องบนหน้าสต๊อกแทนได้</div></div>'; b.classList.remove('hidden');
