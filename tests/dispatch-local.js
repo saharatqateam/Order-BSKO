@@ -116,7 +116,8 @@
     S.acceptTask_(p4, { taskId: t4 });
     S.updateStatus_(p4, { taskId: t4, status: S.ST.PROBLEM, note: 'สินค้าในคลังไม่พอ เหลือ 1 ถุง' });
     S.acceptTask_(p4, { taskId: t5 });
-    S.approveException_(admin, { taskId: t5, reason: 'ทดสอบ: ลูกค้ารับเองที่หน้าร้าน' });
+    // ข้อยกเว้นที่อนุมัติไว้ก่อนยกเลิกระบบนี้ (bsko14) — จำลองเป็นประวัติเดิมในชีต
+    S.mutateTask_(admin, { taskId: t5 }, function (r) { r.ExceptionReason = 'ทดสอบ: ลูกค้ารับเองที่หน้าร้าน'; r.ExceptionBy = admin.name; r.ExceptionAt = S.now_(); });
     S.updateStatus_(p4, { taskId: t5, status: S.ST.PACKED });
     // สต๊อกวัสดุแพ็กตัวอย่าง (ชีต Stock) — มีทั้งยอดปกติ ใกล้หมด และหมด
     var mkS = function (cat, name, size, unit, opening, min, barcode) { return S.saveStockItem_(admin, { cat: cat, name: name, size: size, unit: unit, opening: opening, min: min, barcode: barcode }).id; };
@@ -139,7 +140,7 @@
     }).then(function (src) {
       var names = Object.keys(env);
       var exportList = ['api', 'doPost', 'SPREADSHEET_ID', 'SCHEMA', 'DEFAULT_SETTINGS', 'ST', 'createTask_', 'acceptTask_', 'updateStatus_',
-        'approveException_', 'addUsage_', 'saveStockItem_', 'useStock_', 'today_', 'daysAgo_', 'calendarPush_', 'calEventsOn_', 'calOccursOn_'];
+        'approveException_', 'mutateTask_', 'now_', 'addUsage_', 'saveStockItem_', 'useStock_', 'today_', 'daysAgo_', 'calendarPush_', 'calEventsOn_', 'calOccursOn_'];
       // eslint-disable-next-line no-new-func
       var factory = new Function(names.join(','), src + '\n;return {' + exportList.map(function (k) { return k + ':' + k; }).join(',') + '};');
       scope = factory.apply(null, names.map(function (k) { return env[k]; }));

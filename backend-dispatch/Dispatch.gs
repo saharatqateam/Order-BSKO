@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.11-bsko13';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.11-bsko14';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -717,7 +717,7 @@ function endSession_(token, by) {
  * สิทธิ์ตามตำแหน่งจริง
  *  - ผู้ดูแล / หัวหน้างาน / พนักงานสต๊อกสินค้า = ผู้สั่งงาน (isMgr_): สั่งงาน แก้ไข/ยกเลิกงาน จัดส่ง ไฟล์แนบ
  *    และเป็นผู้ตัดสต๊อก — ตรวจ "บันทึกการใช้สินค้า"
- *  - ควบคุมคุณภาพ: ดูภาพรวมงานทั้งหมด ตรวจรูปหลักฐาน (ลบรูปที่ไม่ผ่าน · อนุมัติข้อยกเว้น) และเปลี่ยนสถานะ/ตีกลับงานได้
+ *  - ควบคุมคุณภาพ: ดูภาพรวมงานทั้งหมด ตรวจรูปหลักฐาน (ลบรูปที่ไม่ผ่าน) และเปลี่ยนสถานะ/ตีกลับงานได้
  *  - พนักงานแพ็ก: เริ่มงาน/ช่วยทำงาน แนบรูป และบันทึกการใช้สินค้า
  */
 function isMgr_(user) { return user.role === ROLE.ADMIN || user.role === ROLE.SUP || user.role === ROLE.STOCK; }
@@ -1271,7 +1271,7 @@ function updateStatus_(user, p) {
         if (s_(x.TaskId) === s_(r.TaskId) && !truthy_(x.Deleted)) counts[x.Category] = 1;
       });
       const missing = requiredCats_().filter(function (c) { return !counts[c]; });
-      if (missing.length) throw err_('ยังขาดรูปหลักฐาน: ' + missing.join(', ') + ' — แนบรูปให้ครบ หรือขอให้หัวหน้าอนุมัติข้อยกเว้น', 'PHOTO_MISSING');
+      if (missing.length) throw err_('ยังขาดรูปหลักฐาน: ' + missing.join(', ') + ' — ถ้างานนี้ไม่มีส่วนนั้นให้ถ่าย ให้ถ่ายส่วนที่สำคัญของงานนี้แทนในหมวดนั้น', 'PHOTO_MISSING');
     }
     const now = now_();
     r.Status = to; r.StatusUpdatedAt = now; r.StatusUpdatedBy = user.name;
@@ -1381,14 +1381,9 @@ function cancelTask_(user, p) {
 }
 
 function approveException_(user, p) {
-  requireOffice_(user);
-  const reason = String(p.reason || '').trim();
-  if (!reason) throw err_('กรุณาระบุเหตุผลการอนุมัติข้อยกเว้น');
-  mutateTask_(user, p, function (r) {
-    r.ExceptionReason = reason; r.ExceptionBy = user.name; r.ExceptionAt = now_();
-    log_(r.TaskId, user, 'อนุมัติข้อยกเว้นรูปหลักฐาน', '', '', { id: s_(r.AssigneeId), name: s_(r.AssigneeName) }, reason);
-  });
-  return getTask_(user, p);
+  // ยกเลิกการอนุมัติข้อยกเว้นรูปแล้ว (2026-12-11): ทุกงานต้องถ่ายครบทุกหมวดที่จำเป็น
+  // ถ้างานไหนไม่มีส่วนนั้นให้ถ่าย ให้ถ่ายส่วนที่สำคัญของงานนั้นแทนในหมวดเดียวกัน · ข้อยกเว้นที่อนุมัติไว้ก่อนหน้ายังคงอยู่ในประวัติ
+  throw err_('ไม่มีการอนุมัติข้อยกเว้นรูปแล้ว — ให้ถ่ายส่วนที่สำคัญของงานนี้แทนในหมวดที่ขาด', 'EXCEPTION_DISABLED');
 }
 
 function setShipping_(user, p) {

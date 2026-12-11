@@ -161,6 +161,21 @@
     return { fail: !(e.barcode === '8850999000111' && /บาร์โค้ด: – → 8850999000111/.test(g.rows[0].note)), detail: 'ฝาขวด ' + cap.barcode + ' · ขวด → ' + e.barcode + ' · ' + g.rows[0].note };
   });
 
+  await t('S18: ไม่มีการอนุมัติข้อยกเว้นรูปแล้ว — ปิดงานต้องมีรูปครบ (ถ่ายส่วนสำคัญแทนได้)', async function () {
+    var admin = (await call(null, 'login', { employeeId: 'E001', pin: '111111' })).token;
+    var qc = (await call(null, 'login', { employeeId: 'E005', pin: '555555' })).token;
+    var L = await call(packer, 'listTasks', {});
+    var tasks = L.tasks || L.items || L;
+    var tk = tasks.filter(function (x) { return x.missing && x.missing.length && x.status !== 'แพ็กเสร็จแล้ว' && x.status !== 'ยกเลิก' && x.status !== 'รอรับงาน'; })[0];
+    if (!tk) return { fail: true, detail: 'ไม่มีงานที่ขาดรูปให้ทดสอบ' };
+    var a = await fails(call(admin, 'approveException', { taskId: tk.id, reason: 'ทดสอบ' }), /ไม่มีการอนุมัติข้อยกเว้นรูปแล้ว/); if (a.fail) return a;
+    var q = await fails(call(qc, 'approveException', { taskId: tk.id, reason: 'ทดสอบ' }), /ไม่มีการอนุมัติข้อยกเว้นรูปแล้ว/); if (q.fail) return q;
+    var g = await call(admin, 'getTask', { taskId: tk.id });
+    var p = await fails(call(packer, 'updateStatus', { taskId: tk.id, status: 'แพ็กเสร็จแล้ว' }), /ส่วนที่สำคัญของงานนี้แทน/); if (p.fail) return p;
+    var old = tasks.filter(function (x) { return x.exceptionAt; })[0];
+    return { fail: !!g.task.exceptionAt || !old, detail: 'งาน ' + tk.id + ' · ' + p.detail + ' · ข้อยกเว้นเดิมยังอยู่ในประวัติ: ' + (old ? old.id : 'ไม่พบ') };
+  });
+
   document.getElementById('summary').innerHTML = '<span class="' + (fail ? 'fail' : 'pass') + '">ผ่าน ' + pass + '/' + (pass + fail) + '</span> <span class="muted">· ' + (Date.now() - t0) + ' ms</span>';
 })();
 </script>
