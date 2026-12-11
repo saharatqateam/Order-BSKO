@@ -2806,3 +2806,16 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   .gt-kv:nth-child(7):last-child { grid-column: span 3; }
   .gt-cert { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 2; margin-top: 2px; min-height: 46px; }
 }
+
+/* ---- v1.16.44: รายละเอียดผลความงอกบนมือถือ — หน้าต่างสูงเต็มจอ รูปที่ 1 ใช้พื้นที่ที่เหลือทั้งหมด เห็นรูปเต็มไม่ถูกตัด ---- */
+@media (max-width: 640px) {
+  .modal.gt-modal { height: 94vh; height: 94dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .gt-modal .modal-head { flex: none; }
+  .gt-modal .modal-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .gt-detail { flex: 1 0 auto; display: flex; flex-direction: column; align-items: stretch; }
+  .gt-media { flex: 1 1 auto; min-height: 0; }
+  .gt-stage { flex: 1 1 auto; min-height: 150px; display: flex; }
+  .gt-main { flex: 1 1 auto; width: 100%; height: auto; min-height: 150px; background: #0f1b33; }
+  .gt-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .gt-info { flex: none; }
+}
