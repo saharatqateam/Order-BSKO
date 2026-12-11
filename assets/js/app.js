@@ -164,8 +164,17 @@
   function fitSidebar() {
     var sb = U.$('.sidebar'); if (!sb) return;
     sb.classList.remove.apply(sb.classList, SB_LEVELS);
+    sb.style.removeProperty('--sb-fill');
     if (window.innerWidth <= 900) return;
     for (var i = 0; i < SB_LEVELS.length && sb.scrollHeight > sb.clientHeight + 1; i++) sb.classList.add(SB_LEVELS[i]);
+    // พื้นที่ที่เหลือด้านล่าง → เฉลี่ยเป็นระยะห่างของแต่ละเมนู ให้เมนูเต็มความสูงพอดี (ไม่เหลือช่องว่างท้าย)
+    var nav = U.$('.nav', sb); if (!nav) return;
+    // ช่องว่างจริง = จากเมนูสุดท้าย ถึงกล่องท้ายเมนู (ถ้าแสดง ซึ่งชิดล่างเสมอ) หรือถึงขอบล่าง
+    var foot = U.$('.sidebar-foot', sb), fr = foot && foot.offsetParent !== null ? foot.getBoundingClientRect() : null;
+    var end = fr && fr.height ? fr.top - 12 : sb.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(sb).paddingBottom) || 0);
+    var slack = end - nav.getBoundingClientRect().bottom - 2;
+    var n = U.$$('.nav a', sb).filter(function (a) { return a.offsetParent !== null; }).length;
+    if (slack > 4 && n) sb.style.setProperty('--sb-fill', Math.min(14, Math.floor(slack / n)) + 'px');
   }
   App.fitSidebar = fitSidebar;
   window.addEventListener('resize', U.debounce(fitSidebar, 120));
