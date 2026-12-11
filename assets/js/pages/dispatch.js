@@ -1904,12 +1904,14 @@
 
     function tabs() {
       var pend = st.data ? st.data.rows.filter(function (r) { return r.status === 'รอตรวจ'; }).length : 0;
+      var alert = st.stock ? st.stock.low + st.stock.out : 0;
       U.$('#duTabs', view).innerHTML = [['form', I('scan') + ' บันทึกใหม่', ''],
-        ['hist', I('history') + ' ประวัติ / ตรวจสอบ', pend ? '<span class="num">' + pend + '</span>' : '']].map(function (x) {
+        ['hist', I('history') + ' <span class="tl-lg">ประวัติ / ตรวจสอบ</span><span class="tl-sm">ประวัติ</span>', pend ? '<span class="num">' + pend + '</span>' : ''],
+        ['stock', I('box') + ' <span class="tl-lg">สต๊อกวัสดุแพ็ก</span><span class="tl-sm">สต๊อกวัสดุ</span>', alert ? '<span class="num sk-tab-n" title="ต่ำกว่า Minimum / หมด">' + alert + '</span>' : '']].map(function (x) {
         return '<button role="tab" class="' + (st.tab === x[0] ? 'on' : '') + '" data-tab="' + x[0] + '">' + x[1] + ' ' + x[2] + '</button>';
       }).join('');
     }
-    function draw() { tabs(); if (st.tab === 'form') drawForm(); else drawHist(); }
+    function draw() { tabs(); if (st.tab === 'form') drawForm(); else if (st.tab === 'stock') drawStock(); else drawHist(); }
 
     /* ---------- บันทึกใหม่ ---------- */
     function taskOpts() {
@@ -2269,6 +2271,259 @@
         : App.ui.empty('ไม่มีบันทึกในช่วงที่เลือก', 'ลองเปลี่ยนช่วงวันที่หรือตัวกรอง', 'inbox');
       return tot + '<section class="card du-list">' + bar + rows + '</section>';
     }
+    /* ---------- สต๊อกวัสดุแพ็ก (ชีต Stock) ----------
+       ทุกคน: ดูยอด · ตัดใช้ (ไม่เกินยอดคงเหลือ) · ยกเลิกรายการของตนวันนี้ (เหตุผล + PIN)
+       ผู้ดูแล/พนักงานสต๊อก: เพิ่ม/แก้รายการ · Minimum · รับเข้า · ปรับยอดตามนับจริง (เหตุผล + PIN) */
+    if (!st.sf) st.sf = { cat: '', q: '', alert: false };
+    if (!st.lf) st.lf = { type: '', itemId: '', dateFrom: U.addDays(U.ymd(), -29), dateTo: U.ymd() };
+    var SK_ST = { OK: ['in', 'ปกติ'], LOW: ['low', 'ต่ำกว่า Minimum'], OUT: ['out', 'หมด'] };
+    function skLabel(x) { return x.name + (x.size ? ' · ' + x.size : ''); }
+    function skItem(id) { return ((st.stock && st.stock.items) || []).filter(function (x) { return x.id === id; })[0]; }
+    function loadStock() {
+      var lf = st.lf;
+      return Promise.all([D.call('listStock', {}), D.call('stockLog', { type: lf.type, itemId: lf.itemId, dateFrom: lf.dateFrom, dateTo: lf.dateTo })])
+        .then(function (r) {
+          st.stock = r[0]; st.slog = r[1];
+          if (!U.$('#duTabs', view)) return;
+          tabs(); if (st.tab === 'stock') drawStock();
+        }, function (e) {
+          if (!U.$('#duTabs', view)) return;
+          if (st.tab === 'stock') { var b = U.$('#duBody', view); if (b) b.innerHTML = '<div class="card card-pad">' + App.ui.errorBox(e) + '</div>'; }
+        });
+    }
+    function skCard(x, mgr) {
+      var s = SK_ST[x.state] || SK_ST.OK, pct = x.min > 0 ? Math.max(x.balance > 0 ? 3 : 0, Math.min(100, x.balance / (x.min * 2) * 100)) : (x.balance > 0 ? 100 : 0);
+      return '<article class="card sk-item sk-' + x.state.toLowerCase() + (x.active ? '' : ' off') + '" data-id="' + esc(x.id) + '">' +
+        '<div class="sk-i-top"><div class="sk-i-n"><small class="sk-i-cat">' + esc(x.cat) + '</small><b title="' + esc(x.name) + '">' + esc(x.name) + '</b>' + (x.size ? '<span title="' + esc(x.size) + '">' + esc(x.size) + '</span>' : '') + '</div>' +
+          (x.active ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '<span class="pill neutral">ปิดใช้งาน</span>') + '</div>' +
+        '<div class="sk-i-bal"><b class="num">' + U.num(x.balance) + '</b><span>' + esc(x.unit) + '</span></div>' +
+        '<div class="sk-bar" title="' + (x.min > 0 ? 'เส้นกลาง = Minimum ' + U.num(x.min) : 'ยังไม่ได้ตั้ง Minimum') + '"><i style="width:' + pct.toFixed(1) + '%"></i>' + (x.min > 0 ? '<em></em>' : '') + '</div>' +
+        '<div class="sk-i-min">Minimum <b class="num">' + (x.min > 0 ? U.num(x.min) + ' ' + esc(x.unit) : 'ไม่ได้ตั้ง') + '</b></div>' +
+        (x.mismatch !== undefined ? '<div class="sk-warn">' + I('alert') + '<span>ยอดในชีต Stock ไม่ตรงกับประวัติ (ประวัติ ' + U.num(x.mismatch) + ') — มีการแก้ตัวเลขในชีตโดยตรง</span></div>' : '') +
+        '<div class="sk-i-act">' +
+          (x.active ? '<button type="button" class="btn sm primary" data-sk-use="' + esc(x.id) + '"' + (x.balance > 0 ? '' : ' disabled title="หมดสต๊อก"') + '>' + I('minus') + ' ตัดใช้</button>' : '') +
+          (mgr && x.active ? '<button type="button" class="btn sm" data-sk-in="' + esc(x.id) + '">' + I('plus') + ' รับเข้า</button>' : '') +
+          '<button type="button" class="icon-btn sk-more" data-sk-more="' + esc(x.id) + '" aria-label="ตัวเลือกเพิ่มเติม ' + esc(skLabel(x)) + '" title="ประวัติ' + (mgr ? ' / ปรับยอด / แก้ไข' : '') + '">' + I('more') + '</button>' +
+        '</div></article>';
+    }
+    function skLogHtml(g) {
+      if (!g) return App.ui.loading(4);
+      if (!g.rows.length) return App.ui.empty('ไม่มีความเคลื่อนไหวในช่วงที่เลือก', 'ลองเปลี่ยนช่วงวันที่หรือประเภท', 'inbox');
+      var T = g.types;
+      return '<div class="sk-rows">' + g.rows.map(function (r) {
+        var cls = r.qty < 0 ? 'use' : r.qty > 0 ? 'add' : 'zero';
+        return '<div class="sk-row' + (r.undone ? ' void' : '') + '">' +
+          '<div class="sk-r-t"><span class="sk-type sk-t-' + cls + '">' + esc(r.type) + '</span><b class="sk-r-n" title="' + esc(skLabel(r)) + '">' + esc(skLabel(r)) + '</b></div>' +
+          '<div class="sk-r-q num ' + cls + '">' + (r.type === T.EDIT ? '' : (r.qty > 0 ? '+' : r.qty < 0 ? '−' : '') + U.num(Math.abs(r.qty)) + ' <small>' + esc(r.unit) + '</small>') + '</div>' +
+          '<div class="sk-r-m"><span>' + esc(fmtDT(r.at)) + '</span><span>' + esc(r.empName) + '</span>' +
+            (r.type === T.EDIT ? '' : '<span class="num">คงเหลือ ' + U.num(r.before) + ' → <b>' + U.num(r.after) + '</b></span>') +
+            (r.taskId ? '<button class="link" data-task="' + esc(r.taskId) + '">เปิดงาน</button>' : '') + '</div>' +
+          (r.note ? '<div class="sk-r-note">' + esc(r.note) + '</div>' : '') +
+          (r.undone ? '<div class="sk-r-note sk-r-undo">' + I('undo') + ' ยกเลิกแล้วโดย ' + esc(r.undone.by) + ' · ' + esc(fmtDT(r.undone.at)) + (r.undone.note ? ' · ' + esc(r.undone.note) : '') + '</div>' : '') +
+          (r.canUndo ? '<button type="button" class="btn sm ghost sk-r-act" data-sk-undo="' + esc(r.id) + '" title="คืนยอด (ต้องระบุเหตุผลและกรอก PIN · เก็บประวัติไว้)">' + I('undo') + ' ยกเลิก</button>' : '') +
+          '</div>';
+      }).join('') + '</div>' + (g.matched > g.rows.length ? '<p class="muted small" style="padding:10px 14px">แสดง ' + g.rows.length + ' จาก ' + g.matched + ' รายการ — ใช้ตัวกรองเพื่อดูเพิ่ม</p>' : '');
+    }
+    function drawStock() {
+      var body = U.$('#duBody', view), d = st.stock, sf = st.sf, lf = st.lf;
+      if (!d) { body.innerHTML = '<div class="card card-pad">' + App.ui.loading(6) + '</div>'; return; }
+      var mgr = d.canManage, q = sf.q.trim().toLowerCase();
+      var act = d.items.filter(function (x) { return x.active; });
+      var list = d.items.filter(function (x) {
+        if (sf.cat && x.cat !== sf.cat) return false;
+        if (sf.alert && (!x.active || x.state === 'OK')) return false;
+        if (q && [x.name, x.size, x.cat, x.note].join('\n').toLowerCase().indexOf(q) < 0) return false;
+        return true;
+      });
+      var cats = d.cats.filter(function (c) { return d.items.some(function (x) { return x.cat === c; }); });
+      // ตารางเดียวเรียงตามหมวด (หมวดแสดงบนการ์ด) — จอกว้างไม่เหลือช่องว่างเป็นแถว ๆ
+      var groups = list.length ? '<div class="sk-grid">' + list.map(function (x) { return skCard(x, mgr); }).join('') + '</div>' : '';
+      var logItem = lf.itemId ? skItem(lf.itemId) : null;
+      body.innerHTML = '<div class="sk-wrap">' +
+        '<section class="card card-pad sk-head">' +
+          '<div class="sk-sum">' +
+            '<button type="button" class="sk-tile' + (!sf.alert ? ' on' : '') + '" data-sk-alert="0"><span>วัสดุทั้งหมด</span><b class="num">' + act.length + '</b></button>' +
+            '<button type="button" class="sk-tile warn' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>ต่ำกว่า Minimum</span><b class="num">' + d.low + '</b></button>' +
+            '<button type="button" class="sk-tile bad' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>หมดสต๊อก</span><b class="num">' + d.out + '</b></button>' +
+            (mgr ? '<button type="button" class="btn primary sk-add" id="skAdd">' + I('plus') + ' เพิ่มรายการ</button>' : '') +
+          '</div>' +
+          '<div class="sk-filters"><div class="dp-q">' + I('search') + '<input class="input" type="search" id="skQ" placeholder="ค้นหาชื่อ ขนาด…" value="' + esc(sf.q) + '"></div>' +
+            '<div class="sk-chips" role="group" aria-label="หมวดวัสดุ"><button type="button" class="chip' + (!sf.cat ? ' on' : '') + '" data-sk-cat="">ทั้งหมด</button>' +
+            cats.map(function (c) { return '<button type="button" class="chip' + (sf.cat === c ? ' on' : '') + '" data-sk-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div>' +
+          '<div class="muted small sk-note">' + I('shield') + '<span>บันทึกในชื่อ <b>' + esc(D.user.name) + '</b> พร้อมเวลา · ตัดได้ไม่เกินยอดคงเหลือ · ทุกความเคลื่อนไหวเก็บในชีต Stock_Log ตรวจย้อนหลังได้</span></div>' +
+        '</section>' +
+        (groups || '<div class="card card-pad">' + (d.items.length ? App.ui.empty('ไม่พบวัสดุตามตัวกรอง', 'ลองล้างคำค้นหาหรือเลือกหมวดทั้งหมด', 'search')
+          : App.ui.empty('ยังไม่มีรายการวัสดุแพ็ก', mgr ? 'กด "เพิ่มรายการ" เพื่อเริ่มต้น — เช่น สติ๊กเกอร์ ขวด ฝาขวด ซอง กล่อง' : 'ให้พนักงานสต๊อกหรือผู้ดูแลเพิ่มรายการก่อน', 'box')) + '</div>') +
+        '<section class="card sk-log"><div class="sk-log-h"><h3>ความเคลื่อนไหว' + (logItem ? ': ' + esc(skLabel(logItem)) + ' <button type="button" class="link" id="skLogAll">ดูทุกรายการ</button>' : '') + '</h3>' +
+          '<div class="sk-log-f"><select class="select input" id="skLType"><option value="">ทุกประเภท</option>' + Object.keys(d.types).map(function (k) { var v = d.types[k]; return '<option' + (lf.type === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select>' +
+          '<label class="dp-date"><span>ตั้งแต่</span><input class="input" type="date" id="skLFrom" value="' + esc(lf.dateFrom) + '"></label>' +
+          '<label class="dp-date"><span>ถึง</span><input class="input" type="date" id="skLTo" value="' + esc(lf.dateTo) + '"></label></div></div>' +
+          '<div id="skLog">' + skLogHtml(st.slog) + '</div></section>' +
+        '</div>';
+      bindStock(body);
+    }
+    function bindStock(body) {
+      var wrap = U.$('.sk-wrap', body);
+      var deb = U.debounce(function () { var p = U.$('#skQ', body); if (!p) return; st.sf.q = p.value; var pos = p.selectionStart; drawStock(); var n = U.$('#skQ', body); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }, 250);
+      U.$('#skQ', body).addEventListener('input', deb);
+      var reLog = function () { U.$('#skLog', body).innerHTML = App.ui.loading(4); st.slog = null; loadStock(); };
+      U.$('#skLType', body).onchange = function () { st.lf.type = this.value; reLog(); };
+      U.$('#skLFrom', body).onchange = function () { st.lf.dateFrom = this.value; reLog(); };
+      U.$('#skLTo', body).onchange = function () { st.lf.dateTo = this.value; reLog(); };
+      wrap.addEventListener('click', function (e) {
+        var b;
+        if ((b = e.target.closest('[data-sk-cat]'))) { st.sf.cat = b.getAttribute('data-sk-cat'); return drawStock(); }
+        if ((b = e.target.closest('[data-sk-alert]'))) { st.sf.alert = b.getAttribute('data-sk-alert') === '1'; return drawStock(); }
+        if ((b = e.target.closest('[data-sk-use]'))) return skMove(skItem(b.getAttribute('data-sk-use')), -1);
+        if ((b = e.target.closest('[data-sk-in]'))) return skMove(skItem(b.getAttribute('data-sk-in')), 1);
+        if ((b = e.target.closest('[data-sk-more]'))) return skMore(skItem(b.getAttribute('data-sk-more')));
+        if ((b = e.target.closest('[data-sk-undo]'))) return skUndo(b.getAttribute('data-sk-undo'));
+        if (e.target.closest('#skAdd')) return skForm(null);
+        if (e.target.closest('#skLogAll')) { st.lf.itemId = ''; return reLog(); }
+      });
+    }
+    /** ตัดใช้ (sign −1) / รับเข้า (sign +1) ทีละรายการ — ส่ง requestId เดิมถ้ากดซ้ำ (กันบันทึกซ้ำ) */
+    function skMove(x, sign) {
+      if (!x) return;
+      var use = sign < 0, req = U.uuid(), busy = false;
+      var tasks = use ? D.mine.filter(function (t) { return t.status !== ST().CANCELLED && canWork(t); }) : [];
+      App.ui.modal({
+        title: use ? 'ตัดใช้วัสดุแพ็ก' : 'รับเข้าวัสดุแพ็ก', subtitle: esc(x.cat) + ' · <b>' + esc(skLabel(x)) + '</b>', cls: 'sk-modal', sticky: true,
+        body: '<div class="sk-m-bal"><span>คงเหลือตอนนี้</span><b class="num">' + U.num(x.balance) + ' ' + esc(x.unit) + '</b>' + (x.min > 0 ? '<small>Minimum ' + U.num(x.min) + '</small>' : '') + '</div>' +
+          '<div class="field"><label for="skQty">จำนวนที่' + (use ? 'ใช้' : 'รับเข้า') + ' (' + esc(x.unit) + ')</label>' +
+          '<div class="du-step sk-step"><button type="button" data-st="-1" aria-label="ลดจำนวน">' + I('minus') + '</button><input class="input num" id="skQty" value="1" inputmode="decimal" autocomplete="off"><button type="button" data-st="1" aria-label="เพิ่มจำนวน">' + I('plus') + '</button></div>' +
+          '<div class="sk-after" id="skAfter"></div></div>' +
+          (use && tasks.length ? '<div class="field"><label for="skTask">งานแพ็ก <span class="muted">(ไม่บังคับ)</span></label><select class="select input" id="skTask"><option value="">— ไม่ระบุงาน —</option>' +
+            tasks.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.company + ' · ' + (t.customerName || String(t.rawText || '').split('\n')[0].slice(0, 40)) + ' · ' + t.status) + '</option>'; }).join('') + '</select></div>' : '') +
+          '<div class="field"><label for="skNote">หมายเหตุ <span class="muted">(ไม่บังคับ)</span></label><input class="input" id="skNote" maxlength="300" placeholder="' + (use ? 'เช่น แพ็กออเดอร์ลูกค้า …' : 'เช่น เลขที่ใบส่งของ / ผู้ขาย') + '"></div>' +
+          '<div class="dp-err" id="skErr"></div>',
+        foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn ' + (use ? 'primary' : 'success') + '" id="skGo">' + I('check') + (use ? ' บันทึกตัดใช้' : ' บันทึกรับเข้า') + '</button>',
+        onOpen: function (m) {
+          var qi = U.$('#skQty', m.el), after = U.$('#skAfter', m.el), err = U.$('#skErr', m.el), go = U.$('#skGo', m.el);
+          function val() { return Number(String(qi.value).replace(/,/g, '')); }
+          function upd() {
+            var n = val(), left = Math.round((x.balance + sign * (n || 0)) * 1000) / 1000;
+            err.textContent = ''; qi.classList.remove('invalid');
+            if (!(n > 0)) { after.innerHTML = '<span class="t-warn">ใส่จำนวนมากกว่า 0</span>'; go.disabled = true; return; }
+            if (left < 0) { after.innerHTML = '<span class="t-bad">' + I('alert') + ' เกินยอดคงเหลือ — ตัดได้ไม่เกิน ' + U.num(x.balance) + ' ' + esc(x.unit) + '</span>'; go.disabled = true; return; }
+            var s = left <= 0 ? 'OUT' : (x.min > 0 && left <= x.min) ? 'LOW' : 'OK';
+            after.innerHTML = 'คงเหลือหลังบันทึก <b class="num">' + U.num(left) + ' ' + esc(x.unit) + '</b>' + (s !== 'OK' ? ' <span class="pill ' + SK_ST[s][0] + '">' + SK_ST[s][1] + '</span>' : '');
+            go.disabled = false;
+          }
+          qi.addEventListener('input', function () { qi.value = qi.value.replace(/[^\d.,]/g, ''); upd(); });
+          qi.addEventListener('focus', function () { qi.select(); });
+          qi.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (!go.disabled) go.click(); } });
+          U.$$('[data-st]', m.el).forEach(function (b) { b.onclick = function () { var n = Math.round(((val() || 0) + Number(b.getAttribute('data-st'))) * 1000) / 1000; if (n > 0) { qi.value = String(n); upd(); } }; });
+          setTimeout(function () { qi.focus(); }, 60);
+          upd();
+          go.onclick = function () {
+            if (busy || go.disabled) return;
+            busy = true; App.ui.btnBusy(go, true, 'กำลังบันทึก…');
+            var tk = U.$('#skTask', m.el);
+            D.call(use ? 'useStock' : 'receiveStock', { requestId: req, taskId: tk ? tk.value : '', note: U.$('#skNote', m.el).value.trim(), items: [{ id: x.id, qty: String(val()) }] })
+              .then(function (r) {
+                var y = r.items[0];
+                m.close(true);
+                App.ui.toast((use ? 'ตัดใช้ ' : 'รับเข้า ') + skLabel(x) + ' ' + U.num(val()) + ' ' + x.unit + ' · คงเหลือ ' + U.num(y.balance), 'ok');
+                if (use && y.state !== 'OK') App.ui.toast(skLabel(x) + (y.state === 'OUT' ? ' หมดแล้ว' : ' ต่ำกว่า Minimum แล้ว') + ' — แจ้งพนักงานสต๊อกเพื่อสั่งเพิ่ม', 'warn', 6000);
+                if (tk && tk.value) delete D.dcache[tk.value];
+                loadStock();
+              }, function (e) { err.textContent = e.message; busy = false; App.ui.btnBusy(go, false); });
+          };
+        }
+      });
+    }
+    function skMore(x) {
+      if (!x) return;
+      var mgr = st.stock.canManage, items = [{ label: 'ดูประวัติรายการนี้', icon: 'history', value: 'log' }];
+      if (mgr) items.push({ label: 'ปรับยอดตามนับจริง', icon: 'clipboard', value: 'adj' }, { label: 'แก้ไขรายการ / Minimum', icon: 'edit', value: 'edit' });
+      menu(skLabel(x), items).then(function (v) {
+        if (v === 'log') { st.lf.itemId = x.id; st.slog = null; drawStock(); var lg = U.$('.sk-log', view); if (lg) lg.scrollIntoView({ behavior: 'smooth', block: 'start' }); loadStock(); }
+        if (v === 'adj') skAdjust(x);
+        if (v === 'edit') skForm(x);
+      });
+    }
+    function skAdjust(x) {
+      App.ui.modal({
+        title: 'ปรับยอดตามนับจริง', subtitle: '<b>' + esc(skLabel(x)) + '</b> · ยอดในระบบ ' + U.num(x.balance) + ' ' + esc(x.unit), sticky: true,
+        body: '<div class="form-grid"><div class="field"><label for="skCnt">ยอดที่นับได้จริง (' + esc(x.unit) + ')</label><input class="input num" id="skCnt" inputmode="decimal" autocomplete="off" placeholder="' + esc(String(x.balance)) + '"></div>' +
+          '<div class="field"><label>ส่วนต่าง</label><div class="sk-diff" id="skDiff">–</div></div></div>' +
+          '<div class="field"><label for="skWhy">เหตุผล</label><input class="input" id="skWhy" maxlength="300" placeholder="เช่น นับสต๊อกสิ้นเดือน · ของชำรุด"></div>' +
+          '<div class="muted small">ระบบบันทึกส่วนต่าง ยอดก่อน/หลัง ผู้ปรับ และเวลาในชีต Stock_Log · ขั้นต่อไปต้องกรอก PIN</div><div class="dp-err" id="skErr"></div>',
+        foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="skGo">ถัดไป</button>',
+        onOpen: function (m) {
+          var ci = U.$('#skCnt', m.el), df = U.$('#skDiff', m.el), err = U.$('#skErr', m.el);
+          ci.addEventListener('input', function () {
+            ci.value = ci.value.replace(/[^\d.,]/g, '');
+            var n = Number(ci.value.replace(/,/g, '')), d = Math.round((n - x.balance) * 1000) / 1000;
+            df.innerHTML = ci.value === '' || !isFinite(n) ? '–' : '<b class="num ' + (d < 0 ? 't-bad' : d > 0 ? 't-ok' : '') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + U.num(Math.abs(d)) + ' ' + esc(x.unit) + '</b>';
+          });
+          setTimeout(function () { ci.focus(); }, 60);
+          U.$('#skGo', m.el).onclick = function () {
+            var n = Number(ci.value.replace(/,/g, '')), why = U.$('#skWhy', m.el).value.trim();
+            if (ci.value === '' || !isFinite(n) || n < 0) { err.textContent = 'กรุณากรอกยอดที่นับได้ (ตั้งแต่ 0 ขึ้นไป)'; ci.focus(); return; }
+            if (n === x.balance) { err.textContent = 'ยอดนับจริงตรงกับระบบแล้ว ไม่ต้องปรับ'; return; }
+            if (!why) { err.textContent = 'กรุณาระบุเหตุผล'; U.$('#skWhy', m.el).focus(); return; }
+            m.close(true);
+            var req = U.uuid();
+            App.ui.pin('ปรับยอด ' + skLabel(x) + ' เป็น ' + U.num(n) + ' ' + x.unit, {
+              title: 'กรอก PIN ของคุณเพื่อปรับยอด', hint: 'PIN ของ ' + D.user.name, manual: true,
+              submit: function (pin) { return D.call('adjustStock', { id: x.id, counted: String(n), reason: why, pin: pin, requestId: req }); }
+            }).then(function (r) { if (r) { App.ui.toast('ปรับยอด ' + skLabel(x) + ' เป็น ' + U.num(r.balance) + ' ' + x.unit + ' แล้ว', 'ok'); loadStock(); } });
+          };
+        }
+      });
+    }
+    function skForm(x) {
+      var d = st.stock, isNew = !x, req = U.uuid(), busy = false;
+      x = x || { cat: st.sf.cat || d.cats[0], name: '', size: '', unit: 'ชิ้น', min: 0, active: true, note: '' };
+      App.ui.modal({
+        title: isNew ? 'เพิ่มรายการวัสดุแพ็ก' : 'แก้ไขรายการ / Minimum', subtitle: isNew ? 'เพิ่มแล้วจะอยู่ในชีต Stock' : esc(skLabel(x)), sticky: true,
+        body: '<div class="form-grid">' +
+          '<div class="field"><label for="skCat">หมวด</label><select class="select input" id="skCat">' + d.cats.map(function (c) { return '<option' + (c === x.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
+          '<div class="field"><label for="skUnit">หน่วย</label><input class="input" id="skUnit" maxlength="20" value="' + esc(x.unit) + '" placeholder="ชิ้น / ดวง / ใบ / ซอง"></div>' +
+          '<div class="field full"><label for="skName">ชื่อรายการ</label><input class="input" id="skName" maxlength="120" value="' + esc(x.name) + '" placeholder="เช่น ขวด HDPE · สติ๊กเกอร์ฉลากซอง BSI"></div>' +
+          '<div class="field full"><label for="skSize">ขนาด <span class="muted" id="skSizeReq"></span></label><input class="input" id="skSize" maxlength="60" value="' + esc(x.size) + '" placeholder="เช่น 500 มล. · 10 × 15 ซม. · เบอร์ A (14 × 20 × 6 ซม.)"></div>' +
+          '<div class="field"><label for="skMin">Minimum stock</label><input class="input num" id="skMin" inputmode="decimal" value="' + esc(String(x.min || '')) + '" placeholder="0 = ไม่แจ้งเตือน"></div>' +
+          (isNew ? '<div class="field"><label for="skOpen">ยอดตั้งต้น</label><input class="input num" id="skOpen" inputmode="decimal" placeholder="0"></div>'
+            : '<div class="field"><label>ยอดคงเหลือ</label><div class="sk-diff"><b class="num">' + U.num(x.balance) + ' ' + esc(x.unit) + '</b> <span class="muted small">เปลี่ยนผ่านรับเข้า / ปรับยอด</span></div></div>') +
+          '<div class="field full"><label for="skNote2">หมายเหตุ <span class="muted">(ไม่บังคับ)</span></label><input class="input" id="skNote2" maxlength="300" value="' + esc(x.note) + '" placeholder="เช่น ผู้ขาย / จุดเก็บ"></div>' +
+          (isNew ? '' : '<label class="gc-chk field full"><input type="checkbox" id="skActive"' + (x.active ? ' checked' : '') + '><span>ใช้งานอยู่ (ปิด = ซ่อนจากพนักงาน แต่เก็บประวัติไว้)</span></label>') +
+          '</div><div class="dp-err" id="skErr"></div>',
+        foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="skGo">' + I('check') + (isNew ? ' เพิ่มรายการ' : ' บันทึก') + '</button>',
+        onOpen: function (m) {
+          var cat = U.$('#skCat', m.el), req2 = U.$('#skSizeReq', m.el), err = U.$('#skErr', m.el), go = U.$('#skGo', m.el);
+          var sizeReq = function () { var r = d.sizeRequired.indexOf(cat.value) >= 0; req2.textContent = r ? '(บังคับสำหรับ' + cat.value + ')' : '(ไม่บังคับ)'; return r; };
+          cat.onchange = sizeReq; sizeReq();
+          ['skMin', 'skOpen'].forEach(function (id) { var el = U.$('#' + id, m.el); if (el) el.addEventListener('input', function () { el.value = el.value.replace(/[^\d.,]/g, ''); }); });
+          setTimeout(function () { U.$(isNew ? '#skName' : '#skMin', m.el).focus(); }, 60);
+          go.onclick = function () {
+            if (busy) return;
+            var name = U.$('#skName', m.el).value.trim(), size = U.$('#skSize', m.el).value.trim();
+            if (name.length < 2) { err.textContent = 'กรุณาระบุชื่อรายการ'; U.$('#skName', m.el).focus(); return; }
+            if (sizeReq() && !size) { err.textContent = cat.value + ' ต้องระบุขนาด'; U.$('#skSize', m.el).focus(); return; }
+            busy = true; App.ui.btnBusy(go, true, 'กำลังบันทึก…');
+            var act = U.$('#skActive', m.el), op = U.$('#skOpen', m.el);
+            D.call('saveStockItem', { id: isNew ? '' : x.id, requestId: req, cat: cat.value, name: name, size: size, unit: U.$('#skUnit', m.el).value.trim(),
+              min: U.$('#skMin', m.el).value.replace(/,/g, ''), opening: op ? op.value.replace(/,/g, '') : '', note: U.$('#skNote2', m.el).value.trim(), active: act ? act.checked : true })
+              .then(function (r) { m.close(true); App.ui.toast((isNew ? 'เพิ่ม ' : 'บันทึก ') + skLabel(r) + ' แล้ว', 'ok'); loadStock(); },
+                function (e) { err.textContent = e.message; busy = false; App.ui.btnBusy(go, false); });
+          };
+        }
+      });
+    }
+    function skUndo(id) {
+      var r = ((st.slog && st.slog.rows) || []).filter(function (x) { return x.id === id; })[0] || {};
+      askText('ยกเลิกการตัดใช้', 'เหตุผลที่ยกเลิก', { required: true, sub: esc(skLabel(r)) + ' × ' + U.num(Math.abs(r.qty || 0)) + ' ' + esc(r.unit || '') + ' — คืนยอดเข้าสต๊อก (เก็บประวัติเดิมไว้) · ขั้นต่อไปต้องกรอก PIN', okText: 'ถัดไป', cls: 'danger' })
+        .then(function (why) {
+          if (why === null) return;
+          return App.ui.pin('ยกเลิก: ' + skLabel(r), {
+            title: 'กรอก PIN ของคุณเพื่อยกเลิก', hint: 'PIN ของ ' + D.user.name, manual: true,
+            submit: function (pin) { return D.call('undoStockUse', { id: id, reason: why, pin: pin }); }
+          }).then(function (res) { if (res) { App.ui.toast('ยกเลิกแล้ว · คืนยอด ' + skLabel(r) + ' (คงเหลือ ' + U.num(res.balance) + ')', 'ok'); loadStock(); } });
+        });
+    }
+
     function refreshList() { var l = U.$('#duList', view); if (l && st.data) l.innerHTML = histHtml(st.data); }
     scoped(view, offs).addEventListener('change', function (e) {
       var s = e.target.closest('[data-sel]');
@@ -2303,6 +2558,7 @@
     });
     draw();
     if (!st.data) loadHist();
+    if (!st.stock || st.tab === 'stock') loadStock();   // ป้ายจำนวนต่ำกว่า Minimum บนแท็บ + ข้อมูลล่าสุดเมื่อเปิดแท็บสต๊อก
     offs.push(D.on('mine', function () { if (st.tab === 'form') { var s = U.$('#duTask', view); if (s && document.activeElement !== s) s.innerHTML = taskOpts(); } }));
   }
 
