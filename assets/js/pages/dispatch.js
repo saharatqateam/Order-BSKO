@@ -1891,7 +1891,7 @@
     if (st.kind !== 'ADD') st.kind = 'USE';
     if (st.f.kind == null) st.f.kind = '';
     var mgr = isMgr();
-    view.innerHTML = head('บันทึกการใช้สินค้า', 'บันทึกสินค้าที่หยิบไปใช้ (−) หรือที่นำมาเพิ่ม (+) — เป็นการบันทึกข้อมูล ผู้ตัดสต๊อกตรวจสอบย้อนหลังได้ (ไม่ตัด/รับเข้าสต๊อกอัตโนมัติ)') +
+    view.innerHTML = head('บันทึกการใช้สินค้า', 'สแกนสินค้า แล้วกดบันทึก') +
       '<div class="dp-tabs" id="duTabs" role="tablist"></div><div id="duBody"></div>';
     if (App.pages.scanner && App.pages.scanner.preload) App.pages.scanner.preload();   // โหลดตัวอ่าน Barcode ล่วงหน้า → กดสแกนแล้วเปิดเร็ว
 
@@ -1932,49 +1932,56 @@
         return '<option value="' + esc(t.id) + '"' + (t.id === st.taskId ? ' selected' : '') + '>' + esc((t.customerName || first) + ' · ' + t.status) + '</option>';
       }).join('') + (st.taskId && !has && !lite ? '<option value="' + esc(st.taskId) + '" selected>' + esc(st.taskId) + '</option>' : '');
     }
+    // v1.16.59: ฟอร์มแบบ 3 ขั้น ตัวใหญ่ ปุ่มใหญ่ — ออกแบบให้พนักงานแพ็กที่ไม่ชำนาญ / สูงอายุใช้ได้ง่าย
+    function stepH(n, title, sub) { return '<div class="du-sh"><b class="du-sh-n">' + n + '</b><div><div class="du-sh-t">' + title + '</div>' + (sub ? '<div class="du-sh-s">' + sub + '</div>' : '') + '</div></div>'; }
     function itemHtml(it, i) {
-      var p = it.code ? App.store.product(st.company, it.code) : null;
+      var p = it.code ? App.store.product(st.company, it.code) : null, lotOn = it.lot || it.lotOpen;
       return '<div class="du-item' + (it.hot ? ' hot' : '') + (it.code ? '' : ' free') + '" data-i="' + i + '">' +
         '<div class="du-item-m"><div class="du-item-n">' + esc(it.name) + '</div>' +
         (it.code ? '<div class="du-item-s"><span class="mono">' + esc(it.code) + '</span>' + (p ? '<span>คงเหลือ ' + U.qtyUnit(p.balance, p.unit) + '</span>' : '') + '</div>'
-          : '<div class="du-item-s"><span class="du-free">' + I('edit') + ' พิมพ์เอง · ไม่มีในรายการสินค้า</span>' +
+          : '<div class="du-item-s"><span class="du-free">' + I('edit') + ' พิมพ์ชื่อเอง</span>' +
             '<input class="input du-unit" data-f="unit" value="' + esc(it.unit) + '" maxlength="30" placeholder="หน่วย เช่น ชิ้น" aria-label="หน่วยของ ' + esc(it.name) + '" autocomplete="off"></div>') + '</div>' +
-        '<label class="du-lot"><span>Lot</span><input class="input mono" data-f="lot" value="' + esc(it.lot) + '" maxlength="60" placeholder="ไม่บังคับ" autocapitalize="characters" autocomplete="off"></label>' +
-        '<div class="du-qty"><span class="du-qty-l">จำนวน' + (it.unit && it.code ? ' · ' + esc(it.unit) : '') + '</span>' +
+        '<div class="du-qty"><span class="du-qty-l">จำนวน' + (it.unit ? ' (' + esc(it.unit) + ')' : '') + '</span>' +
         '<div class="du-step"><button type="button" data-step="-1" aria-label="ลดจำนวน">' + I('minus') + '</button>' +
         '<input class="input num" data-f="qty" value="' + esc(it.qty) + '" inputmode="decimal" aria-label="จำนวน ' + esc(it.name) + '">' +
         '<button type="button" data-step="1" aria-label="เพิ่มจำนวน">' + I('plus') + '</button></div></div>' +
-        '<button type="button" class="icon-btn du-rm" data-rm="' + i + '" aria-label="ลบ ' + esc(it.name) + '" title="ลบรายการ">' + I('trash') + '</button></div>';
+        (lotOn ? '<label class="du-lot"><span>Lot (ถ้ามี)</span><input class="input mono" data-f="lot" value="' + esc(it.lot) + '" maxlength="60" placeholder="พิมพ์เลข Lot" autocapitalize="characters" autocomplete="off"></label>'
+          : '<button type="button" class="du-lot-add" data-lot="' + i + '">' + I('plus') + ' ใส่ Lot</button>') +
+        '<button type="button" class="du-rm" data-rm="' + i + '" aria-label="ลบ ' + esc(it.name) + '">' + I('trash') + '<span>ลบ</span></button></div>';
     }
     function drawForm() {
       var task = st.taskId ? findLite(st.taskId) : null, n = st.items.length, add = st.kind === 'ADD';
-      U.$('#duBody', view).innerHTML = '<div class="du-wrap">' +
+      U.$('#duBody', view).innerHTML = '<div class="du-wrap du-easy' + (add ? ' k-add' : ' k-use') + '">' +
         '<div class="du-side">' +
-        '<section class="card card-pad du-meta">' +
-        '<div class="du-meta-r"><label class="du-sel"><span>บริษัท</span><select class="select input" id="duCo">' + D.cfg.companies.map(function (c) { return '<option' + (c === st.company ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
-        '<label class="du-sel grow"><span>งานแพ็ก <em>ไม่บังคับ</em></span><select class="select input" id="duTask">' + taskOpts() + '</select></label></div>' +
+        // ขั้น 1: ทำอะไร + งานไหน
+        '<section class="card card-pad du-meta">' + stepH(1, 'เลือกว่าจะบันทึกอะไร') +
+        '<div class="du-kind" role="radiogroup" aria-label="ประเภทการบันทึก">' +
+          '<button type="button" role="radio" aria-checked="' + !add + '" class="' + (add ? '' : 'on use') + '" data-kind="USE"><span class="du-k-ic">' + I('minus') + '</span><b>หยิบไปใช้</b><small>เอาของไปแพ็ก</small></button>' +
+          '<button type="button" role="radio" aria-checked="' + add + '" class="' + (add ? 'on add' : '') + '" data-kind="ADD"><span class="du-k-ic">' + I('plus') + '</span><b>นำมาเติม</b><small>เอาของมาเพิ่ม</small></button></div>' +
+        '<div class="du-meta-r"><label class="du-sel grow"><span>งานแพ็ก <em>(ไม่เลือกก็ได้)</em></span><select class="select input" id="duTask">' + taskOpts() + '</select></label>' +
+        '<label class="du-sel du-co"><span>บริษัท</span><select class="select input" id="duCo">' + D.cfg.companies.map(function (c) { return '<option' + (c === st.company ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label></div>' +
         (task ? '<div class="du-task">' + custHtml(task) + '<div class="dp-prev">' + esc(task.rawText) + '</div></div>' : '') +
         '</section>' +
-        '<section class="card card-pad du-scan">' +
-        '<button type="button" class="du-cam" id="duCam"><span class="du-cam-i">' + I('scan') + '</span><span class="du-cam-t"><b>สแกนด้วยกล้อง</b><small>สแกนต่อเนื่องได้หลายชิ้น · สแกนซ้ำ = +1</small></span>' + I('chevronRight') + '</button>' +
-        '<div class="du-or"><span>หรือ</span></div>' +
-        '<div class="prod-pick du-find">' + I('barcode') + '<input class="input" id="duFind" placeholder="ยิงเครื่องสแกน / พิมพ์รหัส ชื่อ Barcode" autocomplete="off" enterkeyhint="search" inputmode="search">' +
+        // ขั้น 2: สแกน
+        '<section class="card card-pad du-scan">' + stepH(2, 'สแกนสินค้า', 'สแกนชิ้นเดิมซ้ำ = เพิ่มจำนวน +1') +
+        '<button type="button" class="du-cam" id="duCam"><span class="du-cam-i">' + I('scan') + '</span><span class="du-cam-t"><b>กดเพื่อสแกน</b><small>เปิดกล้องสแกนบาร์โค้ด</small></span></button>' +
+        '<div class="du-or"><span>สแกนไม่ได้? พิมพ์ชื่อสินค้า</span></div>' +
+        '<div class="prod-pick du-find">' + I('search') + '<input class="input" id="duFind" placeholder="พิมพ์ชื่อ / รหัสสินค้า" autocomplete="off" enterkeyhint="search" inputmode="search">' +
         '<div class="dropdown hidden" id="duFindDrop"></div></div>' +
         '<div class="muted small du-tip">' + I('info') + '<span>เครื่องยิงบาร์โค้ดแบบ USB/Bluetooth: คลิกช่องนี้แล้วยิงได้ต่อเนื่อง</span></div>' +
         '</section></div>' +
         '<div class="du-main">' +
-        '<section class="card du-box">' +
-        '<div class="du-kind" role="radiogroup" aria-label="ประเภทการบันทึก">' +
-          '<button type="button" role="radio" aria-checked="' + !add + '" class="' + (add ? '' : 'on use') + '" data-kind="USE">' + I('minus') + ' บันทึกการใช้ <small>หยิบไปใช้แพ็ก</small></button>' +
-          '<button type="button" role="radio" aria-checked="' + add + '" class="' + (add ? 'on add' : '') + '" data-kind="ADD">' + I('plus') + ' บันทึกการเพิ่ม <small>นำมาเติม / เพิ่มเข้า</small></button></div>' +
-        '<div class="du-box-h"><h3>' + (add ? 'สินค้าที่นำมาเพิ่ม' : 'สินค้าที่นำมาแพ็ก') + '</h3><span class="pill nodot ' + (n ? 'in' : '') + '">' + n + ' รายการ</span>' +
-        (n ? '<button type="button" class="btn sm ghost" id="duClear">' + I('trash') + ' ล้างทั้งหมด</button>' : '') + '</div>' +
-        (n ? '<div class="du-items" id="duItems">' + st.items.map(itemHtml).join('') + '</div>'
-          : '<div class="du-empty">' + I('barcode') + '<b>ยังไม่มีสินค้า</b><span>กด "สแกนด้วยกล้อง" หรือยิงบาร์โค้ด / พิมพ์ค้นหาในช่องด้านบน</span></div>') +
-        '<div class="du-note"><label for="duNote">หมายเหตุ <span class="muted">(ไม่บังคับ)</span></label><input class="input" id="duNote" maxlength="500" value="' + esc(st.note) + '" placeholder="เช่น หยิบจากชั้น A2 · ซองเปิดแล้ว"></div>' +
+        // ขั้น 3: ตรวจจำนวน แล้วบันทึก
+        '<section class="card du-box">' + stepH(3, 'ตรวจจำนวน แล้วกดบันทึก', n ? (add ? 'สินค้าที่นำมาเติม ' : 'สินค้าที่หยิบไปใช้ ') + n + ' รายการ' : '') +
+        (n ? '<div class="du-items" id="duItems">' + st.items.map(itemHtml).join('') + '</div>' +
+            '<button type="button" class="du-clear" id="duClear">' + I('trash') + ' ล้างทั้งหมด</button>'
+          : '<div class="du-empty">' + I('barcode') + '<b>ยังไม่มีสินค้า</b><span>กดปุ่ม "กดเพื่อสแกน" ด้านบน</span></div>') +
+        (st.note || st.noteOpen ? '<div class="du-note"><label for="duNote">หมายเหตุ (ถ้ามี)</label><input class="input" id="duNote" maxlength="500" value="' + esc(st.note) + '" placeholder="เช่น หยิบจากชั้น A2"></div>'
+          : '<button type="button" class="du-note-add" id="duNoteAdd">' + I('plus') + ' เพิ่มหมายเหตุ</button>') +
         '</section>' +
         '<div class="du-savebar"><div class="du-who">' + I('shield') + '<span>บันทึกในชื่อ <b>' + esc(D.user.name) + '</b> พร้อมเวลา · ยกเลิกได้พร้อมเหตุผลก่อนผู้ตัดสต๊อกตรวจ</span></div>' +
-        '<button type="button" class="btn ' + (add ? 'success' : 'primary') + ' lg" id="duSave"' + (n ? '' : ' disabled') + '>' + I('check') + (add ? ' บันทึกการเพิ่ม' : ' บันทึกการใช้') + (n ? ' ' + n + ' รายการ' : '') + '</button></div>' +
+        '<button type="button" class="btn ' + (add ? 'success' : 'primary') + ' lg" id="duSave"' + (n ? '' : ' disabled') + '>' + I('check') +
+          (n ? (add ? ' บันทึกการเติม ' : ' บันทึกการใช้ ') + n + ' รายการ' : ' สแกนสินค้าก่อน') + '</button></div>' +
         '</div></div>';
       st.items.forEach(function (it) { it.hot = false; });
       tabs();
@@ -1993,7 +2000,8 @@
           .then(function (y) { if (y) go(); else U.$('#duCo', view).value = st.company; });
       };
       U.$('#duTask', view).onchange = function () { st.taskId = this.value; drawForm(); };
-      U.$('#duNote', view).oninput = function () { st.note = this.value; };
+      var nt = U.$('#duNote', view); if (nt) nt.oninput = function () { st.note = this.value; };
+      var na = U.$('#duNoteAdd', view); if (na) na.onclick = function () { st.noteOpen = true; drawForm(); var x = U.$('#duNote', view); if (x) x.focus(); };
       U.$('#duSave', view).onclick = save;
       U.$('#duCam', view).onclick = openCam;
       U.$$('[data-kind]', view).forEach(function (b) {
@@ -2026,6 +2034,8 @@
       box.addEventListener('click', function (e) {
         var rm = e.target.closest('[data-rm]');
         if (rm) { st.items.splice(+rm.getAttribute('data-rm'), 1); st.req = null; drawForm(); return; }
+        var lo = e.target.closest('[data-lot]');
+        if (lo) { var li = +lo.getAttribute('data-lot'); st.items[li].lotOpen = true; drawForm(); var le = U.$('.du-item[data-i="' + li + '"] [data-f="lot"]', view); if (le) le.focus(); return; }
         var sb = e.target.closest('[data-step]');
         if (sb) {
           var row = sb.closest('.du-item'), it = st.items[+row.getAttribute('data-i')], inp = U.$('[data-f="qty"]', row);
@@ -2220,11 +2230,11 @@
           items: items.map(function (x) { return { code: x.code, name: x.name, lot: x.lot, qty: String(x.qty).replace(/,/g, ''), unit: x.unit }; }) })
           .then(function (r) {
             App.ui.toast((kAdd ? 'บันทึกการเพิ่มสินค้า ' : 'บันทึกการใช้สินค้า ') + r.count + ' รายการแล้ว', 'ok');
-            st.items = []; st.note = ''; st.req = null;
+            st.items = []; st.note = ''; st.noteOpen = false; st.req = null;
             if (taskId) { delete D.dcache[taskId]; }
             st.data = null; drawForm(); loadHist();
           }, function (e) { App.ui.toast(e.message, 'err', 6000); })
-          .then(function () { saving = false; var b = U.$('#duSave', view); if (b) App.ui.btnBusy(b, false); });
+          .then(function () { saving = false; var b = U.$('#duSave', view); if (b) { App.ui.btnBusy(b, false); b.disabled = !st.items.length; } });
       });
     }
 
