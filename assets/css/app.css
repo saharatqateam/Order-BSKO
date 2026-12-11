@@ -3033,3 +3033,25 @@ html, body { overscroll-behavior-y: none; }
 .du-mat-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .du-mat-tag svg.i { width: 13px; height: 13px; }
 @media (max-width: 640px) { .sk-worker .sk-scan-in { display: none; } }   /* มือถือพนักงาน: ใช้ปุ่มสแกนใหญ่ — ซ่อนช่องเครื่องยิง USB */
+/* ---- v1.16.61: ลงทะเบียนบาร์โค้ดวัสดุแพ็ก ---- */
+.sk-reg-step { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 15.5px; }
+.sk-reg-step + .dp-q, .sk-reg-step + .sk-bc-in { margin-bottom: 8px; }
+.sk-reg-step .du-sn { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: #1E3A8A; color: #fff; font-weight: 800; font-size: 14px; flex: none; }
+.sk-reg-modal .sk-bc-in .input { height: 52px; font-size: 18px; }
+.sk-reg-modal .sk-bc-in .btn { min-height: 52px; font-size: 16px; font-weight: 700; }
+.sk-reg-msg { display: flex; align-items: center; gap: 6px; min-height: 22px; margin: 6px 0 14px; font-size: 14px; }
+.sk-reg-msg svg.i { width: 16px; height: 16px; flex: none; }
+.sk-reg-msg.ok { color: var(--success, #15803D); } .sk-reg-msg.warn { color: #B45309; }
+.sk-reg-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; margin: 8px 0 10px; }
+.sk-reg-it { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface, #fff); cursor: pointer; font: inherit; color: inherit; }
+.sk-reg-it.on { border-color: #1E3A8A; background: #EEF2FF; box-shadow: 0 0 0 2px rgba(30,58,138,.15); }
+.sk-reg-n small { display: block; color: var(--secondary); font-size: 12px; } .sk-reg-n b { font-size: 15.5px; }
+.sk-reg-bc { color: var(--secondary); font-size: 12.5px; }
+.sk-reg-new { width: 100%; justify-content: center; border-style: dashed; min-height: 46px; }
+.sk-reg-modal .modal-foot .btn { min-height: 52px; font-size: 16px; font-weight: 800; flex: 1; }
+.sk-sum + .sk-mgr, .sk-mgr { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .sk-mgr { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .sk-mgr .btn { width: 100%; min-width: 0; justify-content: center; min-height: 46px; }
+  .sk-mgr .sk-reg { grid-column: 1 / -1; order: -1; font-weight: 800; }
+}
