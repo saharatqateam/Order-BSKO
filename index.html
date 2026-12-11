@@ -20,9 +20,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/app.css?v=1.16.50">
+  <link rel="stylesheet" href="assets/css/app.css?v=1.16.51">
   <style id="splashCss">
-    /* ---- v1.16.50: Splash screen — หยดน้ำตกลง กระเพื่อม แล้วโลโก้เติมขึ้นเหมือนระดับน้ำ ---- */
+    /* ---- v1.16.51: Splash screen — หยดน้ำตกลง กระเพื่อม แล้วโลโก้เติมขึ้นเหมือนระดับน้ำ ---- */
     html.splashing, html.splashing body { overflow: hidden; }
     .splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
       background: radial-gradient(120% 80% at 50% 58%, #EAF6FF 0%, #F5F9FD 45%, #F5F7FA 100%);
@@ -109,11 +109,11 @@
     <div class="sp-foot"><div class="sp-bar"><i class="sp-fill" id="splashFill"></i></div><div class="sp-msg" id="splashMsg">กำลังเตรียมข้อมูล…</div></div>
   </div>
   <script>
-    /* Splash: แสดงอย่างน้อย 2.4 วินาที · ปิดเมื่อข้อมูลพร้อม (App เรียก BSKOSplash.done()) · ปิดเองไม่เกิน 9 วินาที */
+    /* Splash: แสดงอย่างน้อย 2.4 วินาที · ปิดเมื่อข้อมูลพร้อม (App เรียก BSKOSplash.done()) · ปิดเองไม่เกิน 3 วินาที (ข้อมูลที่ยังโหลดไม่เสร็จจะเติมเข้าหน้าเองเมื่อมาถึง) */
     (function () {
       var el = document.getElementById('splash'); if (!el) return;
       var de = document.documentElement; de.classList.add('splashing');
-      var t0 = Date.now(), MIN = 2400, MAX = 9000, pct = 8, closed = false, pending = false;
+      var t0 = Date.now(), MIN = 2400, MAX = 3000, pct = 8, closed = false, pending = false;
       var fill = document.getElementById('splashFill'), msg = document.getElementById('splashMsg');
       function step(p, m) { if (closed) return; pct = Math.max(pct, Math.min(100, p)); fill.style.transform = 'scaleX(' + (pct / 100) + ')'; if (m) msg.textContent = m; }
       var creep = setInterval(function () { if (pct < 88) step(pct + (88 - pct) * 0.07); }, 220);
@@ -131,7 +131,7 @@
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
       <div class="brand brand-img">
-        <span class="logo-x"><a class="brand-link" href="#/dashboard" aria-label="BSKO Warehouse — หน้าภาพรวม"><img class="bsko-logo" src="assets/img/brand/logo-2026.png" alt="BSKO Warehouse" width="640" height="312" decoding="async" fetchpriority="high"></a><button type="button" class="xmas-hat" id="xmasHat" aria-label="แตะหมวกซานต้าเพื่อให้หิมะตก" title="แตะเพื่อให้หิมะตก ❄"><img src="assets/img/brand/santa-hat.svg?v=1.16.50" alt="" width="200" height="160" decoding="async"></button></span>
+        <span class="logo-x"><a class="brand-link" href="#/dashboard" aria-label="BSKO Warehouse — หน้าภาพรวม"><img class="bsko-logo" src="assets/img/brand/logo-2026.png" alt="BSKO Warehouse" width="640" height="312" decoding="async" fetchpriority="high"></a><button type="button" class="xmas-hat" id="xmasHat" aria-label="แตะหมวกซานต้าเพื่อให้หิมะตก" title="แตะเพื่อให้หิมะตก ❄"><img src="assets/img/brand/santa-hat.svg?v=1.16.51" alt="" width="200" height="160" decoding="async"></button></span>
       </div>
       <nav class="nav" id="nav"></nav>
       <div class="sidebar-foot" id="sidebarFoot"></div>
@@ -164,27 +164,27 @@
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="assets/js/config.js?v=1.16.50"></script>
-  <script src="assets/js/core/util.js?v=1.16.50"></script>
-  <script src="assets/js/core/icons.js?v=1.16.50"></script>
-  <script src="assets/js/core/api.js?v=1.16.50"></script>
-  <script src="assets/js/core/store.js?v=1.16.50"></script>
-  <script src="assets/js/core/ui.js?v=1.16.50"></script>
-  <script src="assets/js/core/exporter.js?v=1.16.50"></script>
-  <script src="assets/js/pages/dashboard.js?v=1.16.50"></script>
-  <script src="assets/js/pages/calendar.js?v=1.16.50"></script>
-  <script src="assets/js/pages/inventory.js?v=1.16.50"></script>
-  <script src="assets/js/pages/product.js?v=1.16.50"></script>
-  <script src="assets/js/pages/movement.js?v=1.16.50"></script>
-  <script src="assets/js/pages/convert.js?v=1.16.50"></script>
-  <script src="assets/js/pages/receiving.js?v=1.16.50"></script>
-  <script src="assets/js/pages/scanner.js?v=1.16.50"></script>
-  <script src="assets/js/pages/transactions.js?v=1.16.50"></script>
-  <script src="assets/js/pages/reports.js?v=1.16.50"></script>
-  <script src="assets/js/pages/germination.js?v=1.16.50"></script>
-  <script src="assets/js/pages/germcert.js?v=1.16.50"></script>
-  <script src="assets/js/pages/settings.js?v=1.16.50"></script>
-  <script src="assets/js/pages/dispatch.js?v=1.16.50"></script>
-  <script src="assets/js/app.js?v=1.16.50"></script>
+  <script src="assets/js/config.js?v=1.16.51"></script>
+  <script src="assets/js/core/util.js?v=1.16.51"></script>
+  <script src="assets/js/core/icons.js?v=1.16.51"></script>
+  <script src="assets/js/core/api.js?v=1.16.51"></script>
+  <script src="assets/js/core/store.js?v=1.16.51"></script>
+  <script src="assets/js/core/ui.js?v=1.16.51"></script>
+  <script src="assets/js/core/exporter.js?v=1.16.51"></script>
+  <script src="assets/js/pages/dashboard.js?v=1.16.51"></script>
+  <script src="assets/js/pages/calendar.js?v=1.16.51"></script>
+  <script src="assets/js/pages/inventory.js?v=1.16.51"></script>
+  <script src="assets/js/pages/product.js?v=1.16.51"></script>
+  <script src="assets/js/pages/movement.js?v=1.16.51"></script>
+  <script src="assets/js/pages/convert.js?v=1.16.51"></script>
+  <script src="assets/js/pages/receiving.js?v=1.16.51"></script>
+  <script src="assets/js/pages/scanner.js?v=1.16.51"></script>
+  <script src="assets/js/pages/transactions.js?v=1.16.51"></script>
+  <script src="assets/js/pages/reports.js?v=1.16.51"></script>
+  <script src="assets/js/pages/germination.js?v=1.16.51"></script>
+  <script src="assets/js/pages/germcert.js?v=1.16.51"></script>
+  <script src="assets/js/pages/settings.js?v=1.16.51"></script>
+  <script src="assets/js/pages/dispatch.js?v=1.16.51"></script>
+  <script src="assets/js/app.js?v=1.16.51"></script>
 </body>
 </html>
