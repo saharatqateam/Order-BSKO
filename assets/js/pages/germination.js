@@ -141,7 +141,30 @@
           (list.length > f.limit ? '<button class="btn sm" id="gtMore">แสดงเพิ่ม</button>' : '');
         var more = U.$('#gtMore', view); if (more) more.onclick = function () { f.limit += 120; draw(); };
         U.$$('img.gt-img', box).forEach(imgFallback);
+        fitNames(box);
       }
+
+      /**
+       * มือถือ: ชื่อพันธุ์และ Lot สำคัญที่สุด — ห้ามซ่อน/ตัดด้วย "…"
+       * ให้อยู่บรรทัดเดียวโดยลดขนาดตัวอักษรเท่าที่จำเป็น (ชื่อไม่เล็กกว่า 12.5px · Lot ไม่เล็กกว่า 11px)
+       * ถ้ายังยาวเกิน → ขึ้นบรรทัดใหม่ แสดงครบทุกตัวอักษร
+       */
+      function fitNames(box) {
+        var phone = window.matchMedia('(max-width: 640px)').matches;
+        U.$$('.gt-row[data-id]', box).forEach(function (row) {
+          [['.gt-crop b', 15, 12.5], ['.gt-lot-m', 12.5, 11]].forEach(function (c) {
+            var el = U.$(c[0], row); if (!el) return;
+            el.style.fontSize = ''; el.classList.remove('wrap');
+            if (!phone || el.scrollWidth <= el.clientWidth + 1) return;
+            var s = c[1];
+            while (el.scrollWidth > el.clientWidth + 1 && s > c[2]) { s -= 0.5; el.style.fontSize = s + 'px'; }
+            if (el.scrollWidth > el.clientWidth + 1) el.classList.add('wrap');
+          });
+        });
+      }
+      var fitT = 0;
+      function refit() { clearTimeout(fitT); fitT = setTimeout(function () { var b = U.$('#gtList', view); if (b) fitNames(b); }, 120); }
+      window.addEventListener('resize', refit);
 
       function chip(k, label, n, cls) {
         return '<button class="chip' + (cls ? ' ' + cls : '') + (f.band === k ? ' on' : '') + '" data-band="' + k + '">' + label + ' <b>' + U.int(n) + '</b></button>';
@@ -154,7 +177,7 @@
           : I('sprout');
         return '<button class="gt-row" data-id="' + U.esc(r.id) + '">' +
           '<span class="gt-pic">' + pic + '</span>' +
-          '<span class="gt-crop"><b>' + U.esc(r.crop || '–') + '</b><span class="gt-lot-m mono">' + U.esc(r.lot || '–') + '</span></span>' +
+          '<span class="gt-crop"><b title="' + U.esc(r.crop || '') + '">' + U.esc(r.crop || '–') + '</b><span class="gt-lot-m mono">' + U.esc(r.lot || '–') + '</span></span>' +
           '<span class="gt-lot mono">' + U.esc(r.lot || '–') + '</span>' +
           '<span class="gt-germ"><span class="gt-pct ' + b + '">' + pct(r.germ) + '</span><span class="gt-bar"><i class="' + b + '" style="width:' + Math.max(0, Math.min(100, r.germ || 0)) + '%"></i></span></span>' +
           '<span class="gt-date">' + U.esc(dateTxt(r)) + '</span></button>';
@@ -197,7 +220,7 @@
       }
       U.$('#gtRefresh', view).onclick = function () { var b = this; App.ui.btnBusy(b, true); fill(true).then(function () { App.ui.btnBusy(b, false); }); };
       fill(false);
-      return function () { alive = false; clearTimeout(t); };
+      return function () { alive = false; clearTimeout(t); clearTimeout(fitT); window.removeEventListener('resize', refit); };
     }
   };
 

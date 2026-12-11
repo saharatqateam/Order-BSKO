@@ -2831,3 +2831,26 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   .gt-modal .modal-head .muted.small { white-space: normal; overflow: visible; text-overflow: clip; margin-top: 3px; font-size: 13px; line-height: 1.5; }
   .gt-modal .modal-head .gt-sub-lot { font-size: 17px; letter-spacing: .01em; overflow-wrap: anywhere; }
 }
+
+/* ---- v1.16.47: รายการผลความงอกบนมือถือ — ชื่อพันธุ์บรรทัดเดียวเต็มความกว้าง อ่านง่าย ----
+   บรรทัด 1: ชื่อพันธุ์ (ยาวเกินจอ → … ดูชื่อเต็มได้ในรายละเอียด) · บรรทัด 2: Lot · วันที่ · % ความงอก */
+@media (max-width: 640px) {
+  .gt-row { grid-template-columns: 48px minmax(0, 1fr) auto auto; grid-template-areas: "pic name name name" "pic lot date germ"; gap: 3px 10px; padding: 10px 12px; align-items: center; }
+  .gt-crop { display: contents; }
+  .gt-crop b { grid-area: name; min-width: 0; font-size: 15px; font-weight: 650; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .gt-lot-m { grid-area: lot; min-width: 0; margin: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .gt-date { grid-area: date; align-self: center; font-size: 12px; }
+  .gt-germ { grid-area: germ; align-self: center; }
+  .gt-germ .gt-pct { font-size: 16px; font-weight: 750; line-height: 1.2; }
+}
+@media (max-width: 640px) {
+  .gt-crop b.l { font-size: 14px; letter-spacing: -.01em; }
+  .gt-crop b.xl { font-size: 13px; letter-spacing: -.015em; }
+}
+
+/* ---- v1.16.47: ชื่อพันธุ์ / Lot ห้ามซ่อน — ไม่ตัดด้วย "…" (ย่อตัวอักษรให้พอดี · ยาวมากขึ้นบรรทัดใหม่) ---- */
+@media (max-width: 640px) {
+  .gt-crop b, .gt-lot-m { text-overflow: clip; }
+  .gt-crop b.wrap, .gt-lot-m.wrap { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .gt-crop b.l, .gt-crop b.xl { font-size: 15px; letter-spacing: normal; }
+}
