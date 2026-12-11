@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.11-bsko14';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.11-bsko15';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -47,7 +47,7 @@ const WORK_STATUSES = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACK
 const IN_PROGRESS = [ST.ACCEPTED, ST.PREPARING, ST.CHECKING, ST.PHOTO, ST.PACKING, ST.PAUSED];
 const PRIORITIES = ['ปกติ', 'ด่วน', 'ด่วนมาก'];
 /** พนักงานฝ่ายขาย (เลือกได้ตอนสั่งงานแพ็ก · ใช้แยกรายงานตามบุคคล) — ต้องตรงกับ CONFIG.SALES_PEOPLE ของ BSKO Warehouse */
-const SALES_PEOPLE = ['คุณอิศระพงษ์', 'คุณเฉลิมชัย', 'คุณผกามาศ', 'คุณอัครเดช', 'คุณศิริชัย', 'คุณชาติประชา'];
+const SALES_PEOPLE = ['คุณอิศระพงษ์', 'คุณเฉลิมชัย', 'คุณผกามาศ', 'คุณอัครเดช', 'คุณศิริชัย', 'คุณชาติประชา', 'คุณเพ็ญวิภา'];
 const SHIP = { NO: 'ยังไม่จัดส่ง', YES: 'จัดส่งแล้ว' };
 const PHOTO_CATS = ['ด้านหน้าซอง', 'ด้านหลังซอง', 'วันหมดอายุ', 'สินค้าก่อนปิดกล่อง', 'กล่องหลังแพ็กเสร็จ'];
 const ROLE = { ADMIN: 'admin', SUP: 'supervisor', STOCK: 'stock', QC: 'qc', PACKER: 'packer' };
