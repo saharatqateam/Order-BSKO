@@ -292,8 +292,9 @@
       var month = rows[0].sheet;
       var low = rows.filter(function (r) { return r.sheet === month && r.germ != null && r.germ < G.FAIR; }).sort(function (a, b) { return a.germ - b.germ; });
       group('sprout', 'ผลตรวจความงอก', low.length, low.slice(0, 4).map(function (r) {
-        return row('#/germination', 'sprout', 'amber', 'Lot ' + U.esc(r.lot || '–') + ' ความงอก ' + (Math.round(r.germ * 10) / 10) + '%',
-          U.esc(r.crop || r.sp || '') + ' · ต่ำกว่าเกณฑ์ ' + G.FAIR + '% · ตรวจ ' + U.esc(r.dateText || ''));
+        var nm = U.esc(r.crop || r.sp || ''), pct = 'ความงอก ' + (Math.round(r.germ * 10) / 10) + '%', when = r.dateText || (r.date ? U.dayLabel(r.date) : '');
+        return row('#/germination', 'sprout', 'amber', (r.lot ? 'Lot ' + U.esc(r.lot) : nm || 'Lot ไม่ระบุ') + ' ' + pct,
+          [r.lot ? nm : '', 'ต่ำกว่าเกณฑ์ ' + G.FAIR + '%', when ? 'ตรวจ ' + U.esc(when) : ''].filter(Boolean).join(' · '));
       }), low.length > 4 ? moreLink('#/germination', 'ดูผลตรวจทั้งหมด ' + U.int(low.length) + ' lot') : '');
     }
 
