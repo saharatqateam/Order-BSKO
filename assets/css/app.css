@@ -2895,3 +2895,14 @@ html, body { overscroll-behavior-y: none; }
 
 /* ---- v1.16.55: หน้าภาพรวมบนมือถือ — ไม่แสดงการ์ด "รับเข้าวันนี้" / "ตัดออกวันนี้" ---- */
 @media (max-width: 640px) { #tIn.db-tile, #tOut.db-tile { display: none; } }
+
+/* ---- v1.16.56: ปฏิทิน — ช่องวันที่มีรายการ ระบายสีเต็มช่องตามสีหลักของวัน (แบบวันหยุด แต่เข้มขึ้น มองง่าย) ---- */
+.cal-cell.ev-day:not(.out) { background: color-mix(in srgb, var(--dc) 22%, #fff); border-color: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dc) 50%, #fff); }
+.cal-cell.ev-day:not(.out):hover { background: color-mix(in srgb, var(--dc) 30%, #fff); }
+.cal-cell.ev-day:not(.today) .cal-d { color: color-mix(in srgb, var(--dc) 82%, #000); font-weight: 800; }
+/* วันที่ผ่านไปแล้ว: ยังเห็นสี แต่จางลงให้แยกจากวันที่จะถึง */
+.cal-cell.ev-day.past:not(.today):not(.out) { background: color-mix(in srgb, var(--dc) 11%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dc) 30%, #fff); }
+.cal-cell.ev-day.past:not(.today) .cal-d { color: color-mix(in srgb, var(--dc) 55%, #fff); font-weight: 700; }
+/* วันนี้ที่มีรายการ: ระบายสีพื้น + วงกลมเลขวันสีน้ำเงินเดิม */
+.cal-cell.ev-day.today { box-shadow: inset 0 0 0 1.5px #2563EB; }

@@ -17,6 +17,8 @@
     { v: '#dc2626', n: 'แดง' }, { v: '#ea580c', n: 'ส้ม' }, { v: '#ca8a04', n: 'เหลือง' }, { v: '#16a34a', n: 'เขียว' },
     { v: '#0d9488', n: 'เขียวน้ำทะเล' }, { v: '#2563eb', n: 'น้ำเงิน' }, { v: '#7c3aed', n: 'ม่วง' }, { v: '#db2777', n: 'ชมพู' }, { v: '#475569', n: 'เทา' }
   ];
+  // สีตามประเภท (ตรงกับ .task/.clean/.hol/.other/.due ใน app.css) — ใช้เป็นสีพื้นของช่องวัน
+  var DAY_COLOR = { task: '#2563EB', clean: '#0D9488', hol: '#DC2626', other: '#64748B', due: '#D97706', late: '#DC2626' };
   function okColor(c) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : ''; }
   function tcls(ev) { return TYPES[ev.type] ? TYPES[ev.type].cls : 'other'; }
   function cstyle(ev) { var c = okColor(ev && ev.color); return c ? ' style="--cc:' + c + '"' : ''; }
@@ -185,7 +187,12 @@
           var dots = (x.due.length ? '<i class="due' + (x.due.some(function (t) { return t.overdue; }) ? ' late' : '') + '"></i>' : '') +
             x.ev.slice(0, 3).map(function (o) { return '<i class="' + tcls(o.ev) + (o.done ? ' done' : '') + '"' + cstyle(o.ev) + '></i>'; }).join('');
           var tip = (x.due.length ? ['ส่งงานแพ็ก ' + x.due.length + ' งาน'].concat(x.due.map(function (t) { var j = jobOf(t.id); return j ? '  • ' + (custLabel(j) || 'งานแพ็ก') + (j.salesPerson ? ' (เซลล์ ' + j.salesPerson + ')' : '') : ''; }).filter(Boolean)) : []).concat(x.ev.map(function (o) { return (o.done ? '✓ ' : '') + o.ev.title; }));
-          cells.push('<button type="button" class="cal-cell' + (ds === today ? ' today' : '') + (hol ? ' hol-day' : '') + (ds < today ? ' past' : '') + (items.length ? ' has' : '') + '" data-day="' + ds + '" title="' + U.esc(tip.join('\n')) + '" aria-label="' + thDate(ds) + (items.length ? ' · ' + items.length + ' รายการ' : '') + '">' +
+          // สีพื้นของช่องวัน (สีหลักของวัน): วันหยุด → ส่งงานแพ็กเลยกำหนด → ส่งงานแพ็ก → รายการแรกของวัน (สีที่เลือกเอง หรือสีตามประเภท)
+          var hEv = x.ev.filter(function (o) { return o.ev.type === 'HOLIDAY'; })[0];
+          var dc = hEv ? (okColor(hEv.ev.color) || DAY_COLOR.hol)
+            : x.due.length ? (x.due.some(function (t) { return t.overdue; }) ? DAY_COLOR.late : DAY_COLOR.due)
+            : x.ev.length ? (okColor(x.ev[0].ev.color) || DAY_COLOR[tcls(x.ev[0].ev)] || DAY_COLOR.other) : '';
+          cells.push('<button type="button" class="cal-cell' + (ds === today ? ' today' : '') + (hol ? ' hol-day' : '') + (ds < today ? ' past' : '') + (items.length ? ' has' : '') + (dc ? ' ev-day' : '') + '"' + (dc ? ' style="--dc:' + dc + '"' : '') + ' data-day="' + ds + '" title="' + U.esc(tip.join('\n')) + '" aria-label="' + thDate(ds) + (items.length ? ' · ' + items.length + ' รายการ' : '') + '">' +
             '<span class="cal-d">' + d + '</span><span class="cal-dots">' + dots + '</span></button>');
         }
         while (cells.length % 7) cells.push('<div class="cal-cell out"></div>');
