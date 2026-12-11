@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Packaging Stock Tests</title>
+<style>
+  body { font: 14px/1.6 system-ui, "Noto Sans Thai", sans-serif; background: #F5F7FA; color: #172B4D; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06); max-width: 980px; }
+  .row { padding: 10px 0; border-bottom: 1px solid #EEF1F5; }
+  .pass { color: #16A34A; font-weight: 600; } .fail { color: #DC2626; font-weight: 600; }
+  .muted { color: #64748B; }
+  #summary { font-size: 16px; margin: 12px 0; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>BSKO — สต๊อกวัสดุแพ็ก (ชีต Stock / Stock_Log)</h1>
+  <div class="muted">รันโค้ด backend-dispatch/Dispatch.gs ตัวจริงบน in-memory Google Sheets shim — ไม่แตะชีตจริง</div>
+  <div id="summary">Running…</div>
+  <div id="out"></div>
+</div>
+<script src="gas-shim.js"></script>
+<script>window.DISPATCH_SRC = '../backend-dispatch/Dispatch.gs';</script>
+<script src="dispatch-local.js"></script>
+<script>
+(async function () {
+  var out = document.getElementById('out'), pass = 0, fail = 0, t0 = Date.now();
+  function row(name, ok, detail) {
+    if (ok) pass++; else fail++;
+    var d = document.createElement('div'); d.className = 'row';
+    d.innerHTML = '<div><span class="' + (ok ? 'pass' : 'fail') + '">' + (ok ? 'PASS' : 'FAIL') + '</span> ' + name + '</div><div class="muted">' + String(detail || '').replace(/</g, '&lt;') + '</div>';
+    out.appendChild(d);
+  }
+  async function t(name, fn) { try { var r = await fn(); row(name, r !== false && !(r && r.fail), r && r.detail || r); } catch (e) { row(name, false, e.message); } }
+  var DL = window.DispatchLocal;
+  function call(tok, a, p) { return DL.call(tok, a, p).then(function (r) { if (!r.ok) { var e = new Error(r.error); e.code = r.code; throw e; } return r.data; }); }
+  async function fails(p, re) { try { await p; return { fail: true, detail: 'ควรถูกปฏิเสธ แต่สำเร็จ' }; } catch (e) { return re.test(e.message) ? { detail: e.message } : { fail: true, detail: 'ข้อความไม่ตรง: ' + e.message }; } }
+  var packer, stock, packer2, items, bottle, empty;
+  try {
+    await DL.init();
+    packer = (await call(null, 'login', { employeeId: 'E003', pin: '333333' })).token;
+    packer2 = (await call(null, 'login', { employeeId: 'E004', pin: '444444' })).token;
+    stock = (await call(null, 'login', { employeeId: 'E002', pin: '222222' })).token;
+  } catch (e) { row('เตรียมข้อมูล', false, e.message); }
+  async function list(tok) { var L = await call(tok || packer, 'listStock', {}); items = L.items; bottle = items.filter(function (x) { return x.cat === 'ขวด' && x.size === '500 มล.'; })[0]; empty = items.filter(function (x) { return x.balance === 0; })[0]; return L; }
+  function bal(id) { return items.filter(function (x) { return x.id === id; })[0].balance; }
+
+  await t('S1: ทุกคนดูสต๊อกได้ · สถานะตาม Minimum (ปกติ / ต่ำกว่า Minimum / หมด)', async function () {
+    var L = await list();
+    var ok = L.items.length >= 8 && !L.canManage && L.low >= 1 && L.out >= 1 && empty && empty.state === 'OUT';
+    return { fail: !ok, detail: L.items.length + ' รายการ · ต่ำกว่า Minimum ' + L.low + ' · หมด ' + L.out };
+  });
+  await t('S2: พนักงานแพ็กตัดใช้ได้ · ยอดลดและมีประวัติ (ผู้ทำ เวลา ยอดก่อน/หลัง)', async function () {
+    var before = bottle.balance;
+    var r = await call(packer, 'useStock', { items: [{ id: bottle.id, qty: 5 }], note: 'test' });
+    var g = await call(packer, 'stockLog', { itemId: bottle.id });
+    var last = g.rows[0];
+    var ok = r.items[0].balance === before - 5 && last.type === 'ใช้' && last.qty === -5 && last.before === before && last.after === before - 5 && last.empName && last.at;
+    return { fail: !ok, detail: before + ' → ' + r.items[0].balance + ' · ' + last.empName + ' ' + last.at };
+  });
+  await t('S3: ตัดเกินยอดคงเหลือ → ถูกปฏิเสธ (ไม่ติดลบ)', async function () { await list(); return fails(call(packer, 'useStock', { items: [{ id: bottle.id, qty: bottle.balance + 1 }] }), /ไม่เกินยอดคงเหลือ/); });
+  await t('S4: ตัดของที่หมดแล้ว → ถูกปฏิเสธ', function () { return fails(call(packer, 'useStock', { items: [{ id: empty.id, qty: 1 }] }), /ไม่เกินยอดคงเหลือ/); });
+  await t('S5: หลายรายการ ถ้ามีรายการใดเกิน → ไม่บันทึกเลย (ทั้งหมดหรือไม่เลย)', async function () {
+    await list(); var b = bottle.balance;
+    var r = await fails(call(packer, 'useStock', { items: [{ id: bottle.id, qty: 1 }, { id: empty.id, qty: 1 }] }), /ไม่เกินยอดคงเหลือ/);
+    await list(); if (bal(bottle.id) !== b) return { fail: true, detail: 'ยอดเปลี่ยน ' + b + ' → ' + bal(bottle.id) };
+    return r;
+  });
+  await t('S6: จำนวน 0 / ติดลบ / ไม่ใช่ตัวเลข → ถูกปฏิเสธ', async function () {
+    for (var q of [0, -3, 'abc']) { var r = await fails(call(packer, 'useStock', { items: [{ id: bottle.id, qty: q }] }), /จำนวน/); if (r.fail) return r; }
+    return { detail: '0, -3, abc ถูกปฏิเสธทั้งหมด' };
+  });
+  await t('S7: กดบันทึกซ้ำ (requestId เดียวกัน) → บันทึกครั้งเดียว', async function () {
+    await list(); var b = bottle.balance, rid = 'dup-' + Date.now();
+    var a = await call(packer, 'useStock', { items: [{ id: bottle.id, qty: 2 }], requestId: rid });
+    var c = await call(packer, 'useStock', { items: [{ id: bottle.id, qty: 2 }], requestId: rid });
+    await list();
+    return { fail: !(a.batchId === c.batchId && bal(bottle.id) === b - 2), detail: b + ' → ' + bal(bottle.id) + ' (ตัด 2 ครั้งเดียว)' };
+  });
+  await t('S8: สองคนตัดพร้อมกันจนเกินยอด → สำเร็จคนเดียว ยอดไม่ติดลบ', async function () {
+    var n = await call(stock, 'saveStockItem', { cat: 'ซอง', name: 'ซองทดสอบพร้อมกัน', size: 'A5', opening: 10 });
+    var r = await Promise.all([call(packer, 'useStock', { items: [{ id: n.id, qty: 7 }] }).then(function () { return 'ok'; }, function (e) { return e.message; }),
+      call(packer2, 'useStock', { items: [{ id: n.id, qty: 7 }] }).then(function () { return 'ok'; }, function (e) { return e.message; })]);
+    await list(); var okN = r.filter(function (x) { return x === 'ok'; }).length;
+    return { fail: !(okN === 1 && bal(n.id) === 3), detail: r.join(' | ') + ' · คงเหลือ ' + bal(n.id) };
+  });
+  await t('S9: พนักงานแพ็ก รับเข้า / เพิ่มรายการ / ปรับยอด ไม่ได้', async function () {
+    for (var x of [['receiveStock', { items: [{ id: bottle.id, qty: 1 }] }], ['saveStockItem', { cat: 'ซอง', name: 'xx', opening: 1 }], ['adjustStock', { id: bottle.id, counted: 1, reason: 'x', pin: '333333' }]]) {
+      var r = await fails(call(packer, x[0], x[1]), /เฉพาะผู้ดูแล/); if (r.fail) return r;
+    }
+    return { detail: 'ถูกปฏิเสธทั้ง 3 คำสั่ง' };
+  });
+  await t('S10: พนักงานสต๊อกรับเข้าได้ · ยอดเพิ่ม · ประวัติ "รับเข้า"', async function () {
+    await list(); var b = bottle.balance;
+    var r = await call(stock, 'receiveStock', { items: [{ id: bottle.id, qty: 100 }], note: 'PO-1' });
+    var g = await call(stock, 'stockLog', { itemId: bottle.id });
+    return { fail: !(r.items[0].balance === b + 100 && g.rows[0].type === 'รับเข้า' && g.rows[0].qty === 100), detail: b + ' → ' + r.items[0].balance };
+  });
+  await t('S11: ปรับยอดต้องมีเหตุผลและ PIN ถูกต้อง · บันทึกส่วนต่าง', async function () {
+    var r1 = await fails(call(stock, 'adjustStock', { id: bottle.id, counted: 50, reason: 'นับจริง' }), /PIN/); if (r1.fail) return r1;
+    var r2 = await fails(call(stock, 'adjustStock', { id: bottle.id, counted: 50, reason: '', pin: '222222' }), /เหตุผล/); if (r2.fail) return r2;
+    var r3 = await fails(call(stock, 'adjustStock', { id: bottle.id, counted: 50, reason: 'x', pin: '000000' }), /PIN/); if (r3.fail) return r3;
+    await list(); var b = bottle.balance;
+    var a = await call(stock, 'adjustStock', { id: bottle.id, counted: 50, reason: 'นับจริงสิ้นเดือน', pin: '222222' });
+    var g = await call(stock, 'stockLog', { itemId: bottle.id });
+    return { fail: !(a.balance === 50 && g.rows[0].type === 'ปรับยอด' && g.rows[0].qty === 50 - b && g.rows[0].note === 'นับจริงสิ้นเดือน'), detail: b + ' → 50 · ส่วนต่าง ' + g.rows[0].qty };
+  });
+  await t('S12: เพิ่มรายการ — กล่องต้องระบุขนาด · ห้ามซ้ำ · ยอดตั้งต้นมีประวัติ', async function () {
+    var r1 = await fails(call(stock, 'saveStockItem', { cat: 'กล่อง', name: 'กล่องทดสอบ', opening: 5 }), /ต้องระบุขนาด/); if (r1.fail) return r1;
+    var n = await call(stock, 'saveStockItem', { cat: 'กล่อง', name: 'กล่องทดสอบ', size: 'เบอร์ Z', unit: 'ใบ', opening: 5, min: 2 });
+    var r2 = await fails(call(stock, 'saveStockItem', { cat: 'กล่อง', name: 'กล่องทดสอบ', size: 'เบอร์ Z', opening: 1 }), /อยู่แล้ว/); if (r2.fail) return r2;
+    var g = await call(stock, 'stockLog', { itemId: n.id });
+    return { fail: !(n.balance === 5 && g.rows[0].type === 'ยอดตั้งต้น' && g.rows[0].after === 5), detail: n.name + ' · ' + n.size + ' = ' + n.balance };
+  });
+  await t('S13: แก้ไขรายการเปลี่ยนยอดคงเหลือไม่ได้ · Minimum เปลี่ยนแล้วมีประวัติ', async function () {
+    await list(); var b = bottle.balance;
+    var e = await call(stock, 'saveStockItem', { id: bottle.id, cat: 'ขวด', name: bottle.name, size: bottle.size, unit: bottle.unit, min: 999, balance: 123456 });
+    var g = await call(stock, 'stockLog', { itemId: bottle.id });
+    return { fail: !(e.balance === b && e.min === 999 && e.state === 'LOW' && g.rows[0].type === 'แก้ไขรายการ' && /Minimum/.test(g.rows[0].note)), detail: 'ยอด ' + e.balance + ' (เดิม ' + b + ') · ' + g.rows[0].note };
+  });
+  await t('S14: ยกเลิกการตัดใช้ = เพิ่มแถวคืนยอด (ไม่แก้แถวเดิม) · ต้องมีเหตุผล+PIN · ยกเลิกซ้ำไม่ได้', async function () {
+    await list(); var b = bottle.balance;
+    var u = await call(packer, 'useStock', { items: [{ id: bottle.id, qty: 4 }] });
+    var g = await call(packer, 'stockLog', { itemId: bottle.id }); var row0 = g.rows[0];
+    var other = await fails(call(packer2, 'undoStockUse', { id: row0.id, reason: 'x', pin: '444444' }), /เฉพาะรายการของคุณ/); if (other.fail) return other;
+    var r1 = await fails(call(packer, 'undoStockUse', { id: row0.id, reason: '', pin: '333333' }), /เหตุผล/); if (r1.fail) return r1;
+    var x = await call(packer, 'undoStockUse', { id: row0.id, reason: 'หยิบเกิน', pin: '333333' });
+    var r2 = await fails(call(packer, 'undoStockUse', { id: row0.id, reason: 'ซ้ำ', pin: '333333' }), /ถูกยกเลิกไปแล้ว/); if (r2.fail) return r2;
+    var g2 = await call(packer, 'stockLog', { itemId: bottle.id });
+    var orig = g2.rows.filter(function (r) { return r.id === row0.id; })[0];
+    return { fail: !(x.balance === b && g2.rows[0].type === 'ยกเลิกการใช้' && g2.rows[0].ref === row0.id && orig.qty === -4 && orig.undone), detail: b + ' → ' + (b - 4) + ' → ' + x.balance + ' · แถวเดิมยังอยู่ (−4) และถูกทำเครื่องหมายยกเลิก' };
+  });
+  await t('S15: แก้ตัวเลขในชีต Stock โดยตรง → ระบบแจ้ง "ยอดไม่ตรงกับประวัติ"', async function () {
+    var sh = SpreadsheetApp.openById(DL.scope().SPREADSHEET_ID).getSheetByName('Stock'), v = sh.getDataRange().getValues(), h = v[0];
+    var ri = v.findIndex(function (x) { return x[0] === bottle.id; }), col = h.indexOf('Balance') + 1, keep = v[ri][col - 1];
+    sh.getRange(ri + 1, col).setValue('77777');
+    var L = await list(); var it = L.items.filter(function (x) { return x.id === bottle.id; })[0];
+    sh.getRange(ri + 1, col).setValue(keep);
+    var L2 = await list(); var it2 = L2.items.filter(function (x) { return x.id === bottle.id; })[0];
+    return { fail: !(it.mismatch !== undefined && it2.mismatch === undefined), detail: 'ชีต 77777 · ประวัติ ' + it.mismatch + ' → แจ้งเตือน · คืนค่าแล้วไม่แจ้ง' };
+  });
+  await t('S16: ประวัติเดิมไม่ถูกแก้ — จำนวนแถว Stock_Log เพิ่มขึ้นอย่างเดียว', async function () {
+    var sh = SpreadsheetApp.openById(DL.scope().SPREADSHEET_ID).getSheetByName('Stock_Log');
+    var before = sh.getDataRange().getValues().map(function (r) { return r.join('|'); });
+    await call(packer, 'useStock', { items: [{ id: bottle.id, qty: 1 }] });
+    var after = sh.getDataRange().getValues().map(function (r) { return r.join('|'); });
+    var same = before.every(function (r, i) { return after[i] === r; });
+    return { fail: !(same && after.length === before.length + 1), detail: (before.length - 1) + ' → ' + (after.length - 1) + ' แถว · แถวเดิมไม่เปลี่ยน' };
+  });
+
+  document.getElementById('summary').innerHTML = '<span class="' + (fail ? 'fail' : 'pass') + '">ผ่าน ' + pass + '/' + (pass + fail) + '</span> <span class="muted">· ' + (Date.now() - t0) + ' ms</span>';
+})();
+</script>
+</body>
+</html>

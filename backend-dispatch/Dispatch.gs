@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.10-bsko11';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.11-bsko12';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -85,6 +85,12 @@ const SCHEMA = {
   Usage_Log: ['UsageId', 'BatchId', 'CreatedAt', 'EmployeeId', 'EmployeeName', 'Company', 'TaskId', 'CustomerName',
     'ProductCode', 'ProductName', 'Lot', 'Qty', 'Unit', 'Note', 'Status', 'CheckedBy', 'CheckedAt', 'CheckNote',
     'VoidBy', 'VoidAt', 'VoidReason', 'Kind'],
+  // สต๊อกวัสดุแพ็ก (สติ๊กเกอร์ ขวด ฝา ซอง กล่อง …) — 1 แถว = 1 รายการ · Balance เปลี่ยนผ่านระบบเท่านั้น (ทุกครั้งมีแถวใน Stock_Log)
+  Stock: ['ItemId', 'Category', 'Name', 'Size', 'Unit', 'Balance', 'MinStock', 'Active', 'Note',
+    'CreatedAt', 'CreatedBy', 'UpdatedAt', 'UpdatedBy'],
+  // ความเคลื่อนไหวสต๊อกวัสดุแพ็ก — เพิ่มแถวอย่างเดียว ไม่แก้/ไม่ลบแถวเดิม · Qty มีเครื่องหมาย (− ใช้ / + รับเข้า) · Before/After = ยอดก่อน/หลัง
+  Stock_Log: ['LogId', 'BatchId', 'Timestamp', 'EmployeeId', 'EmployeeName', 'Type', 'ItemId', 'Category', 'ItemName',
+    'Size', 'Unit', 'Qty', 'Before', 'After', 'TaskId', 'RefLogId', 'Note'],
   // ข้อผิดพลาดจากหน้าเว็บ (ช่วยหาสาเหตุเมื่อเปิดระบบไม่ได้)
   Client_Log: ['Timestamp', 'Version', 'Stage', 'Message', 'Detail', 'UserAgent'],
   // เครื่องที่เปิดรับแจ้งเตือน (Web Push) — 1 แถว = 1 เบราว์เซอร์/มือถือ
@@ -198,6 +204,13 @@ const ACTIONS = {
   salesJobs: salesJobs_,
   checkUsage: checkUsage_,
   voidUsage: voidUsage_,
+  listStock: listStock_,
+  stockLog: stockLog_,
+  useStock: useStock_,
+  receiveStock: receiveStock_,
+  adjustStock: adjustStock_,
+  saveStockItem: saveStockItem_,
+  undoStockUse: undoStockUse_,
   pushKey: pushKey_,
   pushSubscribe: pushSubscribe_,
   pushUnsubscribe: pushUnsubscribe_,
@@ -2284,6 +2297,269 @@ function voidUsage_(user, p) {
     save_(t, u);
     if (s_(u.TaskId)) log_(s_(u.TaskId), user, 'ลบบันทึกการใช้สินค้า', '', '', null, s_(u.ProductCode) + ' ' + s_(u.ProductName) + ' × ' + s_(u.Qty) + ' ' + s_(u.Unit) + '\nเหตุผล: ' + reason);
     return usageOut_(u, user);
+  });
+}
+
+/* ============================== สต๊อกวัสดุแพ็ก (ชีต Stock / Stock_Log) ==============================
+ * ทุกคนที่มีบัญชี: ดูสต๊อก · บันทึกตัดใช้ (ตัดได้ไม่เกินยอดคงเหลือ — ไม่ติดลบ)
+ * ผู้ดูแล / หัวหน้างาน / พนักงานสต๊อก: เพิ่ม/แก้รายการ · ตั้ง Minimum · รับเข้า · ปรับยอดตามนับจริง (ต้องมีเหตุผล + PIN)
+ * ยอดคงเหลือเปลี่ยนภายใน Lock เท่านั้น และทุกครั้งเพิ่มแถวใน Stock_Log (ผู้ทำ เวลา ยอดก่อน/หลัง) — ไม่แก้/ไม่ลบประวัติเดิม
+ * ยกเลิกการตัดใช้ = เพิ่มแถว "ยกเลิกการใช้" คืนยอด (อ้างอิงแถวเดิมใน RefLogId) */
+const STOCK_CATS = ['สติ๊กเกอร์เมล็ดพันธุ์', 'สติ๊กเกอร์ขวดไบโอ', 'ฝาขวด', 'ขวด', 'ซอง', 'กล่อง', 'อื่น ๆ'];
+const STOCK_SIZE_REQUIRED = { 'กล่อง': 1 };
+const STOCK_T = { USE: 'ใช้', IN: 'รับเข้า', ADJ: 'ปรับยอด', OPEN: 'ยอดตั้งต้น', UNDO: 'ยกเลิกการใช้', EDIT: 'แก้ไขรายการ' };
+const STOCK_MAX_ITEMS = 30;
+/** อ่านตัวเลขจากเซลล์ — toCell_ ใส่ ' นำหน้าค่าติดลบ (กันสูตร) จึงตัดออกก่อนแปลง */
+function numCell_(v) { const n = Number(String(v == null ? '' : v).replace(/^'/, '').replace(/,/g, '')); return isFinite(n) ? n : 0; }
+
+function stockRows_() {
+  if (!hasSheet_('Stock')) return [];
+  return table_('Stock').rows.filter(function (r) { return s_(r.ItemId); });
+}
+function stockLogRows_() {
+  if (!hasSheet_('Stock_Log')) return [];
+  return table_('Stock_Log').rows.filter(function (r) { return s_(r.LogId); });
+}
+function r3_(n) { return Math.round(n * 1000) / 1000; }
+/** จำนวน ≥ 0 (ยอดตั้งต้น / นับจริง / Minimum) */
+function cleanNonNeg_(v, label) {
+  const t = String(v == null ? '' : v).replace(/,/g, '').trim();
+  const n = t === '' ? 0 : Number(t);
+  if (!isFinite(n) || n < 0) throw err_(label + 'ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป');
+  if (n > 1e8) throw err_(label + 'มากเกินไป');
+  return r3_(n);
+}
+function stockState_(bal, min) { return bal <= 0 ? 'OUT' : (min > 0 && bal <= min) ? 'LOW' : 'OK'; }
+function stockOut_(r) {
+  const bal = numCell_(r.Balance), min = numCell_(r.MinStock);
+  return {
+    id: s_(r.ItemId), cat: s_(r.Category), name: s_(r.Name), size: s_(r.Size), unit: s_(r.Unit) || 'ชิ้น',
+    balance: bal, min: min, active: s_(r.Active).toUpperCase() !== 'FALSE', note: s_(r.Note),
+    state: stockState_(bal, min), updatedAt: s_(r.UpdatedAt), updatedBy: s_(r.UpdatedBy)
+  };
+}
+function stockLabel_(r) { return s_(r.Name) + (s_(r.Size) ? ' · ' + s_(r.Size) : ''); }
+
+/** รายการสต๊อกวัสดุแพ็ก — ทุกคนดูได้ · ผู้ดูแลเห็นรายการที่ปิดใช้งานด้วย */
+function listStock_(user) {
+  const mgr = isMgr_(user);
+  // ตรวจย้อนหลัง: ยอดในชีต Stock ต้องเท่ากับ "ยอดหลัง" ของประวัติล่าสุด — ไม่ตรง = มีคนแก้ตัวเลขในชีตโดยตรง
+  const lastAfter = {};
+  stockLogRows_().forEach(function (r) { lastAfter[s_(r.ItemId)] = numCell_(r.After); });
+  const items = stockRows_().map(function (r) {
+    const o = stockOut_(r), exp = lastAfter[o.id];
+    if (exp !== undefined && Math.abs(exp - o.balance) > 1e-9) o.mismatch = exp;
+    return o;
+  }).filter(function (x) { return mgr || x.active; })
+    .sort(function (a, b) {
+      const ca = STOCK_CATS.indexOf(a.cat), cb = STOCK_CATS.indexOf(b.cat);
+      return (ca < 0 ? 99 : ca) - (cb < 0 ? 99 : cb) || (a.name < b.name ? -1 : a.name > b.name ? 1 : (a.size < b.size ? -1 : 1));
+    });
+  const act = items.filter(function (x) { return x.active; });
+  return {
+    items: items, cats: STOCK_CATS, sizeRequired: Object.keys(STOCK_SIZE_REQUIRED), types: STOCK_T, canManage: mgr,
+    low: act.filter(function (x) { return x.state === 'LOW'; }).length,
+    out: act.filter(function (x) { return x.state === 'OUT'; }).length
+  };
+}
+
+/** ความเคลื่อนไหวสต๊อกวัสดุแพ็ก — ทุกคนดูได้ (ตรวจสอบย้อนหลังร่วมกัน) */
+function stockLog_(user, f) {
+  f = f || {};
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(f.dateFrom || '') ? f.dateFrom : daysAgo_(29);
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(f.dateTo || '') ? f.dateTo : today_();
+  const q = String(f.q || '').trim().toLowerCase();
+  const all = stockLogRows_();
+  const undone = {};
+  all.forEach(function (r) { if (s_(r.Type) === STOCK_T.UNDO && s_(r.RefLogId)) undone[s_(r.RefLogId)] = r; });
+  const mgr = isMgr_(user), today = today_();
+  const rows = all.filter(function (r) {
+    const d = s_(r.Timestamp).slice(0, 10);
+    if (d < from || d > to) return false;
+    if (f.itemId && s_(r.ItemId) !== f.itemId) return false;
+    if (f.type && s_(r.Type) !== f.type) return false;
+    if (f.employeeId && s_(r.EmployeeId) !== f.employeeId) return false;
+    if (q && [r.ItemName, r.Size, r.Category, r.EmployeeName, r.Note, r.TaskId].map(s_).join('\n').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).map(function (r) {
+    const id = s_(r.LogId), u = undone[id];
+    const isUse = s_(r.Type) === STOCK_T.USE;
+    return {
+      id: id, batchId: s_(r.BatchId), at: s_(r.Timestamp), empId: s_(r.EmployeeId), empName: s_(r.EmployeeName), type: s_(r.Type),
+      itemId: s_(r.ItemId), cat: s_(r.Category), name: s_(r.ItemName), size: s_(r.Size), unit: s_(r.Unit),
+      qty: numCell_(r.Qty), before: numCell_(r.Before), after: numCell_(r.After),
+      taskId: s_(r.TaskId), ref: s_(r.RefLogId), note: s_(r.Note),
+      undone: u ? { by: s_(u.EmployeeName), at: s_(u.Timestamp), note: s_(u.Note) } : null,
+      canUndo: isUse && !u && (mgr || (s_(r.EmployeeId) === user.id && s_(r.Timestamp).slice(0, 10) === today))
+    };
+  }).reverse().sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });   // เวลาเดียวกัน → แถวล่างสุดในชีต (ล่าสุด) ก่อน (sort แบบคงลำดับ)
+  const people = {};
+  all.forEach(function (r) { if (s_(r.EmployeeId)) people[s_(r.EmployeeId)] = s_(r.EmployeeName); });
+  return {
+    dateFrom: from, dateTo: to, matched: rows.length, rows: rows.slice(0, 1000), types: STOCK_T,
+    employees: Object.keys(people).map(function (id) { return { id: id, name: people[id] }; })
+  };
+}
+
+/** รายการ [{id, qty}] → รวมรายการซ้ำ · ตรวจจำนวน (> 0) */
+function stockLines_(p) {
+  const raw = Array.isArray(p.items) ? p.items : [];
+  if (!raw.length) throw err_('กรุณาเลือกรายการอย่างน้อย 1 รายการ');
+  if (raw.length > STOCK_MAX_ITEMS) throw err_('บันทึกได้ครั้งละไม่เกิน ' + STOCK_MAX_ITEMS + ' รายการ');
+  const by = {}, order = [];
+  raw.forEach(function (it, i) {
+    const id = String(it && it.id || '').trim();
+    if (!id) throw err_('รายการที่ ' + (i + 1) + ': กรุณาเลือกรายการ');
+    let q;
+    try { q = cleanQty_(it.qty); } catch (e) { throw err_('รายการที่ ' + (i + 1) + ': ' + e.message); }
+    if (!by[id]) { by[id] = 0; order.push(id); }
+    by[id] = r3_(by[id] + q);
+  });
+  return order.map(function (id) { return { id: id, qty: by[id] }; });
+}
+function stockLogRow_(user, batch, now, type, r, qty, before, after, extra) {
+  extra = extra || {};
+  return {
+    LogId: batch + '-' + (extra.i || 1), BatchId: batch, Timestamp: now, EmployeeId: user.id, EmployeeName: user.name, Type: type,
+    ItemId: s_(r.ItemId), Category: s_(r.Category), ItemName: s_(r.Name), Size: s_(r.Size), Unit: s_(r.Unit) || 'ชิ้น',
+    Qty: qty, Before: before, After: after, TaskId: extra.taskId || '', RefLogId: extra.ref || '', Note: extra.note || ''
+  };
+}
+/** ตัด/รับเข้าหลายรายการแบบ "ทั้งหมดหรือไม่เลย" ภายใน Lock — sign −1 = ใช้ · +1 = รับเข้า */
+function stockMove_(user, p, sign) {
+  const lines = stockLines_(p);
+  const note = String(p.note || '').trim().slice(0, 300);
+  const taskId = sign < 0 ? String(p.taskId || '').trim() : '';
+  return withLock_(function () {
+    return once_(user, p, function () {
+      if (taskId) {
+        const tr = findTask_(table_('Tasks'), taskId);
+        if (s_(tr.Status) === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
+      }
+      ensureSheet_('Stock'); ensureSheet_('Stock_Log');
+      const t = table_('Stock');
+      const plan = lines.map(function (ln) {
+        const r = t.rows.filter(function (x) { return s_(x.ItemId) === ln.id; })[0];
+        if (!r) throw err_('ไม่พบรายการวัสดุนี้ (อาจถูกลบออกจากชีต) — กรุณาโหลดใหม่');
+        if (s_(r.Active).toUpperCase() === 'FALSE') throw err_(stockLabel_(r) + ' ถูกปิดใช้งานแล้ว');
+        const before = numCell_(r.Balance), after = r3_(before + sign * ln.qty);
+        if (after < 0) throw err_(stockLabel_(r) + ' คงเหลือ ' + before + ' ' + (s_(r.Unit) || 'ชิ้น') + ' — ตัดได้ไม่เกินยอดคงเหลือ', 'INSUFFICIENT');
+        return { r: r, qty: ln.qty, before: before, after: after };
+      });
+      const batch = newId_(sign < 0 ? 'SU' : 'SI'), now = now_();
+      const logs = plan.map(function (x, i) {
+        x.r.Balance = x.after; x.r.UpdatedAt = now; x.r.UpdatedBy = user.name;
+        save_(t, x.r);
+        return stockLogRow_(user, batch, now, sign < 0 ? STOCK_T.USE : STOCK_T.IN, x.r, r3_(sign * x.qty), x.before, x.after, { i: i + 1, taskId: taskId, note: note });
+      });
+      appendMany_('Stock_Log', logs);
+      if (taskId) log_(taskId, user, 'บันทึกการใช้วัสดุแพ็ก', '', '', null, plan.map(function (x) { return stockLabel_(x.r) + ' × ' + x.qty + ' ' + (s_(x.r.Unit) || 'ชิ้น'); }).join('\n'));
+      return { batchId: batch, count: logs.length, items: plan.map(function (x) { return stockOut_(x.r); }) };
+    });
+  });
+}
+/** บันทึกตัดใช้ — ทุกคนที่เข้าสู่ระบบ */
+function useStock_(user, p) { return stockMove_(user, p, -1); }
+/** รับเข้า — ผู้ดูแล / หัวหน้างาน / พนักงานสต๊อก */
+function receiveStock_(user, p) { requireMgr_(user); return stockMove_(user, p, 1); }
+
+/** ปรับยอดตามนับจริง — ต้องมีเหตุผลและ PIN ของผู้ปรับ (บันทึกส่วนต่างใน Stock_Log) */
+function adjustStock_(user, p) {
+  requireMgr_(user);
+  const counted = cleanNonNeg_(p.counted, 'ยอดนับจริง');
+  const reason = String(p.reason || '').trim().slice(0, 300);
+  if (!reason) throw err_('กรุณาระบุเหตุผลการปรับยอด');
+  checkEmpPin_(user.id, p.pin);
+  return withLock_(function () {
+    return once_(user, p, function () {
+      ensureSheet_('Stock'); ensureSheet_('Stock_Log');
+      const t = table_('Stock');
+      const r = t.rows.filter(function (x) { return s_(x.ItemId) === String(p.id || ''); })[0];
+      if (!r) throw err_('ไม่พบรายการวัสดุนี้');
+      const before = numCell_(r.Balance);
+      if (counted === before) throw err_('ยอดนับจริงตรงกับยอดในระบบแล้ว ไม่ต้องปรับ');
+      const now = now_();
+      r.Balance = counted; r.UpdatedAt = now; r.UpdatedBy = user.name;
+      save_(t, r);
+      appendMany_('Stock_Log', [stockLogRow_(user, newId_('SA'), now, STOCK_T.ADJ, r, r3_(counted - before), before, counted, { note: reason })]);
+      return stockOut_(r);
+    });
+  });
+}
+
+/** เพิ่ม / แก้ไขรายการ (หมวด ชื่อ ขนาด หน่วย Minimum เปิด-ปิดใช้งาน) — แก้ยอดคงเหลือที่นี่ไม่ได้ */
+function saveStockItem_(user, p) {
+  requireMgr_(user);
+  const cat = String(p.cat || '').trim();
+  if (STOCK_CATS.indexOf(cat) < 0) throw err_('กรุณาเลือกหมวด');
+  const name = String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (name.length < 2) throw err_('กรุณาระบุชื่อรายการ');
+  const size = String(p.size || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (STOCK_SIZE_REQUIRED[cat] && !size) throw err_(cat + ' ต้องระบุขนาด');
+  const unit = String(p.unit || '').trim().slice(0, 20) || 'ชิ้น';
+  const min = cleanNonNeg_(p.min, 'Minimum stock ');
+  const note = String(p.note || '').trim().slice(0, 300);
+  const active = p.active === false || String(p.active).toUpperCase() === 'FALSE' ? 'FALSE' : 'TRUE';
+  return withLock_(function () {
+    return once_(user, p, function () {
+      ensureSheet_('Stock'); ensureSheet_('Stock_Log');
+      const t = table_('Stock');
+      const key = (cat + '|' + name + '|' + size).toLowerCase();
+      const dup = t.rows.filter(function (x) {
+        return s_(x.ItemId) && s_(x.ItemId) !== String(p.id || '') && s_(x.Active).toUpperCase() !== 'FALSE' &&
+          (s_(x.Category) + '|' + s_(x.Name) + '|' + s_(x.Size)).toLowerCase() === key;
+      })[0];
+      if (dup && active === 'TRUE') throw err_('มีรายการ ' + stockLabel_(dup) + ' ในหมวด' + cat + ' อยู่แล้ว');
+      const now = now_();
+      if (p.id) {
+        const r = t.rows.filter(function (x) { return s_(x.ItemId) === String(p.id); })[0];
+        if (!r) throw err_('ไม่พบรายการวัสดุนี้');
+        const was = { Category: s_(r.Category), Name: s_(r.Name), Size: s_(r.Size), Unit: s_(r.Unit), MinStock: String(numCell_(r.MinStock)), Active: s_(r.Active).toUpperCase() === 'FALSE' ? 'FALSE' : 'TRUE', Note: s_(r.Note) };
+        const nw = { Category: cat, Name: name, Size: size, Unit: unit, MinStock: String(min), Active: active, Note: note };
+        const lab = { Category: 'หมวด', Name: 'ชื่อ', Size: 'ขนาด', Unit: 'หน่วย', MinStock: 'Minimum', Active: 'ใช้งาน', Note: 'หมายเหตุ' };
+        const diff = Object.keys(nw).filter(function (k) { return was[k] !== nw[k]; }).map(function (k) { return lab[k] + ': ' + (was[k] || '–') + ' → ' + (nw[k] || '–'); });
+        if (!diff.length) return stockOut_(r);
+        Object.keys(nw).forEach(function (k) { r[k] = nw[k]; });
+        r.UpdatedAt = now; r.UpdatedBy = user.name;
+        save_(t, r);
+        const bal = numCell_(r.Balance);
+        appendMany_('Stock_Log', [stockLogRow_(user, newId_('SE'), now, STOCK_T.EDIT, r, 0, bal, bal, { note: diff.join(' · ').slice(0, 500) })]);
+        return stockOut_(r);
+      }
+      const opening = cleanNonNeg_(p.opening, 'ยอดตั้งต้น');
+      const row = {
+        ItemId: newId_('S'), Category: cat, Name: name, Size: size, Unit: unit, Balance: opening, MinStock: min, Active: active, Note: note,
+        CreatedAt: now, CreatedBy: user.name, UpdatedAt: now, UpdatedBy: user.name
+      };
+      appendMany_('Stock', [row]);
+      appendMany_('Stock_Log', [stockLogRow_(user, newId_('SO'), now, STOCK_T.OPEN, row, opening, 0, opening, { note: 'เพิ่มรายการใหม่' })]);
+      return stockOut_(row);
+    });
+  });
+}
+
+/** ยกเลิกการตัดใช้ (คืนยอด) — เจ้าของรายการภายในวันเดียวกัน หรือผู้ดูแล · ต้องมีเหตุผลและ PIN */
+function undoStockUse_(user, p) {
+  const reason = String(p.reason || '').trim().slice(0, 300);
+  if (!reason) throw err_('กรุณาระบุเหตุผลการยกเลิก');
+  checkEmpPin_(user.id, p.pin);
+  return withLock_(function () {
+    ensureSheet_('Stock'); ensureSheet_('Stock_Log');
+    const logs = stockLogRows_();
+    const src = logs.filter(function (r) { return s_(r.LogId) === String(p.id || ''); })[0];
+    if (!src || s_(src.Type) !== STOCK_T.USE) throw err_('ไม่พบรายการตัดใช้นี้');
+    if (logs.some(function (r) { return s_(r.Type) === STOCK_T.UNDO && s_(r.RefLogId) === s_(src.LogId); })) throw err_('รายการนี้ถูกยกเลิกไปแล้ว');
+    const own = s_(src.EmployeeId) === user.id && s_(src.Timestamp).slice(0, 10) === today_();
+    if (!isMgr_(user) && !own) throw err_('ยกเลิกได้เฉพาะรายการของคุณที่บันทึกวันนี้ — รายการอื่นให้พนักงานสต๊อกหรือผู้ดูแลยกเลิก');
+    const t = table_('Stock');
+    const r = t.rows.filter(function (x) { return s_(x.ItemId) === s_(src.ItemId); })[0];
+    if (!r) throw err_('ไม่พบรายการวัสดุนี้ในชีต Stock');
+    const back = Math.abs(numCell_(src.Qty)), before = numCell_(r.Balance), after = r3_(before + back), now = now_();
+    r.Balance = after; r.UpdatedAt = now; r.UpdatedBy = user.name;
+    save_(t, r);
+    appendMany_('Stock_Log', [stockLogRow_(user, newId_('SX'), now, STOCK_T.UNDO, r, back, before, after, { ref: s_(src.LogId), taskId: s_(src.TaskId), note: reason })]);
+    if (s_(src.TaskId)) log_(s_(src.TaskId), user, 'ยกเลิกการใช้วัสดุแพ็ก', '', '', null, stockLabel_(r) + ' × ' + back + '\nเหตุผล: ' + reason);
+    return stockOut_(r);
   });
 }
 

@@ -118,17 +118,28 @@
     S.acceptTask_(p4, { taskId: t5 });
     S.approveException_(admin, { taskId: t5, reason: 'ทดสอบ: ลูกค้ารับเองที่หน้าร้าน' });
     S.updateStatus_(p4, { taskId: t5, status: S.ST.PACKED });
+    // สต๊อกวัสดุแพ็กตัวอย่าง (ชีต Stock) — มีทั้งยอดปกติ ใกล้หมด และหมด
+    var mkS = function (cat, name, size, unit, opening, min) { return S.saveStockItem_(admin, { cat: cat, name: name, size: size, unit: unit, opening: opening, min: min }).id; };
+    var sSeed = mkS('สติ๊กเกอร์เมล็ดพันธุ์', 'สติ๊กเกอร์ฉลากซอง BSI', '5 × 3 ซม.', 'ดวง', 2400, 500);
+    mkS('สติ๊กเกอร์ขวดไบโอ', 'สติ๊กเกอร์ขวด OBI-Max', '1 ลิตร', 'ดวง', 180, 200);
+    mkS('ฝาขวด', 'ฝาขวดเกลียว สีขาว', '28 มม.', 'ชิ้น', 650, 300);
+    var sBottle = mkS('ขวด', 'ขวด HDPE', '500 มล.', 'ใบ', 320, 100);
+    mkS('ขวด', 'ขวด HDPE', '1 ลิตร', 'ใบ', 0, 50);
+    mkS('ซอง', 'ซองฟอยล์ซิปล็อก', '10 × 15 ซม.', 'ซอง', 1200, 400);
+    mkS('กล่อง', 'กล่องลูกฟูก', 'เบอร์ A (14 × 20 × 6 ซม.)', 'ใบ', 85, 40);
+    mkS('กล่อง', 'กล่องลูกฟูก', 'เบอร์ C (20 × 30 × 11 ซม.)', 'ใบ', 36, 40);
+    S.useStock_(p3, { taskId: t3, items: [{ id: sSeed, qty: 3 }, { id: sBottle, qty: 2 }], note: 'แพ็กงานแตงโม' });
   }
 
   function init() {
     if (ready) return ready;
-    ready = fetch('backend-dispatch/Dispatch.gs?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+    ready = fetch((global.DISPATCH_SRC || 'backend-dispatch/Dispatch.gs') + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('โหลด backend-dispatch/Dispatch.gs ไม่ได้ (' + r.status + ')');
       return r.text();
     }).then(function (src) {
       var names = Object.keys(env);
       var exportList = ['api', 'doPost', 'SPREADSHEET_ID', 'SCHEMA', 'DEFAULT_SETTINGS', 'ST', 'createTask_', 'acceptTask_', 'updateStatus_',
-        'approveException_', 'addUsage_', 'today_', 'daysAgo_', 'calendarPush_', 'calEventsOn_', 'calOccursOn_'];
+        'approveException_', 'addUsage_', 'saveStockItem_', 'useStock_', 'today_', 'daysAgo_', 'calendarPush_', 'calEventsOn_', 'calOccursOn_'];
       // eslint-disable-next-line no-new-func
       var factory = new Function(names.join(','), src + '\n;return {' + exportList.map(function (k) { return k + ':' + k; }).join(',') + '};');
       scope = factory.apply(null, names.map(function (k) { return env[k]; }));
