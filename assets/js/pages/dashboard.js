@@ -22,6 +22,22 @@
       (href ? '<a href="' + href + '">' + linkText + ' ' + I('chevronRight') + '</a>' : '') + '</div>';
   }
   function sum(a) { return a.reduce(function (s, x) { return s + x; }, 0); }
+  /** ช่องตัวเลข "วันนี้ในคลัง" · id ใช้เติมค่าภายหลัง (#idV ค่า, #idF คำอธิบาย) */
+  function tile(id, label, icon, tone, href, value, foot) {
+    return '<a class="card db-tile ' + (tone || '') + '" id="' + id + '" href="' + href + '">' +
+      '<span class="db-tile-ic">' + I(icon) + '</span><span class="db-tile-l">' + label + '</span>' +
+      '<b class="db-tile-v num" id="' + id + 'V">' + value + '</b><span class="db-tile-f" id="' + id + 'F">' + foot + '</span></a>';
+  }
+  function setTile(view, id, value, foot, tone) {
+    var el = U.$('#' + id, view); if (!el) return;
+    U.$('#' + id + 'V', el).innerHTML = value; U.$('#' + id + 'F', el).innerHTML = foot;
+    if (tone != null) el.className = 'card db-tile ' + tone;
+  }
+  var TH_DAY = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+  function longToday() {
+    var p = U.ymd().split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
+    return 'วัน' + TH_DAY[dt.getDay()] + 'ที่ ' + (+p[2]) + ' ' + ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][+p[1] - 1] + ' ' + (+p[0] + 543);
+  }
 
   var TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
   function monthLabel(ym) { var p = String(ym || '').split('-'); return p.length < 2 ? ym : TH_MONTH[+p[1] - 1] + ' ' + (+p[0] + 543); }
@@ -134,16 +150,39 @@
 
       var alertN = low.length + out.length;
       var TOP =
-        // หัวหน้า: แถวเดียวเสมอทุกบริษัท (ชื่อเต็มของบริษัทอยู่ที่ตัวเลือกด้านบนแล้ว)
-        '<div class="page-head db-head"><div><h1>ภาพรวม</h1><div class="sub">' + (co === 'ALL' ? 'ทุกบริษัท' : co) + ' · อัปเดต ' + U.time(snap.generatedAt) + ' น.</div></div>' +
+        // หัวหน้า: ศูนย์ภาพรวมคลังสินค้า — วันที่ · บริษัท · เวลาอัปเดต
+        '<div class="page-head db-head"><div><h1>ภาพรวมคลังสินค้า</h1><div class="sub">' + U.esc(longToday()) + ' · ' + (co === 'ALL' ? 'ทุกบริษัท' : co) + ' · อัปเดต ' + U.time(snap.generatedAt) + ' น.</div></div>' +
         '<div class="actions"><button class="btn sm" id="dbRefresh" aria-label="รีเฟรช">' + I('refresh') + '<span class="hide-s"> รีเฟรช</span></button>' +
         '<a class="btn sm primary hide-s" href="#/scanner">' + I('scan') + ' สแกน</a></div></div>' +
 
+        // วันนี้ในคลัง: ตัวเลขสำคัญของทุกระบบในแถวเดียว (สต๊อกแสดงทันที · งานแพ็ก/ความงอกเติมจากข้อมูลในเครื่องแล้วอัปเดตเบื้องหลัง)
+        sec('dashboard', 'วันนี้ในคลัง') +
+        '<div class="db-today">' +
+        tile('tIn', 'รับเข้าวันนี้', 'in', 'green', '#/transactions?type=IN&range=today', U.int(series.inCount[last]), 'รายการ · 30 วัน ' + U.int(sum(series.inCount))) +
+        tile('tOut', 'ตัดออกวันนี้', 'out', 'red', '#/transactions?type=OUT&range=today', U.int(series.outCount[last]), 'รายการ · 30 วัน ' + U.int(sum(series.outCount))) +
+        tile('tPack', 'งานแพ็กรอเริ่ม', 'clipboard', 'blue', '#/dispatch-tasks', '…', 'กำลังโหลด') +
+        tile('tDue', 'กำหนดส่ง 7 วัน', 'calendar', 'amber', '#/dispatch-tasks', '…', 'กำลังโหลด') +
+        tile('tStock', 'สต๊อกต้องติดตาม', 'alert', alertN ? 'amber' : '', '#/inventory?status=ALERT', U.int(alertN), 'หมด ' + U.int(out.length) + ' · ใกล้หมด ' + U.int(low.length)) +
+        tile('tGerm', 'ความงอกเดือนนี้', 'sprout', 'green', '#/germination', '…', 'กำลังโหลด') +
+        '</div>' +
+
+        // ต้องดำเนินการ: รวมเรื่องที่ต้องจัดการจากทุกระบบไว้ที่เดียว
+        '<section class="card db-act" id="dbAct" aria-label="เรื่องที่ต้องดำเนินการ"></section>' +
+
+        // งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
+        sec('clipboard', 'งานแพ็ก & ผลตรวจความงอก') +
+        '<div class="grid g-2 db-mods">' +
+        '<section class="card db-mod" id="dbDp" aria-label="สรุปงานแพ็ก"></section>' +
+        '<section class="card db-mod" id="dbGt" aria-label="สรุปผลตรวจความงอก"></section>' +
+        '</div>' +
+
+        // ปฏิทินประจำเดือน: กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
+        sec('calendar', 'ปฏิทินประจำเดือน') +
+        '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
+
         sec('box', 'สต๊อกสินค้า', '#/inventory', 'สินค้าทั้งหมด') +
-        '<div class="grid g-6 db-kpi">' +
+        '<div class="grid g-4 db-kpi">' +
         stat('สินค้าที่ใช้งาน', U.int(products.length), 'รายการ', 'box', '', '#/inventory') +
-        stat('รับเข้าวันนี้', U.int(series.inCount[last]), 'รายการ · 30 วัน ' + U.int(sum(series.inCount)), 'in', 'green', '#/transactions?type=IN&range=today') +
-        stat('ตัดออกวันนี้', U.int(series.outCount[last]), 'รายการ · 30 วัน ' + U.int(sum(series.outCount)), 'out', 'red', '#/transactions?type=OUT&range=today') +
         stat('ใกล้หมด', U.int(low.length), '≤ Minimum Stock', 'alert', 'amber', '#/inventory?status=LOW') +
         stat('หมดสต๊อก', U.int(out.length), 'ยอด ≤ 0', 'x', 'red', '#/inventory?status=OUT') +
         '<button type="button" class="card stat db-names-go">' +
@@ -161,20 +200,7 @@
             U.coLogo(c.code, 30) + '<div class="db-co-b"><div class="db-co-n"><b style="color:' + U.coColor(c.code) + '">' + c.code + '</b> ' + U.int(ps.length) + ' รายการ</div>' +
             '<div class="db-co-m"><span style="color:var(--success)">+' + U.int(se.inCount[last]) + '</span> <span style="color:var(--danger)">−' + U.int(se.outCount[last]) + '</span> วันนี้' +
             (lo ? ' · <span class="pill low">' + lo + '</span>' : '') + (ou ? ' <span class="pill out">' + ou + '</span>' : '') + '</div></div></div>';
-        }).join('') + '</div>') +
-
-        // ปฏิทินประจำเดือน: กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
-        sec('calendar', 'ปฏิทินประจำเดือน') +
-        '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
-
-        // งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
-        sec('clipboard', 'งานแพ็ก & ผลตรวจความงอก') +
-        '<div class="grid g-2 db-mods">' +
-        '<section class="card db-mod" id="dbDp" aria-label="สรุปงานแพ็ก"></section>' +
-        '<section class="card db-mod" id="dbGt" aria-label="สรุปผลตรวจความงอก"></section>' +
-        '</div>' +
-
-        sec('alert', 'ต้องติดตาม', alertN ? '#/inventory?status=ALERT' : '', alertN ? 'ทั้งหมด ' + U.int(alertN) : '');
+        }).join('') + '</div>');
 
       var CHARTS =
         '<div class="grid g-2 db-charts">' +
@@ -228,10 +254,19 @@
       });
 
       bindNames(view, groups, products.length, coLabel);
-      drawCharts({ d: d, series: series, all: all, companies: companies, co: co });
-      var stopMods = mods(view, co);
+      // กราฟแนวโน้มอยู่ท้ายหน้า → วาดเมื่อเลื่อนใกล้ถึง (หน้าแรกแสดงเร็วขึ้น)
+      var chartData = { d: d, series: series, all: all, companies: companies, co: co }, io = null;
+      var chEl = U.$('.db-charts', view);
+      if (window.IntersectionObserver && chEl) {
+        var fire = function () { if (!io) return; io.disconnect(); io = null; clearTimeout(chT); drawCharts(chartData); };
+        io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) fire(); }, { rootMargin: '400px 0px' });
+        var chT = setTimeout(fire, 2500);   // กันพลาด: ถ้ายังไม่ถูกเลื่อนถึง วาดหลังหน้าแรกแสดงเสร็จ
+        io.observe(chEl);
+      } else drawCharts(chartData);
+      var stock = { low: low.length, out: out.length };
+      var stopMods = mods(view, co, stock);
       var stopCal = App.calendar ? App.calendar.mount(U.$('#dbCal', view), co) : function () {};
-      return function () { destroyCharts(); stopMods(); stopCal(); };
+      return function () { if (io) { io.disconnect(); io = null; } destroyCharts(); stopMods(); stopCal(); };
     }
   };
 
@@ -314,27 +349,72 @@
   }
 
   /** เติมการ์ดสรุป: แสดงข้อมูลในเครื่องทันที แล้วโหลดล่าสุดเบื้องหลัง */
-  function mods(view, co) {
+  /** สรุปความงอกเดือนล่าสุด (ใช้ทั้งการ์ดและช่อง "วันนี้ในคลัง") */
+  function germStats(g) {
+    var G = App.germ, rows = (g && g.rows) || [];
+    if (!rows.length) return null;
+    var month = rows[0].sheet, inM = rows.filter(function (r) { return r.sheet === month; });
+    var withG = inM.filter(function (r) { return r.germ != null; });
+    return { month: month, n: inM.length, avg: withG.length ? withG.reduce(function (a, r) { return a + r.germ; }, 0) / withG.length : null,
+      low: withG.filter(function (r) { return r.germ < G.FAIR; }).length };
+  }
+  /** ช่อง "วันนี้ในคลัง" + รายการ "ต้องดำเนินการ" จากทุกระบบ · s / g = null ระหว่างรอโหลด */
+  function paintTop(view, co, stock, s, g, sErr) {
+    var D = App.dispatch, mgr = D && D.isMgr && D.isMgr(), jobs = mgr ? '#/dispatch-board' : '#/dispatch-tasks';
+    var x = s ? (co !== 'ALL' && s.byCompany[co] ? s.byCompany[co] : s.all) : null;
+    var today = U.ymd(), in7 = U.addDays(today, 7), tmr = U.addDays(today, 1);
+    var due = s ? (s.due || []).filter(function (t) { return co === 'ALL' || t.company === co; }) : [];
+    var dueToday = due.filter(function (t) { return t.due === today; }).length;
+    var due7 = due.filter(function (t) { return !t.overdue && t.due >= today && t.due <= in7; }).length;
+    var dueSoon = due.filter(function (t) { return !t.overdue && t.due >= today && t.due <= tmr; }).length;
+    if (x) {
+      setTile(view, 'tPack', U.int(x.waiting), 'กำลังทำ ' + U.int(x.inprogress) + (x.problem ? ' · <span class="bad">ปัญหา ' + U.int(x.problem) + '</span>' : ''), x.waiting ? 'blue' : '');
+      setTile(view, 'tDue', U.int(due7), (dueToday ? '<span class="bad">วันนี้ ' + U.int(dueToday) + '</span>' : 'วันนี้ 0') + (x.overdue ? ' · <span class="bad">เกิน ' + U.int(x.overdue) + '</span>' : ''), x.overdue || dueToday ? 'red hot' : due7 ? 'amber' : '');
+    } else if (sErr) { setTile(view, 'tPack', '–', 'โหลดไม่ได้', ''); setTile(view, 'tDue', '–', 'โหลดไม่ได้', ''); }
+    var gs = germStats(g);
+    if (gs) setTile(view, 'tGerm', gs.avg == null ? '–' : (Math.round(gs.avg * 10) / 10) + '%', 'ตรวจ ' + U.int(gs.n) + ' lot' + (gs.low ? ' · <span class="bad">ต่ำ ' + U.int(gs.low) + '</span>' : ''), 'green');
+    else if (g) setTile(view, 'tGerm', '–', 'ยังไม่มีผลตรวจ', '');
+
+    var box = U.$('#dbAct', view); if (!box) return;
+    var G = App.germ, items = [];
+    function add(tone, icon, n, text, href) { if (n > 0) items.push('<a class="db-act-i ' + tone + '" href="' + href + '">' + I(icon) + '<b class="num">' + U.int(n) + '</b><span>' + text + '</span></a>'); }
+    if (x) {
+      add('red', 'clock', x.overdue, 'งานแพ็กเกินกำหนด', jobs);
+      add('red', 'alert', x.problem, 'งานแพ็กพบปัญหา', jobs);
+      add('amber', 'calendar', dueSoon, 'ต้องส่งวันนี้ / พรุ่งนี้', jobs);
+      add('blue', 'users', co === 'ALL' ? s.pool : 0, 'งานรอคนรับ', '#/dispatch-tasks');
+    }
+    add('red', 'x', stock.out, 'สินค้าหมดสต๊อก', '#/inventory?status=OUT');
+    add('amber', 'alert', stock.low, 'สินค้าใกล้หมด', '#/inventory?status=LOW');
+    if (gs && G) add('amber', 'sprout', gs.low, 'Lot ความงอกต่ำกว่า ' + G.FAIR + '%', '#/germination');
+    box.innerHTML = '<div class="db-act-h">' + I('bell') + '<h3 class="card-title">ต้องดำเนินการ</h3><span class="card-sub">' +
+      (items.length ? U.int(items.length) + ' เรื่อง · แตะเพื่อเปิด' : 'ไม่มีเรื่องค้าง') + (s ? '' : ' · กำลังโหลดงานแพ็ก…') + '</span></div>' +
+      (items.length ? '<div class="db-act-l">' + items.join('') + '</div>' : '<div class="db-act-ok">' + I('check') + ' ทุกอย่างเรียบร้อย</div>');
+  }
+
+  function mods(view, co, stock) {
     var alive = true;
     var dpBox = U.$('#dbDp', view), gtBox = U.$('#dbGt', view);
-    var D = App.dispatch;
+    var D = App.dispatch, lastS = null, lastG = null, sErr = false;
+    function top() { if (alive) paintTop(view, co, stock, lastS, lastG, sErr); }
     function dp(force) {
-      if (!D || !D.summary) { dpBox.classList.add('hidden'); return; }
+      if (!D || !D.summary) { dpBox.classList.add('hidden'); sErr = true; top(); return; }
       var c = D.summaryCached();
-      if (c) drawDispatch(dpBox, c.data, co);
+      if (c) { drawDispatch(dpBox, c.data, co); lastS = c.data; }
       else dpBox.innerHTML = modHead('clipboard', 'blue', 'งานแพ็กสินค้า', 'กำลังโหลด…', '', '') + '<div class="skel" style="height:120px;border-radius:12px"></div>';
-      D.summary(force).then(function (s) { if (alive) drawDispatch(dpBox, s, co); }, function (e) {
-        if (alive && !c) modErr(dpBox, 'งานแพ็กสินค้า', 'clipboard', 'โหลดสรุปงานแพ็กไม่ได้ — ' + e.message, function () { dp(true); });
+      top();
+      D.summary(force).then(function (s) { if (alive) { drawDispatch(dpBox, s, co); lastS = s; top(); } }, function (e) {
+        if (alive && !c) { sErr = true; top(); modErr(dpBox, 'งานแพ็กสินค้า', 'clipboard', 'โหลดสรุปงานแพ็กไม่ได้ — ' + e.message, function () { dp(true); }); }
       });
     }
     function gt(force) {
       var G = App.germ;
       if (!G) { gtBox.classList.add('hidden'); return; }
       var c = G.data();
-      if (c) drawGerm(gtBox, c);
+      if (c) { drawGerm(gtBox, c); lastG = c; top(); }
       else gtBox.innerHTML = modHead('sprout', 'green', 'Germination test', 'กำลังโหลด…', '', '') + '<div class="skel" style="height:120px;border-radius:12px"></div>';
       if (!force && G.fresh()) return;
-      G.load(force).then(function (d) { if (alive) drawGerm(gtBox, d); }, function (e) {
+      G.load(force).then(function (d) { if (alive) { drawGerm(gtBox, d); lastG = d; top(); } }, function (e) {
         if (alive && !c) modErr(gtBox, 'Germination test', 'sprout', 'โหลดผลตรวจความงอกไม่ได้ — ' + e.message, function () { gt(true); });
       });
     }

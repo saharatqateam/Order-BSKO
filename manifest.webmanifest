@@ -1,7 +1,7 @@
 {
   "name": "BSKO Warehouse",
   "short_name": "BSKO Warehouse",
-  "description": "ระบบบริหารคลังสินค้า 4 บริษัท — BSI, KSI, SPK, OBI",
+  "description": "ศูนย์ภาพรวมคลังสินค้า BSI · KSI · SPK · OBI — สต๊อก งานแพ็ก ผลตรวจความงอก และปฏิทินคลัง ในที่เดียว",
   "start_url": "./#/dashboard",
   "scope": "./",
   "display": "standalone",
