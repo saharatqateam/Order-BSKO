@@ -102,7 +102,7 @@
   function signedOut(msg) {
     var was = !!(D.user || D.token);
     setToken(null);
-    D.user = null; D.cfg = null; D.mine = []; D.board = null; D.dcache = {}; D.mineAt = D.boardAt = 0;
+    D.user = null; D.cfg = null; D.mine = []; D.board = null; D.boardCache = {}; D.boardTrunc = false; D.dcache = {}; D.mineAt = D.boardAt = 0;
     stopPoll(); U.storage.del('dpSnap'); U.storage.del('dpDet'); closeDrawer();
     applyRole(); updateBadges();
     if (was) { if (msg) App.ui.toast(msg, 'warn', 5000); D.emit('auth'); }
@@ -272,14 +272,64 @@
       b.onclick = function () { U.storage.set('dpPushHide', Date.now() + 7 * 864e5); var bar = b.closest('[data-dp-pushbar]'); if (bar) bar.remove(); };
     });
   }
+  /*
+   * ภาพรวมงาน: ขอรายการ "ทุกสถานะ" ครั้งเดียว แล้วกรองสถานะในเครื่อง → กดการ์ดสถานะ/เลือกสถานะแสดงผลทันที ไม่ต้องรอเซิร์ฟเวอร์
+   * (ตัวเลขสรุป/แยกบริษัท/รายบุคคลไม่ขึ้นกับสถานะอยู่แล้ว) · ถ้างานเกินจำนวนที่เซิร์ฟเวอร์ส่งมา จึงขอเฉพาะสถานะนั้น
+   * ผลแต่ละชุดตัวกรองจำไว้ในเครื่อง → สลับตัวกรองกลับไปมาเห็นทันที แล้วค่อยอัปเดตเบื้องหลัง
+   */
+  D.boardCache = {}; D.boardTrunc = false;
   function boardFilters() {
     var f = {}; Object.keys(D.filters).forEach(function (k) { f[k] = D.filters[k]; });
     f.company = BS.company === 'ALL' ? '' : BS.company;
+    var s = f.status || '';
+    f.status = s === 'cancelled' || D.boardTrunc ? s : '';
     return f;
   }
-  function applyBoot(b, cached) {
+  function baseKey(f) { return JSON.stringify([f.q || '', f.assigneeId || '', f.dateFrom || '', f.dateTo || '', f.shipping || '', f.sales || '', f.company || '']); }
+  function boardKey(f) { return baseKey(f) + '|' + (f.status || ''); }
+  /** เก็บผลภาพรวมที่ได้จากเซิร์ฟเวอร์ — ใช้แสดงเฉพาะเมื่อยังตรงกับตัวกรองปัจจุบัน (กันผลเก่าที่มาช้าทับผลใหม่) */
+  function setBoard(d, sent) {
+    if (!d || !sent) return false;
+    d.fkey = boardKey(sent); d.bkey = baseKey(sent); d.reqStatus = sent.status || '';
+    var keys = Object.keys(D.boardCache);
+    if (keys.length >= 16) delete D.boardCache[keys[0]];
+    D.boardCache[d.fkey] = d;
+    if (d.reqStatus === '') D.boardTrunc = d.matched > d.tasks.length;
+    if (d.fkey !== boardKey(boardFilters()) && D.board && D.board.bkey === baseKey(boardFilters())) return false;
+    D.board = d; D.boardAt = Date.now();
+    return true;
+  }
+  function matchSt(o, key) {
+    var st = ST();
+    switch (key) {
+      case '': return o.status !== st.CANCELLED;
+      case 'open': return o.status !== st.PACKED && o.status !== st.CANCELLED;
+      case 'waiting': return o.status === st.WAITING;
+      case 'inprogress': return (D.cfg.inProgress || []).indexOf(o.status) >= 0;
+      case 'packed': return o.status === st.PACKED;
+      case 'problem': return o.status === st.PROBLEM;
+      case 'overdue': return !!o.overdue;
+      case 'cancelled': return o.status === st.CANCELLED;
+      default: return o.status === key;
+    }
+  }
+  /** รายการที่จะแสดงตามตัวกรองปัจจุบัน · null = ข้อมูลในเครื่องไม่ตรง ต้องรอโหลด */
+  function boardView() {
+    var d = D.board, f = boardFilters(), s = D.filters.status || '';
+    if (!d || d.bkey !== baseKey(f)) return null;
+    if (d.reqStatus === s) return { tasks: d.tasks, matched: d.matched };
+    if (d.reqStatus === '' && s !== 'cancelled' && !(d.matched > d.tasks.length)) {
+      var l = d.tasks.filter(function (t) { return matchSt(t, s); });
+      return { tasks: l, matched: l.length };
+    }
+    return null;
+  }
+  function applyBoot(b, cached, sent) {
     D.cfg = b; D.user = b.user; D.mine = b.mine || []; D.mineAt = cached ? 0 : Date.now();
-    if (b.board) { D.board = b.board; D.boardAt = cached ? 0 : Date.now(); }
+    if (b.board) {
+      if (cached) { D.board = b.board; D.boardAt = 0; if (b.board.fkey) D.boardCache[b.board.fkey] = b.board; }
+      else setBoard(b.board, sent || boardFilters());
+    }
     applyRole(); updateBadges();
     if (!cached) setTimeout(function () { if (D.push) D.push.sync(); }, 1200);
   }
@@ -298,8 +348,9 @@
   D.boot = function (force) {
     if (!D.token) return Promise.resolve(null);
     if (D.booting && !force) return D.booting;
-    var p = D.booting = D.call('bootstrap', { filters: boardFilters() }).then(function (b) {
-      applyBoot(b, false); saveSnap(); startPoll();
+    var sent = boardFilters();
+    var p = D.booting = D.call('bootstrap', { filters: sent }).then(function (b) {
+      applyBoot(b, false, sent); saveSnap(); startPoll();
       D.emit('data'); prefetchWorking();
       return b;
     });
@@ -313,11 +364,15 @@
   };
   var boardSeq = 0;
   D.loadBoard = function () {
-    var seq = ++boardSeq;
-    return D.call('listTasks', boardFilters()).then(function (d) {
+    var seq = ++boardSeq, sent = boardFilters(), hit = D.boardCache[boardKey(sent)];
+    // เคยโหลดชุดตัวกรองนี้แล้ว → แสดงทันที แล้วอัปเดตเบื้องหลัง
+    if (hit && hit !== D.board) { D.board = hit; D.emit('board'); }
+    D.boardLoading = true; D.emit('board');
+    return D.call('listTasks', sent).then(function (d) {
       if (seq !== boardSeq) return;
-      D.board = d; D.boardAt = Date.now(); updateBadges(); saveSnap(); D.emit('board');
-    });
+      D.boardLoading = false;
+      setBoard(d, sent); updateBadges(); saveSnap(); D.emit('board');
+    }, function (e) { if (seq === boardSeq) { D.boardLoading = false; D.emit('board'); } throw e; });
   };
   D.refreshAll = function () { return isOffice() ? D.boot(true) : D.loadMine(); };
 
@@ -400,7 +455,8 @@
     D.polling = true;
     var first0 = !D.pollRow;
     // มีการเปลี่ยนแปลง → เซิร์ฟเวอร์ส่งรายการล่าสุดมาในคำขอเดียวกัน (ไม่ต้องโหลดซ้ำ)
-    D.call('pollEvents', { sinceRow: D.pollRow, withData: !first0, filters: isOffice() ? boardFilters() : null }).then(function (r) {
+    var sent = isOffice() ? boardFilters() : null;
+    D.call('pollEvents', { sinceRow: D.pollRow, withData: !first0, filters: sent }).then(function (r) {
       var first = !D.pollRow;
       D.pollRow = r.lastRow;
       if (first || !r.changed) return;
@@ -409,7 +465,7 @@
       if (r.events.length) chime();
       if (r.mine) {
         D.mine = r.mine; D.mineAt = Date.now();
-        if (r.board) { D.board = r.board; D.boardAt = Date.now(); }
+        if (r.board) setBoard(r.board, sent);
         if (r.employees && D.cfg) D.cfg.employees = r.employees;
         updateBadges(); saveSnap(); D.emit('data'); D.emit('mine'); D.emit('board');
         prefetchWorking();
@@ -928,12 +984,43 @@
           '<span class="dp-wlm"><b>' + esc(e.name) + '</b><span class="dp-wlbar">' + seg(e.waiting, 'var(--dp-wait)') + seg(e.inprogress, 'var(--warning)') + seg(e.packed, 'var(--success)') + seg(e.problem, 'var(--danger)') + '</span></span>' +
           '<span class="dp-wln"><b class="num">' + e.total + '</b>' + (e.overdue ? '<small>เกิน ' + e.overdue + '</small>' : '') + '</span></button>';
       }).join('') || '<p class="muted small">ไม่มีข้อมูลในช่วงที่เลือก</p>';
-      U.$('#dpListH', view).innerHTML = '<span>' + U.int(d.matched) + ' งาน' + (d.matched > d.tasks.length ? ' · แสดง ' + d.tasks.length + ' รายการล่าสุด' : '') + '</span>';
-      U.$('#dpRows', view).innerHTML = d.tasks.map(rowHtml).join('') ||
+      var v = boardView();
+      U.$('.dp-board', view).classList.toggle('dp-stale', !v);
+      var busy = D.boardLoading ? '<span class="dp-busy"><span class="spinner"></span> กำลังอัปเดต…</span>' : '';
+      if (!v) {
+        U.$('#dpListH', view).innerHTML = '<span>กำลังโหลด…</span>' + busy;
+        U.$('#dpRows', view).innerHTML = App.ui.loading(4);
+        return;
+      }
+      U.$('#dpListH', view).innerHTML = '<span>' + U.int(v.matched) + ' งาน' + (v.matched > v.tasks.length ? ' · แสดง ' + v.tasks.length + ' รายการล่าสุด' : '') + '</span>' + busy;
+      U.$('#dpRows', view).innerHTML = (v.tasks.length ? groupedRows(v.tasks) : '') ||
         '<div class="card">' + App.ui.empty('ไม่พบงานตามเงื่อนไข', 'ลองเปลี่ยนตัวกรองหรือคำค้นหา', 'search') + '</div>';
     }
+    /** กลุ่มสถานะ — เรียงตามความเร่งด่วน (ปัญหา → เกินกำหนด → รอรับ → กำลังทำ → เสร็จ → ยกเลิก) */
+    var GROUPS = [['problem', 'พบปัญหา', 'var(--danger)', 'alert'], ['overdue', 'เกินกำหนด', 'var(--danger)', 'calendar'], ['waiting', 'รอรับงาน', 'var(--dp-wait)', 'clock'],
+      ['inprogress', 'กำลังดำเนินการ', 'var(--warning)', 'box'], ['packed', 'แพ็กเสร็จแล้ว', 'var(--success)', 'checkCircle'], ['cancelled', 'ยกเลิกแล้ว', 'var(--muted)', 'ban']];
+    function bucket(t) {
+      var st = ST();
+      if (t.status === st.CANCELLED) return 'cancelled';
+      if (t.status === st.PROBLEM) return 'problem';
+      if (t.status === st.PACKED) return 'packed';
+      if (t.overdue) return 'overdue';
+      return t.status === st.WAITING ? 'waiting' : 'inprogress';
+    }
+    function groupedRows(list) {
+      var by = {};
+      list.forEach(function (t) { (by[bucket(t)] = by[bucket(t)] || []).push(t); });
+      var gs = GROUPS.filter(function (g) { return by[g[0]]; });
+      // ดูสถานะเดียว → ไม่ต้องมีหัวกลุ่ม
+      if (gs.length === 1 && f.status && f.status !== 'open') return list.map(rowHtml).join('');
+      return gs.map(function (g) {
+        return '<div class="dp-grp" style="--gc:' + g[2] + '">' + I(g[3]) + '<b>' + g[1] + '</b><span class="num">' + by[g[0]].length + '</span></div>' +
+          by[g[0]].map(rowHtml).join('');
+      }).join('');
+    }
     function rowHtml(t) {
-      return '<div class="dp-row" role="button" tabindex="0" data-open="' + esc(t.id) + '" style="--coc:' + U.coColor(t.company) + '">' +
+      var g = GROUPS.filter(function (x) { return x[0] === bucket(t); })[0];
+      return '<div class="dp-row" role="button" tabindex="0" data-open="' + esc(t.id) + '" style="--coc:' + U.coColor(t.company) + ';--stc:' + g[2] + '">' +
         '<span class="dp-stripe"></span>' + U.coLogo(t.company, 30) +
         '<div class="dp-row-m"><div class="dp-tags">' + tags(t, true) + '</div>' + custHtml(t) +
         '<div class="dp-prev">' + esc(t.rawText) + '</div>' +
@@ -947,6 +1034,12 @@
       var b = U.$('#dpFCount', view); b.textContent = n; b.classList.toggle('hidden', !n);
     }
     function reload() { fCount(); draw(); return D.loadBoard().catch(function (e) { App.ui.toast(e.message, 'err'); }); }
+    /** เปลี่ยนสถานะ: มีข้อมูลในเครื่องพอ → แสดงทันที (อัปเดตเบื้องหลังเฉพาะเมื่อข้อมูลเก่าเกิน 1 นาที) */
+    function setStatus(s) {
+      f.status = s; U.$('#dpFSt', view).value = s; fCount();
+      if (boardView()) { draw(); if (Date.now() - D.boardAt > 60000) D.loadBoard().catch(noop); if (window.innerWidth <= 640) { var r = U.$('#dpListH', view); if (r) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }
+      else reload();
+    }
     U.$('#dpFTog', view).onclick = function () {
       var box = this.parentNode, open = !box.classList.contains('open');
       box.classList.toggle('open', open); this.setAttribute('aria-expanded', open);
@@ -956,7 +1049,7 @@
     var deb = U.debounce(function () { f.q = q.value; reload(); }, 380);
     q.addEventListener('input', deb);
     [['dpFEmp', 'assigneeId'], ['dpFSt', 'status'], ['dpFShip', 'shipping'], ['dpFSp', 'sales'], ['dpFFrom', 'dateFrom'], ['dpFTo', 'dateTo']].forEach(function (x) {
-      U.$('#' + x[0], view).addEventListener('change', function () { f[x[1]] = this.value; reload(); });
+      U.$('#' + x[0], view).addEventListener('change', function () { if (x[1] === 'status') return setStatus(this.value); f[x[1]] = this.value; reload(); });
     });
     U.$('#dpFReset', view).onclick = function () {
       D.filters = f = { q: '', assigneeId: '', status: 'open', dateFrom: '', dateTo: '', shipping: '', sales: '' };
@@ -969,7 +1062,7 @@
     };
     scoped(view, offs).addEventListener('click', function (e) {
       var k = e.target.closest('[data-kpi]');
-      if (k) { f.status = k.getAttribute('data-kpi'); U.$('#dpFSt', view).value = f.status; return reload(); }
+      if (k) { setStatus(k.getAttribute('data-kpi')); return; }
       var co = e.target.closest('[data-co]');
       if (co) { var c = co.getAttribute('data-co'); BS.setCompany(BS.company === c ? 'ALL' : c); return; }
       var em = e.target.closest('[data-emp]');

@@ -1245,13 +1245,28 @@ body.dp-lock { overflow: hidden; }
 .dp-date .input { width: 150px; }
 .dp-board { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .dp-main { min-width: 0; }
-.dp-list-h { font-size: 12.5px; color: var(--secondary); margin: 0 2px 8px; }
+.dp-list-h { font-size: 12.5px; color: var(--secondary); margin: 0 2px 8px; display: flex; align-items: center; gap: 10px; scroll-margin-top: 80px; }
+.dp-busy { display: inline-flex; align-items: center; gap: 6px; color: var(--primary, #0b5cad); font-weight: 600; }
+.dp-busy .spinner { width: 13px; height: 13px; border-width: 2px; }
+.dp-board.dp-stale .dp-aside { opacity: .55; transition: opacity .2s; }
+/* หัวกลุ่มสถานะในรายการภาพรวมงาน */
+.dp-grp { display: flex; align-items: center; gap: 8px; margin: 8px 2px 0; font-size: 13.5px; color: var(--text); }
+.dp-grp:first-child { margin-top: 0; }
+.dp-grp svg.i { width: 16px; height: 16px; color: var(--gc); }
+.dp-grp .num { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; background: var(--gc); }
+.dp-grp::after { content: ""; flex: 1; height: 1px; background: var(--border); margin-left: 4px; }
+.dp-rows .dp-prev { -webkit-line-clamp: 2; }
+/* จอกว้าง: การ์ดงาน 2 คอลัมน์ เห็นงานได้มากขึ้นในหน้าเดียว */
+@media (min-width: 1400px) {
+  .dp-board .dp-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); align-items: stretch; }
+  .dp-rows > .dp-grp, .dp-rows > .card { grid-column: 1 / -1; }
+}
 .dp-rows { display: flex; flex-direction: column; gap: 10px; }
 .dp-row { --coc: var(--primary); position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 14px 12px 18px; cursor: pointer; overflow: hidden;
   border-radius: var(--radius); background: var(--card); border: 1px solid var(--glass-brd); box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .7); transition: box-shadow .15s, transform .1s; }
 .dp-row:hover { box-shadow: var(--shadow-lg); }
 .dp-row:focus-visible, .dp-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.dp-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--coc); }
+.dp-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--stc, var(--coc)); }
 .dp-row-m { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .dp-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--secondary); }
 .dp-who { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
@@ -1406,7 +1421,7 @@ textarea.dp-ask { min-height: 96px; height: auto; padding: 10px 12px; line-heigh
 }
 @media (max-width: 640px) {
   .dp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .dp-kpi { padding: 10px 12px; }
+  .dp-kpi { padding: 9px 12px; gap: 4px; }
   .dp-kpi b { font-size: 22px; }
   .dp-aside { grid-template-columns: minmax(0, 1fr); }
   .dp-cards { grid-template-columns: minmax(0, 1fr); }
