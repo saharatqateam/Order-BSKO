@@ -2602,3 +2602,5 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 .db-co.empty .db-co-m { color: var(--muted); }
 .db-co .db-co-b { flex: 1 1 auto; text-align: left; }
 .db-co .db-co-m { text-align: left; }
+/* ระยะห่างระหว่างการ์ดบริษัท/ตัวเลขสต๊อก กับรายการด้านล่าง (เดิม 0px → การ์ดดูทับกัน) */
+.db-lists { margin-top: 10px; }
