@@ -40,7 +40,7 @@
     { id: 'convert', label: 'ปรับเปลี่ยนสินค้า (PD-PI)', en: 'Conversion PD-PI', th: 'ปรับเปลี่ยนสินค้า', icon: 'swap', page: 'convert', lock: 'stock.out', group: 'คลังสินค้า' },
     { id: 'receiving', label: 'ใบรับเข้าเมล็ดพันธุ์', en: 'Seed Receiving Form', th: 'ใบรับเข้า', icon: 'clipboard', page: 'receiving', lock: 'stock.in', group: 'คลังสินค้า' },
     { id: 'scanner', label: 'สแกนบาร์โค้ด', en: 'Barcode Scanner', th: 'สแกน', icon: 'scan', group: 'คลังสินค้า' },
-    { id: 'transactions', label: 'ประวัติธุรกรรม', en: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'], group: 'ประวัติและรายงาน' },
+    { id: 'transactions', label: 'ความเคลื่อนไหวสต๊อก', en: 'Transactions', th: 'ประวัติ', icon: 'history', rerender: ['company'], group: 'ประวัติและรายงาน' },
     { id: 'reports', label: 'รายงาน', en: 'Reports', th: 'รายงาน', icon: 'report', group: 'ประวัติและรายงาน' },
     { id: 'dispatch-tasks', label: 'รายการงานแพ็ก', en: 'Packing tasks', th: 'งานแพ็ก', icon: 'clipboard', page: 'dispatchTasks', badge: true, group: 'งานแพ็กสินค้า' },
     { id: 'dispatch', label: 'สั่งงานแพ็ก', en: 'Assign task', th: 'ส่งงาน', icon: 'send', page: 'dispatchSend', mgr: true, group: 'งานแพ็กสินค้า' },

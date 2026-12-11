@@ -6,7 +6,7 @@
     { id: 'BALANCE', t: 'Inventory Balance', d: 'ยอดคงเหลือ ณ วันที่สิ้นสุด พร้อมยอดรับ/จ่ายในช่วง', icon: 'box', range: true },
     { id: 'STOCK_IN', t: 'Stock In', d: 'รายการรับสินค้าเข้าในช่วงวันที่', icon: 'in', range: true },
     { id: 'STOCK_OUT', t: 'Stock Out', d: 'รายการตัดสต๊อก / เบิกออกในช่วงวันที่', icon: 'out', range: true },
-    { id: 'TRANSACTIONS', t: 'Transaction History', d: 'ธุรกรรมทั้งหมด (รับเข้า + ตัดออก)', icon: 'history', range: true },
+    { id: 'TRANSACTIONS', t: 'Transaction History', d: 'ความเคลื่อนไหวสต๊อกทั้งหมด (รับเข้า + ตัดออก)', icon: 'history', range: true },
     { id: 'BY_SALES', t: 'Stock Out by Sales Person', d: 'สรุปการตัดสต๊อกแยกตามพนักงานขาย — จำนวนออเดอร์ ลูกค้า และจำนวนสินค้าของแต่ละคน', icon: 'users', range: true },
     { id: 'BY_DOC', t: 'Summary by Purpose', d: 'สรุปตามวัตถุประสงค์การตัด / ประเภทเอกสาร (HS IV IN PD PI OU XS ZZ …)', icon: 'tag', range: true },
     { id: 'CONVERSION', t: 'PD-PI Conversion', d: 'การปรับเปลี่ยนสินค้า: ตัดต้นทาง (PD) → รับเข้าปลายทาง (PI)', icon: 'swap', range: true },

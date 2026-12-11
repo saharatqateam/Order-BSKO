@@ -207,7 +207,7 @@
 
       var CHARTS =
         '<div class="grid g-2 db-charts">' +
-        card('chIO', 'ธุรกรรมรับเข้า / ตัดออก — 14 วัน', 'จำนวนรายการต่อวัน · 30 วันรวม ' + U.int(txn30) + ' รายการ') +
+        card('chIO', 'รายการรับเข้า / ตัดออก — 14 วัน', 'จำนวนรายการต่อวัน · 30 วันรวม ' + U.int(txn30) + ' รายการ') +
         card('chStatus', 'สถานะสต๊อกแยกบริษัท', 'จำนวนรายการสินค้า ปกติ / ใกล้หมด / หมด') +
         '<div class="card db-chart"><div class="card-head"><div><h3 class="card-title">สินค้าที่เบิกออกบ่อยสุด — 30 วัน</h3><div class="card-sub">จำนวนครั้งที่ตัดออก และปริมาณรวม · ' + U.esc(coLabel) + '</div></div></div>' +
           (function () {
@@ -233,11 +233,11 @@
         }).join('') : '<div class="db-empty muted small">' + I('check') + ' ไม่มีสินค้าที่ต้องแจ้งเตือน</div>') + '</div></div>' +
 
         '<div class="db-side">' +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">ธุรกรรมล่าสุด</h3></div>' +
+        '<div class="card"><div class="card-head"><div><h3 class="card-title">ความเคลื่อนไหวล่าสุด</h3></div>' +
         '<a class="btn sm" href="#/transactions">ทั้งหมด ' + I('chevronRight') + '</a></div><div class="db-list">' +
         (function () {
           var rec = (snap.recent || []).filter(function (t) { return co === 'ALL' || t.company === co; }).slice(0, 6);
-          if (!rec.length) return '<div class="db-empty muted small">ยังไม่มีธุรกรรม</div>';
+          if (!rec.length) return '<div class="db-empty muted small">ยังไม่มีความเคลื่อนไหว</div>';
           return rec.map(function (t) {
             return '<a class="list-row click" href="#/product/' + t.company + '/' + encodeURIComponent(t.code) + '"><span class="type ' + t.type + '">' + t.type + '</span>' +
               '<div class="grow"><div class="t1">' + U.esc(t.name) + '</div><div class="t2">' + U.esc(t.company) + (t.lot ? ' · Lot ' + U.esc(t.lot) : '') + ' · ' + U.dateTime(t.ts) + '</div></div>' +
@@ -453,11 +453,11 @@
     var intTick = { precision: 0, callback: function (v) { return Number.isInteger(v) ? U.int(v) : ''; } };
     var d = o.d, s = o.series;
 
-    // 1) ธุรกรรมต่อวัน 14 วัน (นับรายการ — เทียบกันได้ทุกหน่วย)
+    // 1) รายการต่อวัน 14 วัน (นับรายการ — เทียบกันได้ทุกหน่วย)
     var n = 14, days = d.days.slice(-n);
     var ioBox = document.getElementById('chIO');
     if (!sum(s.inCount.slice(-n)) && !sum(s.outCount.slice(-n))) {
-      ioBox.parentNode.outerHTML = '<div class="db-empty muted small">ยังไม่มีธุรกรรมรับเข้า / ตัดออกใน 14 วันล่าสุด</div>';
+      ioBox.parentNode.outerHTML = '<div class="db-empty muted small">ยังไม่มีรายการรับเข้า / ตัดออกใน 14 วันล่าสุด</div>';
     } else charts.push(new Chart(document.getElementById('chIO'), {
       type: 'bar',
       data: { labels: days.map(U.dayLabel), datasets: [

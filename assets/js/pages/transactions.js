@@ -14,7 +14,7 @@
       if (!f.from && !f.to) { f.from = U.addDays(U.ymd(), -29); f.to = U.ymd(); }
 
       view.innerHTML =
-        '<div class="page-head"><div><h1>ประวัติธุรกรรม</h1><div class="sub" id="txSub">Transaction History · บันทึกแบบ Append-only แก้ไขด้วยรายการย้อนกลับเท่านั้น</div></div>' +
+        '<div class="page-head"><div><h1>ความเคลื่อนไหวสต๊อก</h1><div class="sub" id="txSub">Transaction History · บันทึกแบบ Append-only แก้ไขด้วยรายการย้อนกลับเท่านั้น</div></div>' +
         '<div class="actions"><button class="btn" data-exp="csv">' + I('download') + ' CSV</button><button class="btn" data-exp="xlsx">' + I('sheet') + ' Excel</button></div></div>' +
         '<div class="card"><div class="toolbar">' +
         '<div class="grow">' + I('search') + '<input class="input" id="txQ" type="search" placeholder="ค้นหา รหัสเอกสาร, รหัส/ชื่อสินค้า, ลูกค้า/ผู้จำหน่าย, ผู้ดำเนินการ" value="' + U.esc(f.q) + '" autocomplete="off"></div>' +
@@ -54,7 +54,7 @@
         var inQ = 0, outQ = 0;
         list.forEach(function (t) { if (t.type === 'IN') inQ += t.qty; else outQ += t.qty; });
         U.$('#txSub', view).innerHTML = (S.company === 'ALL' ? 'ทุกบริษัท' : U.esc(S.company)) + ' · ' + U.int(list.length) + ' รายการ · <span style="color:var(--success)">รับเข้า +' + U.num(inQ) + '</span> · <span style="color:var(--danger)">ตัดออก −' + U.num(outQ) + '</span>';
-        if (!list.length) { U.$('#txBody', view).innerHTML = App.ui.empty('ไม่พบธุรกรรม', 'ลองเปลี่ยนช่วงวันที่หรือเงื่อนไขการค้นหา', 'history'); return; }
+        if (!list.length) { U.$('#txBody', view).innerHTML = App.ui.empty('ไม่พบรายการ', 'ลองเปลี่ยนช่วงวันที่หรือเงื่อนไขการค้นหา', 'history'); return; }
         U.$('#txBody', view).innerHTML = '<div class="table-wrap"><table class="t cards"><thead><tr><th>Date &amp; Time</th><th>Transaction ID</th><th>Company</th><th>Product Code</th><th>Product Name</th><th>Lot</th><th>Type</th><th class="r">Quantity</th><th>Doc / Partner</th><th>Operator</th></tr></thead><tbody>' +
           list.slice(0, 1000).map(function (t, i) {
             return '<tr class="click" data-i="' + i + '">' +
@@ -96,7 +96,7 @@
 
     detail: function (t, reload) {
       App.ui.modal({
-        title: 'รายละเอียดธุรกรรม', subtitle: '<span class="mono">' + U.esc(t.id) + '</span>',
+        title: 'รายละเอียดรายการ', subtitle: '<span class="mono">' + U.esc(t.id) + '</span>',
         body: '<div class="kv">' +
           '<div class="k">วันที่และเวลา</div><div class="v">' + U.dateTime(t.ts) + '</div>' +
           '<div class="k">ประเภท</div><div class="v"><span class="type ' + t.type + '">' + (t.type === 'IN' ? 'IN · รับเข้า' : 'OUT · ตัดออก') + '</span></div>' +

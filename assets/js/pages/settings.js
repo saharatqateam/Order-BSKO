@@ -6,7 +6,7 @@
   var MATRIX = [
     ['ดู Dashboard / สินค้าคงเหลือ / ค้นหา', 1, 1, 1],
     ['สแกน Barcode', 1, 1, 1],
-    ['ดูประวัติธุรกรรม / Export รายงาน', 1, 1, 1],
+    ['ดูความเคลื่อนไหวสต๊อก / Export รายงาน', 1, 1, 1],
     ['รับสินค้าเข้า (Stock In)', 0, 1, 1],
     ['ตัดสต๊อก (Stock Out)', 0, 1, 1],
     ['ลงทะเบียน Barcode / กลับรายการ', 0, 1, 1],
@@ -56,7 +56,7 @@
         '<div class="section-title">ข้อมูลระบบ</div>' +
         '<div class="grid g-4">' +
         info('สินค้าทั้งหมด', U.int((snap.products || []).length) + ' รายการ') +
-        info('ธุรกรรมทั้งหมด', U.int(snap.txnTotal || 0) + ' รายการ') +
+        info('รายการรับเข้า-ตัดออกทั้งหมด', U.int(snap.txnTotal || 0) + ' รายการ') +
         info('ปัญหาจากการนำเข้า', U.int(snap.importIssues || 0) + ' รายการ', snap.importIssues ? 'ดูชีต Import_Issues ใน Google Sheets' : 'ไม่มี') +
         info('เวอร์ชัน', (snap.settings && snap.settings.appVersion || '-') + (App.api.isLocal() ? ' · LOCAL TEST' : ''), 'ข้อมูล ณ ' + U.dateTime(snap.generatedAt)) +
         '</div>' +

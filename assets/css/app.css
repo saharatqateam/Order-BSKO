@@ -2854,3 +2854,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   .gt-crop b.wrap, .gt-lot-m.wrap { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   .gt-crop b.l, .gt-crop b.xl { font-size: 15px; letter-spacing: normal; }
 }
+
+/* ---- v1.16.48: เมนูด้านข้าง — ชื่อเมนูยาวขึ้นบรรทัดใหม่ ไม่ตัดด้วย "…" ---- */
+.nav a span:not(.lock):not(.nav-badge) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; overflow-wrap: anywhere; }
