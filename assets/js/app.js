@@ -145,18 +145,25 @@
         (n.badge ? '<span class="nav-badge hidden" data-badge="' + n.id + '"></span>' : '') + '</a>';
     });
     U.$('#nav').innerHTML = html + '</div>';
-    var tabs = [['dashboard', 'ภาพรวม', 'dashboard'], ['inventory', 'สินค้า', 'box'], ['scanner', 'สแกน', 'scan'], ['stock-in', 'รับเข้า', 'in'], ['stock-out', 'ตัดสต๊อก', 'out']];
+    // แถบล่างบนมือถือ: ภาพรวม · สินค้า · [สแกน] · งานแพ็ก · ความงอก (รับเข้า/ตัดสต๊อกอยู่ในเมนูด้านข้าง)
+    var tabs = [['dashboard', 'ภาพรวม', 'dashboard'], ['inventory', 'สินค้า', 'box'], ['scanner', 'สแกน', 'scan'], ['dispatch-tasks', 'งานแพ็ก', 'clipboard', 'dispatch'], ['germination', 'ความงอก', 'sprout']];
     U.$('#tabbar').innerHTML = tabs.map(function (t) {
       return t[0] === 'scanner'
         ? '<a href="#/scanner" class="scan" data-nav="scanner" aria-label="สแกน Barcode"><span class="fab">' + I('scan') + '</span></a>'
-        : '<a href="#/' + t[0] + '" data-nav="' + t[0] + '">' + I(t[2]) + '<span>' + t[1] + '</span></a>';
+        : '<a href="#/' + t[0] + '" data-nav="' + t[0] + '"' + (t[3] ? ' data-navgroup="' + t[3] + '"' : '') + '>' + I(t[2]) + '<span>' + t[1] + '</span>' +
+          (t[0] === 'dispatch-tasks' ? '<span class="nav-badge hidden" data-badge="dispatch-tasks"></span>' : '') + '</a>';
     }).join('');
     U.$('#menuBtn').innerHTML = I('menu');
     U.$('#bellBtn').innerHTML = I('bell') + '<span class="badge-dot hidden" id="bellCount"></span>';
     U.$('#mobileSearchBtn').innerHTML = I('search');
     App.hydrateIcons(document.getElementById('searchWrap'));
   }
-  function highlight(id) { U.$$('[data-nav]').forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-nav') === id); }); }
+  function highlight(id) {
+    U.$$('[data-nav]').forEach(function (a) {
+      var g = a.getAttribute('data-navgroup');   // แท็บงานแพ็กบนมือถือ: ติดสถานะในทุกหน้าของงานแพ็ก
+      a.classList.toggle('active', a.getAttribute('data-nav') === id || !!(g && String(id).indexOf(g) === 0));
+    });
+  }
 
   function buildCompany() {
     var cos = [{ code: 'ALL', name: 'ทั้งหมด' }].concat(S.companies().filter(function (c) { return c.status === 'ACTIVE'; }));

@@ -554,6 +554,10 @@ table.t .nowrap, .nowrap { white-space: nowrap; }
   .tabbar a.scan { position: relative; }
   .tabbar a.scan span.fab { width: 54px; height: 54px; border-radius: 18px; background: var(--primary); color: #fff; display: grid; place-items: center; margin-top: -26px; box-shadow: 0 8px 20px -6px rgba(23, 43, 77, .55); }
   .tabbar a.scan span.fab svg { width: 26px; height: 26px; }
+  .tabbar a { position: relative; }
+  .tabbar a .nav-badge { position: absolute; top: 3px; left: calc(50% + 5px); margin: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center;
+    background: var(--dp-wait, #2563eb); color: #fff; font-size: 10.5px; font-weight: 800; line-height: 1; border: 2px solid #fff; box-sizing: border-box; }
+  .tabbar a .nav-badge.hidden { display: none; }
   .toasts { top: auto; bottom: calc(84px + var(--safe-bottom)); }
 }
 @media (max-width: 640px) {
