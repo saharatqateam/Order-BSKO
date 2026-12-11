@@ -2998,3 +2998,38 @@ html, body { overscroll-behavior-y: none; }
   .du-easy .du-box { padding: 14px; }
   .du-easy .du-meta, .du-easy .du-scan { padding: 16px; }
 }
+
+/* ---- v1.16.60: ทุกบริษัท · สต๊อกวัสดุใช้ง่าย (ปุ่มใหญ่ หยิบไปใช้) · ประวัติรวมวัสดุแพ็ก ---- */
+.du-easy .du-co { flex: 0 0 124px; }
+.du-item-s .co-badge { margin-right: 2px; }
+/* สต๊อกวัสดุ: ปุ่มสแกนใหญ่เต็มแถว */
+.sk-scan .sk-bigcam { flex: 1 1 100%; min-height: 84px; padding: 14px 18px; border-radius: 18px; justify-content: center; }
+.sk-scan .sk-bigcam .du-cam-i { width: 56px; height: 56px; border-radius: 16px; }
+.sk-scan .sk-bigcam .du-cam-i svg.i { width: 32px; height: 32px; }
+.sk-scan .sk-bigcam .du-cam-t { flex: 0 1 auto; }
+.sk-scan .sk-bigcam .du-cam-t b { font-size: 22px; font-weight: 800; }
+.sk-scan .sk-bigcam .du-cam-t small { font-size: 14px; }
+.sk-scan .sk-bigcam:disabled { opacity: .5; cursor: not-allowed; }
+.sk-scan .sk-scan-in { flex: 1 1 100%; max-width: none; }
+/* การ์ดวัสดุ: ชื่อ / ยอดคงเหลือใหญ่ · ปุ่มหยิบไปใช้ใหญ่ */
+.sk-item .sk-i-n b { font-size: 16.5px; line-height: 1.35; }
+.sk-item .sk-i-bal b { font-size: 30px; }
+.sk-item .sk-i-act { flex-wrap: wrap; gap: 8px; }
+.sk-item .sk-i-act .sk-use { flex: 1 1 100%; min-height: 52px; font-size: 17px; font-weight: 800; border-radius: 14px; }
+.sk-item .sk-i-act .sk-use svg.i { width: 20px; height: 20px; }
+.sk-item .sk-i-act .sk-in { flex: 1 1 0; min-height: 44px; font-size: 15px; font-weight: 700; border-radius: 12px; }
+.sk-item .sk-i-act .sk-more { margin-left: auto; width: 44px; height: 44px; }
+/* หน้าต่างหยิบไปใช้ / รับเข้า: จำนวนใหญ่ ปุ่มใหญ่ */
+.sk-modal .sk-m-bal b { font-size: 22px; }
+.sk-modal .field > label { font-size: 15px; font-weight: 700; }
+.sk-modal .sk-step { max-width: none; grid-template-columns: 64px minmax(0, 1fr) 64px; height: 64px; border-radius: 16px; }
+.sk-modal .sk-step .input { font-size: 28px; font-weight: 800; }
+.sk-modal .sk-step button svg.i { width: 26px; height: 26px; }
+.sk-modal .sk-step button[data-st="1"] { background: #1E3A8A; color: #fff; }
+.sk-modal .sk-after { font-size: 15px; margin-top: 8px; }
+.sk-modal .field .select, .sk-modal .field .input:not(.num) { height: 50px; font-size: 16px; }
+.sk-modal .modal-foot .btn { min-height: 56px; font-size: 17px; font-weight: 800; border-radius: 14px; flex: 1; }
+/* ประวัติ: แถววัสดุแพ็ก */
+.du-mat-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.du-mat-tag svg.i { width: 13px; height: 13px; }
+@media (max-width: 640px) { .sk-worker .sk-scan-in { display: none; } }   /* มือถือพนักงาน: ใช้ปุ่มสแกนใหญ่ — ซ่อนช่องเครื่องยิง USB */
