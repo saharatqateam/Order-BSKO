@@ -2892,3 +2892,6 @@ html, body { overscroll-behavior-y: none; }
   .txm-id { margin-left: auto; font-size: 11px; display: inline-flex; align-items: center; gap: 3px; }
   .txm-id svg.i { width: 12px; height: 12px; }
 }
+
+/* ---- v1.16.55: หน้าภาพรวมบนมือถือ — ไม่แสดงการ์ด "รับเข้าวันนี้" / "ตัดออกวันนี้" ---- */
+@media (max-width: 640px) { #tIn.db-tile, #tOut.db-tile { display: none; } }
