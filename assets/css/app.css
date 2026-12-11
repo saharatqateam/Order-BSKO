@@ -2589,3 +2589,16 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
 /* ---- v1.16.32: สถานะ "ไม่เคลื่อนไหว" — ยอด 0 และไม่มีรายการ 90 วัน (ไม่นับเป็นหมดสต๊อก) ---- */
 .pill.idle { background: #EEF1F5; color: #64748B; }
 .pill.idle::before { background: #94A3B8; }
+
+/* ---- v1.16.34: รายการบนหน้าภาพรวม — จัดแนวให้ตรงกัน ไม่เหลื่อม ---- */
+/* ป้าย IN / OUT กว้างเท่ากัน → ชื่อสินค้าเริ่มตรงกันทุกแถว */
+.list-row > .type { flex: none; justify-content: center; min-width: 46px; }
+/* คงเหลือ + สถานะ ชิดขวาเส้นเดียวกัน (ตัวเลขอยู่บน ป้ายอยู่ล่าง) */
+.list-row > .db-qty { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.list-row > .db-qty .pill { margin-top: 0; }
+.list-row > .db-qty .num { line-height: 1.2; }
+/* บริษัทที่ยังไม่มีสินค้า: ข้อความจาง ไม่แสดงตัวเลขว่าง */
+.db-co.empty { opacity: .7; }
+.db-co.empty .db-co-m { color: var(--muted); }
+.db-co .db-co-b { flex: 1 1 auto; text-align: left; }
+.db-co .db-co-m { text-align: left; }

@@ -193,13 +193,16 @@
         // การ์ดบริษัท: แสดงเฉพาะตอนดูทุกบริษัท (เลือกบริษัทแล้วไม่จำเป็น)
         (co !== 'ALL' ? '' : '<div class="db-cos">' + companies.map(function (c) {
           var ps = all.filter(function (p) { return p.company === c.code; });
-          var se = d.series[c.code] || { inCount: [0], outCount: [0] };
+          var se = d.series[c.code];
+          var inT = se ? Number(se.inCount[last]) || 0 : 0, outT = se ? Number(se.outCount[last]) || 0 : 0;
           var lo = ps.filter(function (p) { return S.st(p) === 'LOW'; }).length;
           var ou = ps.filter(function (p) { return S.st(p) === 'OUT'; }).length;
-          return '<div class="card co-card db-co' + (co === c.code ? ' on' : '') + '" data-co="' + c.code + '" role="button" tabindex="0" title="' + U.esc(c.name) + '">' +
+          return '<div class="card co-card db-co' + (co === c.code ? ' on' : '') + (ps.length ? '' : ' empty') + '" data-co="' + c.code + '" role="button" tabindex="0" title="' + U.esc(c.name) + '">' +
             U.coLogo(c.code, 30) + '<div class="db-co-b"><div class="db-co-n"><b style="color:' + U.coColor(c.code) + '">' + c.code + '</b> ' + U.int(ps.length) + ' รายการ</div>' +
-            '<div class="db-co-m"><span style="color:var(--success)">+' + U.int(se.inCount[last]) + '</span> <span style="color:var(--danger)">−' + U.int(se.outCount[last]) + '</span> วันนี้' +
-            (lo ? ' · <span class="pill low">' + lo + '</span>' : '') + (ou ? ' <span class="pill out">' + ou + '</span>' : '') + '</div></div></div>';
+            '<div class="db-co-m">' + (ps.length
+              ? '<span style="color:var(--success)">+' + U.int(inT) + '</span> <span style="color:var(--danger)">−' + U.int(outT) + '</span> วันนี้' +
+                (lo ? ' · <span class="pill low">' + lo + '</span>' : '') + (ou ? ' <span class="pill out">' + ou + '</span>' : '')
+              : 'ยังไม่มีสินค้า') + '</div></div></div>';
         }).join('') + '</div>');
 
       var CHARTS =
