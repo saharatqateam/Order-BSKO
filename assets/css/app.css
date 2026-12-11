@@ -24,7 +24,8 @@
   --topbar: 54px;
   --ctl: 36px;          /* control height (compact) */
   --font: "Inter", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* ตัวเลข/รหัส: ใช้ Inter แบบตัวเลขกว้างเท่ากัน (tabular) — เลข 0 เรียบ ไม่มีจุดหรือขีดกลาง อ่านง่ายกว่าฟอนต์ monospace */
+  --mono: "Inter", "Noto Sans Thai", system-ui, sans-serif;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -37,7 +38,7 @@ body {
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.mono { font-family: var(--mono); font-size: .92em; letter-spacing: -.01em; }
+.mono { font-family: var(--mono); font-size: .96em; letter-spacing: 0; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "zero" 0; }
 .muted { color: var(--secondary); }
 .small { font-size: 12px; }
 .num { font-variant-numeric: tabular-nums; }
@@ -201,7 +202,7 @@ a.stat:hover { box-shadow: var(--shadow-lg); }
 .type.IN { color: var(--success); background: var(--success-50); }
 .type.OUT { color: var(--danger); background: var(--danger-50); }
 .co-badge { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 2px; border-radius: 999px; font-size: 11px; font-weight: 750; letter-spacing: .02em; border: 1px solid transparent; white-space: nowrap; flex: none; }
-.lot-tag { display: inline-block; font-family: var(--mono); font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: #EEF2F8; color: var(--primary); white-space: nowrap; }
+.lot-tag { display: inline-block; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: #EEF2F8; color: var(--primary); white-space: nowrap; }
 .cat-tag { font-size: 12px; color: var(--secondary); }
 
 /* ----------------------------- Buttons & forms ----------------------------- */
@@ -1314,6 +1315,8 @@ body.dp-lock { overflow: hidden; }
 .dp-owner.pool { color: var(--dp-wait); }
 .dp-badges { display: inline-flex; gap: 6px; flex: none; }
 .dp-accept { margin-top: 2px; height: 44px; font-size: 15px; }
+/* ส่วนท้ายการ์ด (ผู้ร่วมทำ · สั่งงานโดย · ปุ่ม) ชิดล่างเสมอ → ปุ่ม "เริ่มงาน" ของทุกการ์ดในแถวเดียวกันอยู่แนวเดียวกัน */
+.dp-card > .dp-card-end { margin-top: auto; padding-top: 4px; }
 
 /* ---- detail drawer ---- */
 .dp-ov { position: fixed; inset: 0; z-index: 90; background: rgba(15, 27, 51, .26); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); display: flex; justify-content: flex-end; animation: dpFade .16s ease; }
@@ -1694,10 +1697,10 @@ a.stat:active, .co-card:active, .db-mini:active, .dp-card:active { transform: sc
 .in-prefix { position: relative; }
 .in-prefix .input { width: 100%; }
 .in-prefix .pfx { position: absolute; left: 1px; top: 1px; bottom: 1px; display: flex; align-items: center; padding: 0 9px; border-radius: 9px 0 0 9px;
-  background: var(--primary-50, #EEF2FF); color: var(--primary); font: 700 13px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .02em; pointer-events: none; }
+  background: var(--primary-50, #EEF2FF); color: var(--primary); font: 700 13px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .02em; pointer-events: none; }
 .in-prefix.on .input { padding-left: 52px; }
 .in-prefix.on .pfx + .input[id="cvNo"] { padding-left: 64px; }
-.doc-badge { display: inline-block; padding: 1px 6px; border-radius: 6px; font: 700 11px/1.5 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .02em;
+.doc-badge { display: inline-block; padding: 1px 6px; border-radius: 6px; font: 700 11px/1.5 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .02em;
   color: var(--danger); background: var(--danger-50); vertical-align: 1px; white-space: nowrap; }
 .doc-badge.in { color: var(--success); background: var(--success-50); }
 .pt-code { flex: none; min-width: 64px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--primary); }

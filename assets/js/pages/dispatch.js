@@ -1133,7 +1133,7 @@
         '<div class="dp-tags">' + tags(t) + '</div>' + stepsBar(t) + custHtml(t) +
         '<div class="dp-prev">' + esc(t.rawText) + (t.truncated ? '…' : '') + '</div>' +
         (t.note ? '<div class="dp-note">' + I('note') + '<span>' + esc(t.note) + '</span></div>' : '') +
-        '<div class="dp-card-f">' + helpersHtml(t, true) + '<span class="dp-badges">' + attachBadge(t) + photoBadge(t) + '</span></div>' +
+        '<div class="dp-card-f dp-card-end">' + helpersHtml(t, true) + '<span class="dp-badges">' + attachBadge(t) + photoBadge(t) + '</span></div>' +
         '<div class="dp-card-f muted small"><span>สั่งงานโดย ' + esc(t.createdByName) + '</span></div>' +
         (acc ? '<button class="btn primary block dp-accept" data-accept="' + esc(t.id) + '">' + I('play') + ' เริ่มงาน</button>' : '') +
         (work ? quickHtml(t) : '') +
