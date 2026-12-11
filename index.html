@@ -20,13 +20,118 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/app.css?v=1.16.49">
+  <link rel="stylesheet" href="assets/css/app.css?v=1.16.50">
+  <style id="splashCss">
+    /* ---- v1.16.50: Splash screen — หยดน้ำตกลง กระเพื่อม แล้วโลโก้เติมขึ้นเหมือนระดับน้ำ ---- */
+    html.splashing, html.splashing body { overflow: hidden; }
+    .splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+      background: radial-gradient(120% 80% at 50% 58%, #EAF6FF 0%, #F5F9FD 45%, #F5F7FA 100%);
+      transition: opacity .55s cubic-bezier(.4,0,.2,1), visibility 0s linear .55s; }
+    .splash.sp-out { opacity: 0; visibility: hidden; pointer-events: none; }
+    .sp-stage { --w: min(76vw, 340px); --h: calc(var(--w) * .4875); position: relative; width: var(--w); height: var(--h);
+      transition: transform .55s cubic-bezier(.4,0,.2,1), filter .55s ease; }
+    .sp-out .sp-stage { transform: translateY(-10px) scale(1.06); filter: blur(6px); }
+    .sp-svg { position: absolute; width: 0; height: 0; }
+
+    /* หยดน้ำ */
+    .sp-drop { position: absolute; left: 50%; top: calc(var(--h) + 24px); width: 26px; height: 26px; margin: -13px 0 0 -13px; opacity: 0;
+      animation: spDrop .56s cubic-bezier(.55,0,1,.45) .12s forwards, spSquash .14s ease-out .68s forwards; }
+    .sp-drop::before { content: ""; position: absolute; inset: 0; border-radius: 0 50% 50% 50%; transform: rotate(45deg);
+      background: radial-gradient(circle at 62% 62%, #BFE8FF 0 18%, #5BB8F5 45%, #1E88E5 100%); box-shadow: 0 2px 6px rgba(30,136,229,.35); }
+    @keyframes spDrop { 0% { opacity: 1; transform: translateY(-56vh) scale(.8, 1); } 80% { transform: translateY(-14px) scale(.85, 1.25); } 100% { opacity: 1; transform: translateY(0) scale(.9, 1.2); } }
+    @keyframes spSquash { to { opacity: 0; transform: translateY(2px) scale(1.9, .3); } }
+
+    /* แอ่งน้ำ + หยดกระเซ็น (ผสานกันแบบของเหลวด้วย goo filter) */
+    .sp-goo { position: absolute; left: 50%; top: calc(var(--h) + 24px - 110px); width: calc(var(--w) * 1.1); height: 220px; transform: translateX(-50%); filter: url(#spGoo); pointer-events: none; }
+    .sp-goo i { position: absolute; left: 50%; top: 50%; display: block; border-radius: 50%; background: linear-gradient(180deg, #9DD8FC, #4FAEEE); }
+    .sp-pool { width: 66%; height: 26px; margin: -13px 0 0 -33%; transform: scale(0, 0); opacity: .55;
+      animation: spPool .6s cubic-bezier(.2,.9,.3,1.25) .66s forwards, spRecede .7s cubic-bezier(.4,0,.2,1) 1.85s forwards, spMorph 3.2s ease-in-out 2.4s infinite; }
+    @keyframes spPool { 0% { transform: scale(.06, .5); } 100% { transform: scale(1, 1); } }
+    @keyframes spRecede { to { transform: scale(.7, .5); opacity: .16; } }
+    @keyframes spMorph { 0%, 100% { border-radius: 50% 50% 46% 54% / 60% 52% 48% 40%; } 50% { border-radius: 46% 54% 52% 48% / 48% 60% 40% 52%; } }
+    .sp-bead { width: 16px; height: 16px; margin: -8px 0 0 -8px; opacity: .85; transform: scale(0); }
+    .sp-bead.b1 { animation: spB1 .7s cubic-bezier(.3,.7,.4,1) .66s forwards; }
+    .sp-bead.b2 { width: 13px; height: 13px; animation: spB2 .78s cubic-bezier(.3,.7,.4,1) .68s forwards; }
+    .sp-bead.b3 { width: 11px; height: 11px; animation: spB3 .66s cubic-bezier(.3,.7,.4,1) .7s forwards; }
+    @keyframes spB1 { 0% { transform: translate(0,0) scale(.6); } 45% { transform: translate(-26px,-62px) scale(1); } 100% { transform: translate(-44px,0) scale(.2); } }
+    @keyframes spB2 { 0% { transform: translate(0,0) scale(.6); } 45% { transform: translate(22px,-78px) scale(1); } 100% { transform: translate(40px,0) scale(.2); } }
+    @keyframes spB3 { 0% { transform: translate(0,0) scale(.6); } 45% { transform: translate(4px,-50px) scale(1); } 100% { transform: translate(8px,0) scale(.2); } }
+
+    /* วงกระเพื่อม */
+    .sp-ring { position: absolute; left: 50%; top: calc(var(--h) + 24px); width: 64px; height: 18px; margin: -9px 0 0 -32px; border-radius: 50%;
+      border: 2px solid rgba(47,155,234,.55); opacity: 0; transform: scale(.2); animation: spRing 1.25s cubic-bezier(.2,.6,.3,1) forwards; }
+    .sp-ring.r1 { animation-delay: .66s; } .sp-ring.r2 { animation-delay: .86s; } .sp-ring.r3 { animation-delay: 1.08s; }
+    @keyframes spRing { 0% { opacity: .9; transform: scale(.2); } 100% { opacity: 0; transform: scale(5.2); } }
+
+    /* โลโก้เติมขึ้นแบบระดับน้ำ (คลื่นเคลื่อนที่) */
+    .sp-logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none;
+      --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 100 Q25 86 50 100 T100 100 T150 100 T200 100 V300 H0Z'/%3E%3C/svg%3E");
+      -webkit-mask-image: var(--wave); mask-image: var(--wave); -webkit-mask-size: 200% 300%; mask-size: 200% 300%;
+      -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-position: 0% -12%; mask-position: 0% -12%;
+      animation: spFill 1.15s cubic-bezier(.45,.05,.25,1) .84s forwards, spFloat 3.4s ease-in-out 2.1s infinite; }
+    @keyframes spFill { 0% { -webkit-mask-position: 0% -12%; mask-position: 0% -12%; transform: translateY(6px); }
+      100% { -webkit-mask-position: 200% 62%; mask-position: 200% 62%; transform: translateY(0); } }
+    @keyframes spFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    /* ประกายแสงวิ่งผ่านโลโก้ (ตัดตามรูปโลโก้) */
+    .sp-shine { position: absolute; inset: 0; pointer-events: none;
+      -webkit-mask: url(assets/img/brand/logo-2026.png) center / contain no-repeat; mask: url(assets/img/brand/logo-2026.png) center / contain no-repeat;
+      background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.75) 50%, transparent 62%) -120% 0 / 220% 100% no-repeat;
+      animation: spShine .9s ease-in-out 1.95s forwards, spFloat 3.4s ease-in-out 2.1s infinite; }
+    @keyframes spShine { to { background-position: 220% 0; } }
+
+    /* แถบโหลดแบบของเหลว */
+    .sp-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; opacity: 0; animation: spIn .5s ease 1.55s forwards; }
+    @keyframes spIn { to { opacity: 1; } }
+    .sp-bar { position: relative; width: 168px; height: 6px; border-radius: 99px; background: rgba(23,43,77,.08); overflow: hidden; }
+    .sp-fill { position: absolute; inset: 0; border-radius: inherit; transform-origin: left center; transform: scaleX(.08);
+      background: linear-gradient(90deg, #7AC943, #2F9BEA, #7AC943) 0 0 / 200% 100%; transition: transform .45s cubic-bezier(.3,.7,.3,1); animation: spFlow 1.4s linear infinite; }
+    @keyframes spFlow { to { background-position: -200% 0; } }
+    .sp-msg { font: 500 13px/1.3 "Noto Sans Thai", "Inter", system-ui, sans-serif; color: #5B6B85; letter-spacing: .01em; min-height: 17px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sp-drop, .sp-goo, .sp-ring { display: none; }
+      .sp-logo, .sp-shine { animation: spIn .4s ease forwards; -webkit-mask: none; mask: none; opacity: 0; }
+      .sp-shine { display: none; }
+      .sp-foot { animation-delay: .2s; }
+    }
+  </style>
 </head>
 <body>
+  <div class="splash" id="splash" role="status" aria-live="polite" aria-label="กำลังโหลด BSKO Warehouse">
+    <svg class="sp-svg" aria-hidden="true" focusable="false"><filter id="spGoo"><feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter></svg>
+    <div class="sp-stage" aria-hidden="true">
+      <div class="sp-goo"><i class="sp-pool"></i><i class="sp-bead b1"></i><i class="sp-bead b2"></i><i class="sp-bead b3"></i></div>
+      <i class="sp-ring r1"></i><i class="sp-ring r2"></i><i class="sp-ring r3"></i>
+      <i class="sp-drop"></i>
+      <img class="sp-logo" src="assets/img/brand/logo-2026.png" alt="" width="640" height="312" decoding="sync" fetchpriority="high">
+      <i class="sp-shine"></i>
+    </div>
+    <div class="sp-foot"><div class="sp-bar"><i class="sp-fill" id="splashFill"></i></div><div class="sp-msg" id="splashMsg">กำลังเตรียมข้อมูล…</div></div>
+  </div>
+  <script>
+    /* Splash: แสดงอย่างน้อย 2.4 วินาที · ปิดเมื่อข้อมูลพร้อม (App เรียก BSKOSplash.done()) · ปิดเองไม่เกิน 9 วินาที */
+    (function () {
+      var el = document.getElementById('splash'); if (!el) return;
+      var de = document.documentElement; de.classList.add('splashing');
+      var t0 = Date.now(), MIN = 2400, MAX = 9000, pct = 8, closed = false, pending = false;
+      var fill = document.getElementById('splashFill'), msg = document.getElementById('splashMsg');
+      function step(p, m) { if (closed) return; pct = Math.max(pct, Math.min(100, p)); fill.style.transform = 'scaleX(' + (pct / 100) + ')'; if (m) msg.textContent = m; }
+      var creep = setInterval(function () { if (pct < 88) step(pct + (88 - pct) * 0.07); }, 220);
+      function close() {
+        if (closed) return; step(100, 'พร้อมใช้งาน'); closed = true; clearInterval(creep);
+        setTimeout(function () { el.classList.add('sp-out'); de.classList.remove('splashing'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 650); }, 280);
+      }
+      window.BSKOSplash = {
+        step: step,
+        done: function () { if (pending) return; pending = true; setTimeout(close, Math.max(0, MIN - (Date.now() - t0))); }
+      };
+      setTimeout(close, MAX);
+    })();
+  </script>
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
       <div class="brand brand-img">
-        <span class="logo-x"><a class="brand-link" href="#/dashboard" aria-label="BSKO Warehouse — หน้าภาพรวม"><img class="bsko-logo" src="assets/img/brand/logo-2026.png" alt="BSKO Warehouse" width="640" height="312" decoding="async" fetchpriority="high"></a><button type="button" class="xmas-hat" id="xmasHat" aria-label="แตะหมวกซานต้าเพื่อให้หิมะตก" title="แตะเพื่อให้หิมะตก ❄"><img src="assets/img/brand/santa-hat.svg?v=1.16.49" alt="" width="200" height="160" decoding="async"></button></span>
+        <span class="logo-x"><a class="brand-link" href="#/dashboard" aria-label="BSKO Warehouse — หน้าภาพรวม"><img class="bsko-logo" src="assets/img/brand/logo-2026.png" alt="BSKO Warehouse" width="640" height="312" decoding="async" fetchpriority="high"></a><button type="button" class="xmas-hat" id="xmasHat" aria-label="แตะหมวกซานต้าเพื่อให้หิมะตก" title="แตะเพื่อให้หิมะตก ❄"><img src="assets/img/brand/santa-hat.svg?v=1.16.50" alt="" width="200" height="160" decoding="async"></button></span>
       </div>
       <nav class="nav" id="nav"></nav>
       <div class="sidebar-foot" id="sidebarFoot"></div>
@@ -59,27 +164,27 @@
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="assets/js/config.js?v=1.16.49"></script>
-  <script src="assets/js/core/util.js?v=1.16.49"></script>
-  <script src="assets/js/core/icons.js?v=1.16.49"></script>
-  <script src="assets/js/core/api.js?v=1.16.49"></script>
-  <script src="assets/js/core/store.js?v=1.16.49"></script>
-  <script src="assets/js/core/ui.js?v=1.16.49"></script>
-  <script src="assets/js/core/exporter.js?v=1.16.49"></script>
-  <script src="assets/js/pages/dashboard.js?v=1.16.49"></script>
-  <script src="assets/js/pages/calendar.js?v=1.16.49"></script>
-  <script src="assets/js/pages/inventory.js?v=1.16.49"></script>
-  <script src="assets/js/pages/product.js?v=1.16.49"></script>
-  <script src="assets/js/pages/movement.js?v=1.16.49"></script>
-  <script src="assets/js/pages/convert.js?v=1.16.49"></script>
-  <script src="assets/js/pages/receiving.js?v=1.16.49"></script>
-  <script src="assets/js/pages/scanner.js?v=1.16.49"></script>
-  <script src="assets/js/pages/transactions.js?v=1.16.49"></script>
-  <script src="assets/js/pages/reports.js?v=1.16.49"></script>
-  <script src="assets/js/pages/germination.js?v=1.16.49"></script>
-  <script src="assets/js/pages/germcert.js?v=1.16.49"></script>
-  <script src="assets/js/pages/settings.js?v=1.16.49"></script>
-  <script src="assets/js/pages/dispatch.js?v=1.16.49"></script>
-  <script src="assets/js/app.js?v=1.16.49"></script>
+  <script src="assets/js/config.js?v=1.16.50"></script>
+  <script src="assets/js/core/util.js?v=1.16.50"></script>
+  <script src="assets/js/core/icons.js?v=1.16.50"></script>
+  <script src="assets/js/core/api.js?v=1.16.50"></script>
+  <script src="assets/js/core/store.js?v=1.16.50"></script>
+  <script src="assets/js/core/ui.js?v=1.16.50"></script>
+  <script src="assets/js/core/exporter.js?v=1.16.50"></script>
+  <script src="assets/js/pages/dashboard.js?v=1.16.50"></script>
+  <script src="assets/js/pages/calendar.js?v=1.16.50"></script>
+  <script src="assets/js/pages/inventory.js?v=1.16.50"></script>
+  <script src="assets/js/pages/product.js?v=1.16.50"></script>
+  <script src="assets/js/pages/movement.js?v=1.16.50"></script>
+  <script src="assets/js/pages/convert.js?v=1.16.50"></script>
+  <script src="assets/js/pages/receiving.js?v=1.16.50"></script>
+  <script src="assets/js/pages/scanner.js?v=1.16.50"></script>
+  <script src="assets/js/pages/transactions.js?v=1.16.50"></script>
+  <script src="assets/js/pages/reports.js?v=1.16.50"></script>
+  <script src="assets/js/pages/germination.js?v=1.16.50"></script>
+  <script src="assets/js/pages/germcert.js?v=1.16.50"></script>
+  <script src="assets/js/pages/settings.js?v=1.16.50"></script>
+  <script src="assets/js/pages/dispatch.js?v=1.16.50"></script>
+  <script src="assets/js/app.js?v=1.16.50"></script>
 </body>
 </html>

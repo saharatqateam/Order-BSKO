@@ -329,13 +329,26 @@
     mq.addEventListener ? mq.addEventListener('change', onMq) : mq.addListener(onMq); onMq();
   }
 
+  /* Splash (อยู่ใน index.html): แจ้งความคืบหน้า แล้วปิดเมื่อข้อมูล + หน้าแรก + ฟอนต์พร้อม */
+  var SP = window.BSKOSplash || { step: function () {}, done: function () {} };
+  function splashDone() {
+    SP.step(92, 'กำลังจัดหน้าจอ…');
+    var fonts = (document.fonts && document.fonts.ready) || Promise.resolve();
+    Promise.race([fonts, new Promise(function (r) { setTimeout(r, 1500); })]).then(function () {
+      requestAnimationFrame(function () { requestAnimationFrame(SP.done); });   // รอให้หน้าแรกวาดเสร็จก่อนเปิด
+    });
+  }
+
   function boot() {
     var warm = App.api.url() && S.restoreCache();
+    SP.step(warm ? 40 : 22, 'กำลังเชื่อมต่อระบบ…');
     route();
     if (warm) S.emit('data', S.snapshot);   // หัวเว็บ/แจ้งเตือน แสดงจากข้อมูลในเครื่องทันที
-    if (!App.api.url()) return;
+    if (!App.api.url()) { splashDone(); return; }
     // มีข้อมูลในเครื่อง: หน้าแสดงแล้ว ข้อมูลใหม่มาถึงจะ re-render ผ่าน event 'data'
-    S.load(false).then(function () { if (!warm) route(); }).catch(function () { if (!warm) route(); });
+    setTimeout(function () { SP.step(55, 'กำลังโหลดสินค้าและสต๊อก…'); }, 500);
+    S.load(false).then(function () { SP.step(85, 'โหลดข้อมูลครบแล้ว'); if (!warm) route(); splashDone(); })
+      .catch(function () { if (!warm) route(); splashDone(); });
     if (S.session) App.api.call('checkSession', { token: S.session.token }).then(function (r) {
       if (!r.valid) S.clearSession();
       else if (S.session && JSON.stringify(r.permissions) !== JSON.stringify(S.session.permissions)) {
