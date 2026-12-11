@@ -42,6 +42,8 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 .muted { color: var(--secondary); }
 .small { font-size: 12px; }
 .num { font-variant-numeric: tabular-nums; }
+/* ส่วนที่ต้องยืดเต็มพื้นที่ว่างในแถว (ปุ่ม/ตัวเลขชิดขวาเสมอ) — ทุกที่ที่ใช้ class grow */
+.grow { flex: 1 1 auto; min-width: 0; }
 .hidden { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); font-size: 16px; }
 

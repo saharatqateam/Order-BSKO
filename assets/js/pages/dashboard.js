@@ -169,16 +169,16 @@
         // ต้องดำเนินการ: รวมเรื่องที่ต้องจัดการจากทุกระบบไว้ที่เดียว
         '<section class="card db-act" id="dbAct" aria-label="เรื่องที่ต้องดำเนินการ"></section>' +
 
+        // ปฏิทินประจำเดือน: กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
+        sec('calendar', 'ปฏิทินประจำเดือน') +
+        '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
+
         // งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
         sec('clipboard', 'งานแพ็ก & ผลตรวจความงอก') +
         '<div class="grid g-2 db-mods">' +
         '<section class="card db-mod" id="dbDp" aria-label="สรุปงานแพ็ก"></section>' +
         '<section class="card db-mod" id="dbGt" aria-label="สรุปผลตรวจความงอก"></section>' +
         '</div>' +
-
-        // ปฏิทินประจำเดือน: กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
-        sec('calendar', 'ปฏิทินประจำเดือน') +
-        '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
 
         sec('box', 'สต๊อกสินค้า', '#/inventory', 'สินค้าทั้งหมด') +
         '<div class="grid g-4 db-kpi">' +
