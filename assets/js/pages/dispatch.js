@@ -1910,8 +1910,21 @@
         ['stock', I('box') + ' <span class="tl-lg">สต๊อกวัสดุแพ็ก</span><span class="tl-sm">สต๊อกวัสดุ</span>', alert ? '<span class="num sk-tab-n" title="ต่ำกว่า Minimum / หมด">' + alert + '</span>' : '']].map(function (x) {
         return '<button role="tab" class="' + (st.tab === x[0] ? 'on' : '') + '" data-tab="' + x[0] + '">' + x[1] + ' ' + x[2] + '</button>';
       }).join('');
+      syncScanBtn();
     }
     function draw() { tabs(); if (st.tab === 'form') drawForm(); else if (st.tab === 'stock') drawStock(); else drawHist(); }
+    /** ปุ่มสแกนกลางแถบล่าง (มือถือ) ในหน้านี้: แท็บสต๊อกวัสดุ = สแกนตัดสต๊อกวัสดุแพ็ก · แท็บอื่น = สแกนสินค้าลงบันทึกการใช้ */
+    function scanHere() {
+      // ออกจากระบบกระจายงาน / หน้าเปลี่ยนไปแล้ว → กลับไปใช้หน้าสแกนตัดสต๊อกสินค้าปกติ
+      if (!U.$('#duTabs', view) || !document.body.contains(view)) { App.setScanAction(null); location.hash = '#/scanner'; return; }
+      if (st.tab === 'stock') {
+        if (!st.stock) { App.ui.toast('กำลังโหลดสต๊อกวัสดุ… ลองอีกครั้ง', 'info'); return; }
+        return skCam('สแกนตัดสต๊อก', 'สแกนบาร์โค้ดที่ติดบนกล่องวัสดุ แล้วกรอกจำนวนที่ใช้', skScanHit);
+      }
+      if (st.tab !== 'form') { st.tab = 'form'; draw(); }
+      openCam();
+    }
+    function syncScanBtn() { App.setScanAction && App.setScanAction(scanHere, st.tab === 'stock' ? 'สแกนตัดสต๊อกวัสดุแพ็ก' : 'สแกนสินค้าลงบันทึกการใช้'); }
 
     /* ---------- บันทึกใหม่ ---------- */
     function taskOpts() {

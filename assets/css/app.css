@@ -2745,3 +2745,7 @@ button.stat.db-names-go { text-align: left; font: inherit; color: inherit; curso
   .sk-cam { flex: 1 1 100%; justify-content: center; }
   .sk-scan-in { flex-basis: 100%; max-width: none; }
 }
+
+/* ---- v1.16.40: ปุ่มสแกนกลางแถบล่างทำงานตามหน้า (เช่น บันทึกการใช้สินค้า / สต๊อกวัสดุแพ็ก) — จุดเขียวบอกว่าเป็นการสแกนของหน้านี้ ---- */
+.tabbar a.scan.ctx span.fab { position: relative; }
+.tabbar a.scan.ctx span.fab::after { content: ''; position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--success); border: 2px solid #fff; }

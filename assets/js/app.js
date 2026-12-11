@@ -64,6 +64,17 @@
     return { id: id, params: params };
   }
 
+  /** หน้าไหนมีการสแกนเฉพาะของตัวเอง เรียก App.setScanAction(fn, 'ชื่อ') — null = สแกนตัดสต๊อกสินค้าปกติ (#/scanner) */
+  var scanAction = null;
+  App.setScanAction = function (fn, label) {
+    scanAction = typeof fn === 'function' ? { fn: fn, label: label || 'สแกน' } : null;
+    var a = document.querySelector('#tabbar a.scan');
+    if (!a) return;
+    var t = scanAction ? scanAction.label : 'สแกน Barcode';
+    a.setAttribute('aria-label', t); a.setAttribute('title', t);
+    a.classList.toggle('ctx', !!scanAction);
+  };
+
   function route() {
     var r = parseHash();
     var nav = NAV.filter(function (n) { return n.id === r.id; })[0];
@@ -73,6 +84,7 @@
     document.body.classList.remove('nav-open');
     document.body.setAttribute('data-page', r.id);
     if (current.cleanup) { try { current.cleanup(); } catch (e) {} }
+    App.setScanAction(null);   // ปุ่มสแกนกลางแถบล่างกลับเป็นสแกนสินค้าปกติ — หน้าที่มีการสแกนของตัวเองค่อยตั้งใหม่ตอนแสดงผล
     if (current.id !== null && (current.id !== r.id || JSON.stringify(current.params) !== JSON.stringify(r.params))) App.ui.closeAll();
     current = { id: r.id, params: r.params, nav: nav, cleanup: null };
     highlight(r.id === 'product' ? 'inventory' : r.id);
@@ -280,6 +292,13 @@
     });
     window.addEventListener('scroll', function () { U.$('#topbar').classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
     window.addEventListener('hashchange', route);
+    // ปุ่มสแกนกลางแถบล่าง: ถ้าหน้าปัจจุบันตั้งการสแกนของตัวเองไว้ (เช่น บันทึกการใช้สินค้า) ให้ใช้แบบนั้นแทนการไปหน้าสแกนตัดสต๊อก
+    U.$('#tabbar').addEventListener('click', function (e) {
+      var a = e.target.closest('a.scan');
+      if (!a || !scanAction) return;
+      e.preventDefault();
+      try { scanAction.fn(); } catch (err) { console.error(err); App.ui.toast(err.message, 'err'); }
+    });
 
     S.on('company', function () {
       syncCompany(); updateBell();
