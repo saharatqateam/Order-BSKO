@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.11-bsko15';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.12-bsko16';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -106,7 +106,8 @@ const DEFAULT_SETTINGS = [
   ['NOTIFY_EMAIL', 'FALSE', 'TRUE = ส่งอีเมลแจ้งเตือนถึงผู้ที่มีอีเมลในชีต Employees'],
   ['DONE_VISIBLE_DAYS', '7', 'จำนวนวันที่พนักงานยังเห็นงานที่แพ็กเสร็จแล้วในรายการของตน'],
   ['POLL_SECONDS', '30', 'ความถี่ (วินาที) ที่หน้าเว็บตรวจหางานใหม่และการแจ้งเตือน'],
-  ['LIST_LIMIT', '300', 'จำนวนงานสูงสุดที่แสดงในหน้าติดตามงานต่อการค้นหาหนึ่งครั้ง']
+  ['LIST_LIMIT', '300', 'จำนวนงานสูงสุดที่แสดงในหน้าติดตามงานต่อการค้นหาหนึ่งครั้ง'],
+  ['STOCK_KEEPERS', 'E004', 'รหัสพนักงานที่เพิ่มรายการ / รับเข้า / ปรับยอด / แก้ไขวัสดุแพ็กได้ (คั่นด้วยจุลภาค เช่น E004,E002) — ว่าง = ผู้ดูแล หัวหน้างาน และพนักงานสต๊อก'] 
 ];
 
 /* ============================== Web entry ============================== */
@@ -726,6 +727,20 @@ function isQc_(user) { return user.role === ROLE.QC; }
 function isOffice_(user) { return isMgr_(user) || isQc_(user); }
 function requireMgr_(user) { if (!isMgr_(user)) throw err_('เฉพาะผู้ดูแลหรือพนักงานสต๊อกสินค้าเท่านั้น'); }
 function requireOffice_(user) { if (!isOffice_(user)) throw err_('เฉพาะผู้ดูแล พนักงานสต๊อกสินค้า หรือควบคุมคุณภาพเท่านั้น'); }
+/** ผู้ดูแลสต๊อกวัสดุแพ็ก (เพิ่มรายการ · รับเข้า · ปรับยอด · แก้ไข) = รหัสพนักงานในค่า STOCK_KEEPERS ของชีต Settings
+ *  ไม่มีค่าในชีต = ใช้ค่าเริ่มต้นใน DEFAULT_SETTINGS · ตั้งเป็นค่าว่าง = ผู้ดูแล / หัวหน้างาน / พนักงานสต๊อก ตามเดิม */
+function stockKeepers_() {
+  let v = settings_().STOCK_KEEPERS;
+  if (v === undefined) v = DEFAULT_SETTINGS.filter(function (x) { return x[0] === 'STOCK_KEEPERS'; })[0][1];
+  return String(v || '').split(/[,\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(String);
+}
+function isStockKeeper_(user) {
+  const ks = stockKeepers_();
+  return ks.length ? ks.indexOf(String(user.id || '').toUpperCase()) >= 0 : isMgr_(user);
+}
+function requireStockKeeper_(user) {
+  if (!isStockKeeper_(user)) throw err_('เพิ่ม / รับเข้า / ปรับยอดวัสดุแพ็ก ได้เฉพาะผู้ดูแลสต๊อกวัสดุ (ตั้งในชีต Settings: STOCK_KEEPERS)');
+}
 /** งานส่วนกลาง: ทุกคนเห็นทุกงาน และช่วยกันทำ/แนบรูปได้ทุกงานที่เริ่มแล้วและยังไม่เสร็จ */
 function canSee_(user, r) { return true; }
 function canUpload_(user, r) {
@@ -2337,7 +2352,7 @@ function stockLabel_(r) { return s_(r.Name) + (s_(r.Size) ? ' · ' + s_(r.Size) 
 
 /** รายการสต๊อกวัสดุแพ็ก — ทุกคนดูได้ · ผู้ดูแลเห็นรายการที่ปิดใช้งานด้วย */
 function listStock_(user) {
-  const mgr = isMgr_(user);
+  const mgr = isStockKeeper_(user);
   // ตรวจย้อนหลัง: ยอดในชีต Stock ต้องเท่ากับ "ยอดหลัง" ของประวัติล่าสุด — ไม่ตรง = มีคนแก้ตัวเลขในชีตโดยตรง
   const lastAfter = {};
   stockLogRows_().forEach(function (r) { lastAfter[s_(r.ItemId)] = numCell_(r.After); });
@@ -2352,7 +2367,7 @@ function listStock_(user) {
     });
   const act = items.filter(function (x) { return x.active; });
   return {
-    items: items, cats: STOCK_CATS, sizeRequired: Object.keys(STOCK_SIZE_REQUIRED), types: STOCK_T, canManage: mgr,
+    items: items, cats: STOCK_CATS, sizeRequired: Object.keys(STOCK_SIZE_REQUIRED), types: STOCK_T, canManage: mgr, keepers: stockKeepers_(),
     low: act.filter(function (x) { return x.state === 'LOW'; }).length,
     out: act.filter(function (x) { return x.state === 'OUT'; }).length
   };
@@ -2367,7 +2382,7 @@ function stockLog_(user, f) {
   const all = stockLogRows_();
   const undone = {};
   all.forEach(function (r) { if (s_(r.Type) === STOCK_T.UNDO && s_(r.RefLogId)) undone[s_(r.RefLogId)] = r; });
-  const mgr = isMgr_(user), today = today_();
+  const mgr = isMgr_(user) || isStockKeeper_(user), today = today_();
   const rows = all.filter(function (r) {
     const d = s_(r.Timestamp).slice(0, 10);
     if (d < from || d > to) return false;
@@ -2456,11 +2471,11 @@ function stockMove_(user, p, sign) {
 /** บันทึกตัดใช้ — ทุกคนที่เข้าสู่ระบบ */
 function useStock_(user, p) { return stockMove_(user, p, -1); }
 /** รับเข้า — ผู้ดูแล / หัวหน้างาน / พนักงานสต๊อก */
-function receiveStock_(user, p) { requireMgr_(user); return stockMove_(user, p, 1); }
+function receiveStock_(user, p) { requireStockKeeper_(user); return stockMove_(user, p, 1); }
 
 /** ปรับยอดตามนับจริง — ต้องมีเหตุผลและ PIN ของผู้ปรับ (บันทึกส่วนต่างใน Stock_Log) */
 function adjustStock_(user, p) {
-  requireMgr_(user);
+  requireStockKeeper_(user);
   const counted = cleanNonNeg_(p.counted, 'ยอดนับจริง');
   const reason = String(p.reason || '').trim().slice(0, 300);
   if (!reason) throw err_('กรุณาระบุเหตุผลการปรับยอด');
@@ -2484,7 +2499,7 @@ function adjustStock_(user, p) {
 
 /** เพิ่ม / แก้ไขรายการ (หมวด ชื่อ ขนาด หน่วย Minimum เปิด-ปิดใช้งาน) — แก้ยอดคงเหลือที่นี่ไม่ได้ */
 function saveStockItem_(user, p) {
-  requireMgr_(user);
+  requireStockKeeper_(user);
   const cat = String(p.cat || '').trim();
   if (STOCK_CATS.indexOf(cat) < 0) throw err_('กรุณาเลือกหมวด');
   const name = String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -2557,7 +2572,7 @@ function undoStockUse_(user, p) {
     if (!src || s_(src.Type) !== STOCK_T.USE) throw err_('ไม่พบรายการตัดใช้นี้');
     if (logs.some(function (r) { return s_(r.Type) === STOCK_T.UNDO && s_(r.RefLogId) === s_(src.LogId); })) throw err_('รายการนี้ถูกยกเลิกไปแล้ว');
     const own = s_(src.EmployeeId) === user.id && s_(src.Timestamp).slice(0, 10) === today_();
-    if (!isMgr_(user) && !own) throw err_('ยกเลิกได้เฉพาะรายการของคุณที่บันทึกวันนี้ — รายการอื่นให้พนักงานสต๊อกหรือผู้ดูแลยกเลิก');
+    if (!isMgr_(user) && !isStockKeeper_(user) && !own) throw err_('ยกเลิกได้เฉพาะรายการของคุณที่บันทึกวันนี้ — รายการอื่นให้พนักงานสต๊อกหรือผู้ดูแลยกเลิก');
     const t = table_('Stock');
     const r = t.rows.filter(function (x) { return s_(x.ItemId) === s_(src.ItemId); })[0];
     if (!r) throw err_('ไม่พบรายการวัสดุนี้ในชีต Stock');
