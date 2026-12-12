@@ -3142,3 +3142,22 @@ html, body { overscroll-behavior-y: none; }
   .du-t .du-c-prod b { -webkit-line-clamp: 1; }
 }
 .sk-mgr .btn { white-space: nowrap; }
+
+/* ---- v1.16.63: ประวัติ — แยกสินค้า (ฟ้า) กับวัสดุแพ็ก (ส้ม) ให้เห็นทันที ---- */
+.du-src { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; padding: 1px 7px 1px 5px; border-radius: 999px; font-size: 11.5px; font-weight: 800; line-height: 1.5; vertical-align: 1px; white-space: nowrap; }
+.du-src svg.i { width: 12px; height: 12px; }
+.du-src.s-prod { background: #DBEAFE; color: #1D4ED8; }
+.du-src.s-mat { background: #FFEDD5; color: #C2410C; }
+.du-t .du-c-prod b { display: inline; }
+.du-t tbody tr > td:first-child { box-shadow: inset 4px 0 0 #3B82F6; }
+.du-t tbody tr.du-mat > td:first-child { box-shadow: inset 4px 0 0 #F97316; }
+.du-t tbody tr.du-mat > td { background: #FFF7ED; }
+@media (max-width: 640px) {
+  .du-t tbody tr { box-shadow: inset 4px 0 0 #3B82F6; }
+  .du-t tbody tr.du-mat { box-shadow: inset 4px 0 0 #F97316; background: #FFF7ED; }
+  .du-t tbody tr.du-mat > td { background: none !important; }
+  .du-t .du-c-prod { display: flex !important; align-items: center; min-width: 0; }
+  .du-t .du-c-prod b { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+  .du-t .du-c-prod .du-src { flex: none; }
+  .sk-mgr { grid-template-columns: 1fr 1fr !important; }
+}

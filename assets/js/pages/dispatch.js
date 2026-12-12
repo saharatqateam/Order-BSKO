@@ -2340,7 +2340,7 @@
       return '<tr class="' + (vd ? 'void' : '') + '">' +
         '<td class="nowrap du-c-at">' + esc(fmtDT(u.at)) + '</td><td class="du-c-emp">' + esc(u.empName) + '</td>' +
         '<td class="du-c-task">' + U.coBadge(u.company) + (u.taskId ? ' <button class="link" data-task="' + esc(u.taskId) + '">' + esc(u.customer || 'เปิดงาน') + '</button>' : ' <span class="muted">–</span>') + '</td>' +
-        '<td class="du-c-prod" title="' + esc(u.name) + '"><b>' + esc(u.name) + '</b><div class="muted small mono du-c-code">' + esc(u.code) + '</div>' + (u.note ? '<div class="muted small du-c-note">' + esc(u.note) + '</div>' : '') + '</td>' +
+        '<td class="du-c-prod" title="' + esc(u.name) + '"><span class="du-src s-prod">' + I('box') + 'สินค้า</span><b>' + esc(u.name) + '</b><div class="muted small mono du-c-code">' + esc(u.code) + '</div>' + (u.note ? '<div class="muted small du-c-note">' + esc(u.note) + '</div>' : '') + '</td>' +
         '<td class="du-c-sub">' + esc(fmtDT(u.at)) + ' · <b>' + esc(u.empName) + '</b> · ' + esc(u.company) + (u.lot ? ' · Lot ' + esc(u.lot) : '') + (u.customer ? ' · ' + esc(u.customer) : '') + (u.note ? ' · ' + esc(u.note) : '') + '</td>' +
         '<td class="mono du-c-lot">' + esc(u.lot || '–') + '</td><td class="r num nowrap du-c-qty">' + kQty(u) + '</td>' +
         '<td class="du-c-st">' + (vd ? usagePill(u.status) + '<div class="muted small">' + esc(u.voidBy) + ': ' + esc(u.voidReason) + '</div>' : '') + '</td>' +
@@ -2348,11 +2348,11 @@
     }
     function matRow(r) {
       var q = r.qty, cls = q > 0 ? 'add' : 'use', T = st.mat.types;
-      var label = r.type === T.USE ? 'วัสดุแพ็ก · หยิบไปใช้' : r.type === T.IN ? 'วัสดุแพ็ก · รับเข้า' : 'วัสดุแพ็ก · ' + r.type;
+      var label = r.type === T.USE ? 'หยิบไปใช้' : r.type === T.IN ? 'รับเข้า' : r.type;
       return '<tr class="du-mat' + (r.undone ? ' void' : '') + '">' +
         '<td class="nowrap du-c-at">' + esc(fmtDT(r.at)) + '</td><td class="du-c-emp">' + esc(r.empName) + '</td>' +
-        '<td class="du-c-task"><span class="du-mat-tag">' + I('box') + ' วัสดุแพ็ก</span>' + (r.taskId ? ' <button class="link" data-task="' + esc(r.taskId) + '">เปิดงาน</button>' : '') + '</td>' +
-        '<td class="du-c-prod" title="' + esc(skLabel(r)) + '"><b>' + esc(skLabel(r)) + '</b><div class="muted small du-c-code">' + esc(label) + '</div>' + (r.note ? '<div class="muted small du-c-note">' + esc(r.note) + '</div>' : '') + '</td>' +
+        '<td class="du-c-task">' + (r.taskId ? '<button class="link" data-task="' + esc(r.taskId) + '">เปิดงาน</button>' : '<span class="muted">–</span>') + '</td>' +
+        '<td class="du-c-prod" title="' + esc(skLabel(r)) + '"><span class="du-src s-mat">' + I('tag') + 'วัสดุแพ็ก</span><b>' + esc(skLabel(r)) + '</b><div class="muted small du-c-code">' + esc(label) + '</div>' + (r.note ? '<div class="muted small du-c-note">' + esc(r.note) + '</div>' : '') + '</td>' +
         '<td class="du-c-sub">' + esc(fmtDT(r.at)) + ' · <b>' + esc(r.empName) + '</b> · ' + esc(label) + (r.note ? ' · ' + esc(r.note) : '') + '</td>' +
         '<td class="mono du-c-lot">–</td><td class="r num nowrap du-c-qty"><b class="du-k ' + cls + '">' + (q > 0 ? '+' : q < 0 ? '−' : '') + U.num(Math.abs(q)) + '</b> ' + esc(r.unit) + '</td>' +
         '<td class="du-c-st">' + (r.undone ? '<span class="pill nodot out">ยกเลิกแล้ว</span><div class="muted small">' + esc(r.undone.by) + (r.undone.note ? ': ' + esc(r.undone.note) : '') + '</div>' : '') + '</td>' +
@@ -2570,7 +2570,7 @@
             '<button type="button" class="sk-tile' + (!sf.alert ? ' on' : '') + '" data-sk-alert="0"><span>วัสดุทั้งหมด</span><b class="num">' + act.length + '</b></button>' +
             '<button type="button" class="sk-tile warn' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>ต่ำกว่า Minimum</span><b class="num">' + d.low + '</b></button>' +
             '<button type="button" class="sk-tile bad' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>หมดสต๊อก</span><b class="num">' + d.out + '</b></button>' +
-            (mgr ? '<div class="sk-mgr"><button type="button" class="btn" id="skPrint"' + (act.length ? '' : ' disabled') + ' title="พิมพ์ฉลากบาร์โค้ดของรายการที่แสดงอยู่ ไปติดที่กล่อง">' + I('print') + ' พิมพ์ฉลาก</button>' +
+            (mgr ? '<div class="sk-mgr">' +
               '<button type="button" class="btn sk-reg" id="skReg">' + I('barcode') + ' <span class="sk-hide-s">ลงทะเบียน</span>บาร์โค้ด</button>' +
               '<button type="button" class="btn sk-add" id="skAdd">' + I('plus') + ' เพิ่มรายการ</button></div>' : '') +
           '</div>' +
