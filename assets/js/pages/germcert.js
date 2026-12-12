@@ -329,6 +329,22 @@
   function methodOf(k) { return METHODS.filter(function (x) { return x.k === k; })[0] || METHODS[0]; }
 
   /**
+   * วิธีทดสอบเริ่มต้นตามชนิดพืช (ขนาดเมล็ด) — ผู้ใช้เปลี่ยนเองได้เสมอ
+   *  - BP เมล็ดขนาดกลาง–ใหญ่: ข้าวโพด แตง ถั่ว เมล่อน มะระ ฟักทอง ฟัก (Wax gourd) ผักบุ้ง กระเจี๊ยบ
+   *  - TP เมล็ดขนาดเล็ก: พริก ขึ้นฉ่าย กะหล่ำดอก คะน้า ผักกาด มะเขือเทศ ดาวเรือง พริก Jalapeño
+   * คืน 'BP' | 'TP' | null (ไม่อยู่ในรายการ → ใช้การเดาจากรูปแทน)
+   */
+  var METHOD_BY_CROP = [
+    ['BP', /corn|ข้าวโพด|melon|แตง|cucumber|bean|ถั่ว|เมล่อน|gourd|มะระ|pumpkin|squash|ฟัก|kangkong|morning glory|ผักบุ้ง|okra|กระเจี๊ยบ/],
+    ['TP', /pepper|chil+i|jalape|พริก|celery|ขึ้นฉ่าย|cauliflower|กะหล่ำ|kale|คะน้า|mustard|pak ?choi|radish|lettuce|cabbage|ผักกาด|หัวไชเท้า|tomato|มะเขือเทศ|marigold|ดาวเรือง/]
+  ];
+  function methodByCrop() {
+    var s = Array.prototype.join.call(arguments, ' ').toLowerCase().replace(/ñ/g, 'n');
+    for (var i = 0; i < METHOD_BY_CROP.length; i++) if (METHOD_BY_CROP[i][1].test(s)) return METHOD_BY_CROP[i][0];
+    return null;
+  }
+
+  /**
    * เดาวิธีทดสอบจากรูป (ช่วยกรอก — ผู้ใช้เปลี่ยนเองได้เสมอ)
    *  - TP: เพาะในกล่อง ถ่ายจากมุมบน → เมล็ด/แถววางแนวนอน ขอบภาพส่วนใหญ่เป็นแนวนอน
    *  - BP: กระดาษม้วนกางออก → ต้นกล้ายืดตรงเป็นแนวตั้งเรียงเป็นคอลัมน์ ขอบภาพส่วนใหญ่เป็นแนวตั้ง และภาพมักกว้าง (2 แผ่นคู่กัน)
@@ -373,7 +389,7 @@
       fresh: x.fresh == null ? '' : String(x.fresh), hard: x.hard == null ? '' : String(x.hard), dead: x.dead == null ? '' : String(x.dead),
       purity: '', genPurity: '', seeds: '', temp: '', qty: '', qtyUnit: 'kg', issueDate: today,
       certNo: '', pics: (x.pics || []).slice(0, 1), allPics: x.pics || [],
-      methodK: 'BP', methodAuto: null,
+      methodK: methodByCrop(sp, crop, o.th) || 'BP', methodCrop: methodByCrop(sp, crop, o.th), methodAuto: null,
       byLang: { th: { crop: o.th || sp, remarks: x.note || '' }, en: { crop: sp, remarks: x.note || '' } }
     };
     function coInfo(code, lang) {
@@ -604,6 +620,7 @@
     function methodHint() {
       var a = v.methodAuto;
       if (v.methodManual) return '';
+      if (v.methodCrop) return I('info') + ' ค่าเริ่มต้นตามชนิดพืช: ' + (v.methodCrop === 'TP' ? 'เมล็ดขนาดเล็ก → TP' : 'เมล็ดขนาดกลาง–ใหญ่ → BP') + ' · เปลี่ยนได้';
       if (a && a.busy) return '<span class="spinner"></span> กำลังดูรูปเพื่อเลือกวิธีทดสอบ…';
       if (a && a.k) return I('image') + ' เลือกจากรูปอัตโนมัติ: ' + (a.k === 'TP' ? 'เพาะในกล่อง ถ่ายมุมบน → TP' : 'กระดาษม้วนกางออก → BP') + ' · เปลี่ยนได้';
       if (a && a.done) return I('info') + ' ดูจากรูปไม่ชัด — กรุณาเลือกวิธีทดสอบ';
@@ -612,7 +629,7 @@
     /** เดาวิธีทดสอบจากรูปแรกที่เลือก (เฉพาะเมื่อผู้ใช้ยังไม่ได้เลือกเอง) */
     var methodRun = 0;
     function autoMethod() {
-      if (v.methodManual) return;
+      if (v.methodManual || v.methodCrop) return;   // ชนิดพืชอยู่ในรายการ → ใช้ค่าตามชนิดพืช ไม่เดาจากรูป
       var id = v.pics[0], run = ++methodRun;
       var setHint = function () { var h = m && U.$('#gcMethodHint', m.el); if (h) h.innerHTML = methodHint(); };
       if (!id) { v.methodAuto = null; setHint(); return; }
