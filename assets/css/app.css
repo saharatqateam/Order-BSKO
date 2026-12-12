@@ -3055,3 +3055,90 @@ html, body { overscroll-behavior-y: none; }
   .sk-mgr .btn { width: 100%; min-width: 0; justify-content: center; min-height: 46px; }
   .sk-mgr .sk-reg { grid-column: 1 / -1; order: -1; font-weight: 800; }
 }
+
+/* ---- v1.16.62: บันทึกการใช้สินค้า กระชับบนมือถือ — เห็นครบในจอเดียว เลื่อนน้อย ---- */
+@media (max-width: 640px) {
+  /* แท็บ */
+  #duTabs button { height: 42px; font-size: 14.5px; }
+  .du-wrap { gap: 10px; }
+  .du-wrap > * > .card, .du-wrap .card { margin-bottom: 0; }
+  /* บันทึกใหม่ */
+  .du-easy .card-pad, .du-easy .du-box { padding: 12px; }
+  .du-easy .du-sh { gap: 8px; margin-bottom: 8px; }
+  .du-easy .du-sh-n { width: 26px; height: 26px; font-size: 14px; }
+  .du-easy .du-sh-t { font-size: 16px; }
+  .du-easy .du-sh-s { font-size: 12.5px; }
+  .du-easy .du-kind { gap: 8px; margin-bottom: 10px; }
+  .du-easy .du-kind button { flex-direction: row; justify-content: center; gap: 8px; min-height: 52px; padding: 6px 10px; border-radius: 14px; }
+  .du-easy .du-kind button b { font-size: 17px; }
+  .du-easy .du-kind button small { display: none; }
+  .du-easy .du-k-ic { width: 26px; height: 26px; }
+  .du-easy .du-k-ic svg.i { width: 16px; height: 16px; }
+  .du-easy .du-sel > span { font-size: 12.5px; }
+  .du-easy .du-sel .select { height: 44px; font-size: 15px; }
+  .du-easy .du-co { flex: 0 0 118px; }
+  .du-easy .du-cam { min-height: 60px; padding: 8px 14px; border-radius: 14px; }
+  .du-easy .du-cam-i { width: 40px; height: 40px; border-radius: 12px; }
+  .du-easy .du-cam-i svg.i { width: 24px; height: 24px; }
+  .du-easy .du-cam-t b { font-size: 18px; }
+  .du-easy .du-cam-t small { font-size: 12px; }
+  .du-easy .du-or { margin: 6px 0 4px; font-size: 12.5px; }
+  .du-easy .du-find .input { height: 46px; font-size: 16px; }
+  .du-easy .du-items { gap: 8px; }
+  .du-easy .du-item { padding: 10px; gap: 8px 10px; }
+  .du-easy .du-item-n { font-size: 16px; }
+  .du-easy .du-step { height: 50px; grid-template-columns: 50px minmax(0, 1fr) 50px; border-radius: 12px; }
+  .du-easy .du-step .input { font-size: 22px; }
+  .du-easy .du-empty { padding: 10px 6px; font-size: 14px; }
+
+  /* สต๊อกวัสดุ */
+  .sk-head.card-pad { padding: 12px; }
+  .sk-scan { margin-bottom: 10px; padding-bottom: 10px; gap: 8px; }
+  .sk-scan .sk-bigcam { min-height: 60px; padding: 8px 14px; border-radius: 14px; }
+  .sk-scan .sk-bigcam .du-cam-i { width: 40px; height: 40px; border-radius: 12px; }
+  .sk-scan .sk-bigcam .du-cam-i svg.i { width: 24px; height: 24px; }
+  .sk-scan .sk-bigcam .du-cam-t b { font-size: 18px; }
+  .sk-scan .sk-bigcam .du-cam-t small { font-size: 12px; }
+  .sk-scan .sk-scan-in { display: none; }
+  .sk-sum { gap: 6px; margin-bottom: 8px; }
+  .sk-tile { padding: 6px 10px; min-height: 0; border-radius: 12px; }
+  .sk-tile span { font-size: 11.5px; line-height: 1.25; }
+  .sk-tile b { font-size: 20px; line-height: 1.2; }
+  .sk-mgr { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 8px; }
+  .sk-mgr .btn { min-height: 40px !important; padding: 0 6px; font-size: 13.5px; gap: 4px; }
+  .sk-mgr .sk-reg { grid-column: auto !important; order: 0 !important; }
+  .sk-mgr .btn svg.i { width: 16px; height: 16px; }
+  .sk-hide-s { display: none; }
+  .sk-filters { gap: 6px; }
+  .sk-filters .dp-q .input { height: 42px; }
+  .sk-note { font-size: 12px; margin-top: 6px; }
+  .sk-none .sk-scan, .sk-none .sk-tile, .sk-none .sk-filters { display: none; }
+  .sk-none .sk-sum { margin-bottom: 0; }
+  .sk-none .sk-mgr { margin-bottom: 0; }
+  .sk-wrap .empty, .du-list .empty { padding: 14px 10px !important; min-height: 0 !important; }
+  .sk-wrap .empty .ei, .du-list .empty .ei { width: 40px; height: 40px; margin-bottom: 6px; }
+  .sk-grid { gap: 8px; }
+  .sk-item { padding: 10px; }
+  .sk-item .sk-i-bal b { font-size: 26px; }
+  .sk-item .sk-i-act .sk-use { min-height: 46px; font-size: 16px; }
+
+  /* ประวัติ */
+  .du-filters { padding: 8px 10px !important; margin-bottom: 10px; }
+  .du-filters .dp-q .input { height: 42px; }
+  .sk-tile { flex-wrap: nowrap; }
+  .du-tot { margin-bottom: 10px; }
+  .du-tot.card-pad { padding: 10px 0 4px; }
+  .du-tot .dp-sec-t { padding: 0 12px 4px; margin-bottom: 0; }
+  .du-tot .dp-sec-t h3 { font-size: 15px; }
+  .du-st td, .du-t td { border: 0 !important; padding: 0 !important; background: none !important; }
+  .du-t .du-c-prod b, .du-st .du-s-name { line-height: 1.35; }
+  .du-t .du-c-sub, .du-st .du-s-sub { line-height: 1.35; }
+  .du-st tr { padding: 7px 12px; }
+  .du-t tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'prod qty' 'sub act' 'st st'; gap: 2px 10px; padding: 9px 12px; }
+  .du-t .du-c-sel { display: none; }
+  .du-t .du-c-st:empty, .du-t .du-c-act:empty { display: none; }
+  .du-t .du-c-act { align-self: center; }
+  .du-t .du-del { height: 28px; padding: 0 8px; font-size: 12.5px; }
+  .du-t .du-c-prod b { -webkit-line-clamp: 1; }
+}
+.sk-mgr .btn { white-space: nowrap; }

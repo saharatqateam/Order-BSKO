@@ -2560,7 +2560,7 @@
       // ตารางเดียวเรียงตามหมวด (หมวดแสดงบนการ์ด) — จอกว้างไม่เหลือช่องว่างเป็นแถว ๆ
       var groups = list.length ? '<div class="sk-grid">' + list.map(function (x) { return skCard(x, mgr); }).join('') + '</div>' : '';
       var logItem = lf.itemId ? skItem(lf.itemId) : null;
-      body.innerHTML = '<div class="sk-wrap' + (mgr ? '' : ' sk-worker') + '">' +
+      body.innerHTML = '<div class="sk-wrap' + (mgr ? '' : ' sk-worker') + (act.length ? '' : ' sk-none') + '">' +
         '<section class="card card-pad sk-head">' +
           '<div class="sk-scan">' +
             '<button type="button" class="du-cam sk-bigcam" id="skCam"' + (act.length ? '' : ' disabled') + '><span class="du-cam-i">' + I('scan') + '</span><span class="du-cam-t"><b>กดเพื่อสแกน</b><small>สแกนบาร์โค้ดที่กล่อง เพื่อหยิบวัสดุไปใช้</small></span></button>' +
@@ -2571,7 +2571,7 @@
             '<button type="button" class="sk-tile warn' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>ต่ำกว่า Minimum</span><b class="num">' + d.low + '</b></button>' +
             '<button type="button" class="sk-tile bad' + (sf.alert ? ' on' : '') + '" data-sk-alert="1"><span>หมดสต๊อก</span><b class="num">' + d.out + '</b></button>' +
             (mgr ? '<div class="sk-mgr"><button type="button" class="btn" id="skPrint"' + (act.length ? '' : ' disabled') + ' title="พิมพ์ฉลากบาร์โค้ดของรายการที่แสดงอยู่ ไปติดที่กล่อง">' + I('print') + ' พิมพ์ฉลาก</button>' +
-              '<button type="button" class="btn sk-reg" id="skReg">' + I('barcode') + ' ลงทะเบียนบาร์โค้ด</button>' +
+              '<button type="button" class="btn sk-reg" id="skReg">' + I('barcode') + ' <span class="sk-hide-s">ลงทะเบียน</span>บาร์โค้ด</button>' +
               '<button type="button" class="btn sk-add" id="skAdd">' + I('plus') + ' เพิ่มรายการ</button></div>' : '') +
           '</div>' +
           '<div class="sk-filters"><div class="dp-q">' + I('search') + '<input class="input" type="search" id="skQ" placeholder="ค้นหาชื่อ ขนาด บาร์โค้ด…" value="' + esc(sf.q) + '"></div>' +
