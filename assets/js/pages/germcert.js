@@ -269,7 +269,7 @@
       '.ph{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:3.6mm;overflow:hidden}' +
       '.ph-g{flex:1 1 0;min-height:0;display:grid;gap:3mm}' +
       '.ph-g.n1{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
-      '.ph-g.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
+      '.ph-g.n2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}' +
       '.ph-g.n3{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.ph-g.n3 .m{grid-row:1 / span 2}' +
       '.ph-wait{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:' + soft + ';color:' + mute + ';font-size:9pt;border:.25mm dashed ' + line + '}' +
       '.cell{position:relative;min-height:0;min-width:0}.fit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}' +
@@ -284,7 +284,11 @@
     // ข้อความที่ต้องอยู่บรรทัดเดียว: ย่อตัวอักษรทีละน้อยจนพอดีความกว้าง (ไม่เล็กกว่า 72%) · ถ้ายังยาวเกิน → ยอมขึ้นบรรทัดใหม่แทนการตัดทิ้ง
     var fitJs = 'function fitOne(n,s){var m=s*.72;n.classList.remove("fit-wrap");n.style.fontSize=s+"pt";while(n.scrollWidth>n.clientWidth+1&&s>m){s-=.2;n.style.fontSize=s+"pt";}if(n.scrollWidth>n.clientWidth+1)n.classList.add("fit-wrap");}' +
       'function fitName(){var c=document.querySelector(".co-n");if(c)fitOne(c,14.5);document.querySelectorAll(".meta b").forEach(function(n){fitOne(n,9.6);});' +
-      'document.querySelectorAll("[data-fit]").forEach(function(n){fitOne(n,parseFloat(n.getAttribute("data-fit")));});}' +
+      'document.querySelectorAll("[data-fit]").forEach(function(n){fitOne(n,parseFloat(n.getAttribute("data-fit")));});sizePics();}' +
+      // รูปที่ 2–3 ต้องเล็กกว่ารูปที่ 1 เสมอ: จำกัดกว้าง/สูงไม่เกิน 80% ของรูปที่ 1 ที่แสดงจริง (รูปแนวตั้งจะไม่สูงล้นรูปหลัก)
+      'function sizePics(){var ims=document.querySelectorAll(".ph-g .fit img");if(ims.length<2)return;for(var k=1;k<ims.length;k++){ims[k].style.maxWidth="";ims[k].style.maxHeight="";}' +
+      'var m=ims[0];if(!m.naturalWidth)return;var w=Math.floor(m.offsetWidth*.8),h=Math.floor(m.offsetHeight*.8);' +
+      'for(k=1;k<ims.length;k++){var p=ims[k].parentNode;ims[k].style.maxWidth=Math.min(p.clientWidth,w)+"px";ims[k].style.maxHeight=Math.min(p.clientHeight,h)+"px";}}' +
       'fitName();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitName);window.addEventListener("load",fitName);';
     return '<!DOCTYPE html><html lang="' + v.lang + '"><head><meta charset="utf-8"><title>' + esc(v.certNo) + '</title>' +
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
