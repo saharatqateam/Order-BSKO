@@ -1473,8 +1473,7 @@
       '<div class="dp-order"><div class="dp-order-h"><span>ข้อความจาก LINE</span><button class="btn sm ghost" data-act="copy">' + I('copy') + ' คัดลอก</button></div><pre class="dp-pre">' + esc(t.rawText) + '</pre></div>' +
       (working ? photoSec : '') +
       shipHtml(d, t) +
-      docsHtml(d, t) +
-      usageHtml(d, t) +
+      (isAcct() ? usageHtml(d, t) + docsHtml(d, t) : docsHtml(d, t) + usageHtml(d, t)) +
       filesHtml(d) +
       '<dl class="dp-kv">' +
       '<div class="w"><dt>ผู้ร่วมทำงาน</dt><dd>' + helpersHtml(t, false) + '</dd></div>' +
@@ -1560,15 +1559,37 @@
   function usageHtml(d, t) {
     var list = d.usage || [], st = ST();
     var can = t.status !== st.CANCELLED && t.status !== st.WAITING && !isAcct();
-    if (!list.length && !can) return '';
+    var acct = isAcct();
+    if (!list.length && !can && !acct) return '';
     var active = list.filter(function (u) { return u.status !== 'ยกเลิก'; });
-    return '<section><div class="dp-sec-t"><h3>สินค้าที่ใช้แพ็ก' + (active.length ? ' · ' + active.length : '') + '</h3>' +
+    return '<section id="dpUse"><div class="dp-sec-t"><h3>สินค้าที่ใช้แพ็ก' + (active.length ? ' · ' + active.length : '') + '</h3>' +
       (can ? '<button class="btn sm" data-act="usage">' + I('plus') + ' บันทึกสินค้าที่ใช้</button>' : '') + '</div>' +
+      (acct ? useSumHtml(active) : '') +
+      (acct && !list.length ? '<p class="muted small">พนักงานแพ็กยังไม่ได้บันทึกสินค้าที่ใช้ของงานนี้ — ส่งข้อความถามได้จากหัวข้อเอกสารบัญชี</p></section>' : '') +
+      (acct && !list.length ? '' :
       (list.length ? '<div class="dp-use">' + list.map(function (u) {
         return '<div class="dp-use-r' + (u.status === 'ยกเลิก' ? ' void' : '') + '"><div class="grow"><b>' + esc(u.name) + '</b>' +
           '<div class="muted small"><span class="mono">' + esc(u.code) + '</span>' + (u.lot ? ' · Lot <span class="mono">' + esc(u.lot) + '</span>' : '') + ' · ' + esc(u.empName) + ' · ' + esc(fmtDT(u.at)) + '</div></div>' +
           '<span class="num nowrap">' + kQty(u) + '</span>' + usagePill(u.status) + '</div>';
-      }).join('') + '</div>' : '<p class="muted small">ยังไม่มีบันทึก — บันทึกสินค้าที่หยิบมาแพ็ก ให้ผู้ตัดสต๊อกตรวจย้อนหลังได้</p>') + '</section>';
+      }).join('') + '</div>' : '<p class="muted small">ยังไม่มีบันทึก — บันทึกสินค้าที่หยิบมาแพ็ก ให้ผู้ตัดสต๊อกตรวจย้อนหลังได้</p>') + '</section>');
+  }
+  /** สรุปสำหรับเปิดบิล / อินวอยซ์ (พนักงานบัญชี): รวมตามสินค้า + ลอต + หน่วย · ใช้ไป − เพิ่มคืน · ไม่นับรายการที่ลบแล้ว */
+  function useSumHtml(active) {
+    var g = {}, order = [];
+    active.forEach(function (u) {
+      var k = [u.code, u.lot, u.unit].join('|');
+      if (!g[k]) { g[k] = { code: u.code, name: u.name, lot: u.lot, unit: u.unit, qty: 0 }; order.push(k); }
+      g[k].qty += (u.kind === 'ADD' ? -1 : 1) * (Number(u.qty) || 0);
+    });
+    var rows = order.map(function (k) { return g[k]; }).filter(function (x) { return Math.abs(x.qty) > 1e-9; });
+    if (!rows.length) return '';
+    return '<div class="dp-usum"><div class="dp-usum-h">' + I('file') + ' สรุปสำหรับเปิดบิล / อินวอยซ์</div>' +
+      '<table><thead><tr><th>สินค้า</th><th>Lot</th><th class="r">จำนวน</th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        return '<tr><td><b>' + esc(x.name) + '</b><div class="mono muted small">' + esc(x.code) + '</div></td><td class="mono">' + esc(x.lot || '–') + '</td>' +
+          '<td class="r nowrap"><b>' + U.num(Math.round(x.qty * 1000) / 1000) + '</b> ' + esc(x.unit) + '</td></tr>';
+      }).join('') + '</tbody></table>' +
+      '<p class="muted small">รวมจากบันทึกการใช้สินค้าของพนักงานแพ็ก (หักรายการเพิ่มคืน · ไม่รวมรายการที่ลบแล้ว) — รายละเอียดแต่ละรายการอยู่ด้านล่าง</p></div>';
   }
   /** จำนวนพร้อมเครื่องหมาย: ใช้ = −, เพิ่ม = + */
   function kQty(u) { var a = u.kind === 'ADD'; return '<b class="du-k ' + (a ? 'add' : 'use') + '">' + (a ? '+' : '−') + U.num(u.qty) + '</b> ' + esc(u.unit); }
