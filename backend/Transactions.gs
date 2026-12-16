@@ -773,12 +773,19 @@ function apiStockOrder_(p) {
     remark = purpose + (remark ? ' — ' + remark : '');
   }
   var partner = p.partner || {};
-  return commitOrder_({
+  var res = commitOrder_({
     type: type, company: p.company, items: p.items, ref: ref, operator: p.operator, remark: remark,
     receivedDate: p.receivedDate, requestId: p.requestId, session: s, attachments: p.attachments,
     docType: docType, partnerCode: partner.code, partnerName: partner.name,
     salesPerson: type === 'OUT' ? p.salesPerson : ''
   });
+  // ลูกค้า / ผู้จำหน่ายที่กรอกใหม่ → บันทึกลงรายชื่อ (เฉพาะเอกสารที่มีคู่ค้า)
+  var pk = docType ? (docTypeInfo_(docType) || {}).partner : (type === 'IN' ? 'SUPPLIER' : 'CUSTOMER');
+  if (res && !res.duplicate && pk && (partner.name || partner.code)) {
+    notePartner_({ kind: pk, code: partner.code, name: partner.name, source: type === 'IN' ? 'รับเข้า' : 'ตัดสต๊อก',
+      company: str_(p.company).toUpperCase(), ref: ref, by: p.operator, role: s.role });
+  }
+  return res;
 }
 
 /**
@@ -916,8 +923,96 @@ function loadPartners_(force) {
 function apiGetPartners_(p) {
   var s = getSession_(p.token);
   if (!s) throw appError_('AUTH_REQUIRED', 'กรุณายืนยัน PIN เพื่อดูข้อมูลลูกค้า / ผู้จำหน่าย');
-  try { return loadPartners_(p.force === true); }
+  var base;
+  try { base = loadPartners_(p.force === true); }
   catch (e) { throw appError_('PARTNER_UNAVAILABLE', 'เปิดชีตลูกค้า / ผู้จำหน่ายไม่ได้: ' + e.message); }
+  return mergePartnerAdded_(base, readPartnerAdded_());
+}
+
+/* ========== ลูกค้า / ผู้จำหน่ายที่กรอกใหม่ (ชีต Partner_Added · Append-only) ==========
+ * บันทึกเมื่อกรอกชื่อที่ยังไม่มีในชีตรายชื่อ หรือกรอกที่อยู่ที่ต่างจากที่มีอยู่ — จากหน้ารับเข้า / ตัดสต๊อก / ใบรับเข้าเมล็ดพันธุ์
+ * และออเดอร์งานแพ็ก (ระบบงานแพ็กเขียนลงชีตเดียวกันในฐานข้อมูลนี้) · ไม่แก้ไข/ลบชีตรายชื่อเดิมและแถวเดิม */
+function partnerNorm_(s) { return str_(s).replace(/^'/, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+/** เทียบที่อยู่: ไม่สนช่องว่าง / ขึ้นบรรทัด / คำว่า "โทร" */
+function partnerAddrKey_(s) { return str_(s).replace(/^'/, '').replace(/โทร\.?|tel\.?/gi, '').replace(/[\s,]+/g, '').toLowerCase(); }
+function readPartnerAdded_() {
+  if (!hasSheet_(CONFIG.SHEETS.PARTNER_ADDED)) return [];
+  var un = function (v) { return str_(v).replace(/^'/, ''); };
+  return readRows_(CONFIG.SHEETS.PARTNER_ADDED).map(function (r) {
+    return { at: r[0] instanceof Date ? r[0].toISOString() : str_(r[0]), kind: str_(r[1]) === 'SUPPLIER' ? 'SUPPLIER' : 'CUSTOMER',
+      code: un(r[2]), name: un(r[3]), address: un(r[4]), phone: un(r[5]), source: str_(r[6]), company: str_(r[7]), ref: un(r[8]), by: un(r[9]) };
+  }).filter(function (x) { return x.name || x.code; });
+}
+/** หาคู่ค้าในรายการตามรหัส (ถ้ามี) หรือชื่อ */
+function partnerFind_(list, code, name) {
+  var c = partnerNorm_(code), n = partnerNorm_(name);
+  for (var i = 0; i < list.length; i++) {
+    var x = list[i];
+    if (c && partnerNorm_(x.code) === c) return x;
+    if (n && partnerNorm_(x.name) === n) return x;
+  }
+  return null;
+}
+/** รวมรายชื่อที่กรอกใหม่เข้ากับชีตรายชื่อ:
+ *  - มีในชีตแล้ว → แนบที่อยู่ใหม่ล่าสุดที่กรอก (addedAddress) ไว้กับรายการเดิม
+ *  - ยังไม่มี → เพิ่มเป็นรายการใหม่ (added: true) ที่อยู่ = ล่าสุดที่กรอก · เลือกได้ในช่องค้นหาลูกค้า/ผู้จำหน่ายทันที */
+function mergePartnerAdded_(base, added) {
+  var out = { customers: (base.customers || []).map(function (x) { return Object.assign({}, x); }),
+    suppliers: (base.suppliers || []).map(function (x) { return Object.assign({}, x); }), loadedAt: base.loadedAt };
+  var all = out.customers.concat(out.suppliers);
+  added.slice().sort(function (a, b) { return a.at < b.at ? -1 : 1; }).forEach(function (a) {
+    var hit = partnerFind_(all, a.code, a.name);
+    if (hit && !hit.added) {
+      if (a.address && partnerAddrKey_(a.address) !== partnerAddrKey_(hit.address)) {
+        hit.addedAddress = a.address; hit.addedAt = a.at; hit.addedBy = a.by; hit.addedSource = a.source;
+      }
+      return;
+    }
+    if (hit) {   // รายการที่กรอกใหม่ซ้ำชื่อเดิม → ข้อมูลล่าสุดแทนที่ (ค่าว่างไม่ทับ)
+      if (a.address) hit.address = a.address;
+      if (a.phone) hit.phone = a.phone;
+      if (a.code && !hit.code) hit.code = a.code;
+      hit.updatedAt = a.at; hit.updatedBy = a.by;
+      return;
+    }
+    var x = { code: a.code, name: a.name || a.code, address: a.address, phone: a.phone, taxId: '', branch: '', note: '',
+      added: true, source: a.source, company: a.company, ref: a.ref, recordedBy: a.by, recordedAt: a.at, updatedAt: a.at, updatedBy: a.by };
+    (a.kind === 'SUPPLIER' ? out.suppliers : out.customers).push(x);
+    all.push(x);
+  });
+  return out;
+}
+/**
+ * บันทึกลูกค้า / ผู้จำหน่ายที่กรอกใหม่ — เรียกหลังบันทึกรายการหลักสำเร็จแล้ว (ผิดพลาดไม่กระทบรายการหลัก)
+ * x: {kind, code, name, address, phone, source, company, ref, by, role} · คืน true เมื่อเพิ่มแถวใหม่
+ */
+function notePartner_(x) {
+  try {
+    var name = safeText_(x.name, 200), code = safeText_(x.code, 40);
+    if (!partnerNorm_(name) && !partnerNorm_(code)) return false;
+    var addr = safeText_(str_(x.address).replace(/\r/g, ''), 500), phone = safeText_(x.phone, 80);
+    var kind = x.kind === 'SUPPLIER' ? 'SUPPLIER' : 'CUSTOMER';
+    var base = { customers: [], suppliers: [] };
+    try { base = loadPartners_(false); } catch (e) { /* ชีตรายชื่อเปิดไม่ได้ → เทียบกับรายการที่กรอกไว้แล้วเท่านั้น */ }
+    var dir = (base.customers || []).concat(base.suppliers || []);
+    var known = function (list) {
+      var hit = partnerFind_(list, code, name);
+      if (!hit) return false;
+      if (!addr) return true;
+      var k = partnerAddrKey_(addr);
+      return k === partnerAddrKey_(hit.address) || k === partnerAddrKey_(str_(hit.address) + (hit.phone || ''));
+    };
+    if (known(dir)) return false;
+    var added = readPartnerAdded_().reverse();   // ล่าสุดก่อน
+    if (known(added)) return false;
+    var name0 = CONFIG.SHEETS.PARTNER_ADDED;
+    var sh = hasSheet_(name0) ? sheet_(name0) : ensureSheet_(name0);
+    var row = [new Date(), kind, code, name, addr, phone, safeText_(x.source, 60), safeText_(x.company, 10), safeText_(x.ref, 100), safeText_(x.by, 100), safeText_(x.role, 30)];
+    var at = sh.getLastRow() + 1;
+    sh.getRange(at, 3, 1, 4).setNumberFormat('@');
+    sh.getRange(at, 1, 1, row.length).setValues([row]);
+    return true;
+  } catch (e) { console.error('notePartner: ' + e.message); return false; }
 }
 
 function apiStockIn_(p) {

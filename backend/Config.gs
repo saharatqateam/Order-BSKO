@@ -75,7 +75,8 @@ var CONFIG = {
     LOTS: 'Lots',
     ATTACHMENTS: 'Attachments',
     CALENDAR: 'Calendar',
-    RENAMES: 'Code_Changes'
+    RENAMES: 'Code_Changes',
+    PARTNER_ADDED: 'Partner_Added'
   },
 
   // ไฟล์แนบ (รูป / เอกสาร) ของออเดอร์รับเข้า–ตัดออก — เก็บใน Google Drive ของเจ้าของสคริปต์ (ไม่แชร์สาธารณะ)
@@ -110,7 +111,10 @@ var CONFIG = {
       'Production Date', 'Production Place'],   // วันที่ผลิต / สถานที่ผลิต (บังคับเมื่อรับเข้าพ่อแม่พันธุ์ PAR)
     // ไฟล์แนบของออเดอร์ (1 แถว = 1 ไฟล์ ผูกกับทุกธุรกรรมในออเดอร์) — ตัวไฟล์อยู่ใน Google Drive
     Attachments: ['File ID', 'Order Request ID', 'Txn IDs', 'Company Code', 'Reference No.', 'Type',
-      'File Name', 'Mime Type', 'Size (bytes)', 'Thumbnail', 'Attached At', 'Operator', 'Role']
+      'File Name', 'Mime Type', 'Size (bytes)', 'Thumbnail', 'Attached At', 'Operator', 'Role'],
+    // ลูกค้า / ผู้จำหน่ายที่กรอกใหม่จากหน้ารับเข้า ตัดสต๊อก ใบรับเข้า และออเดอร์งานแพ็ก (Append-only · ไม่แตะชีตรายชื่อเดิม)
+    // บันทึกเมื่อชื่อยังไม่มีในชีตรายชื่อ หรือกรอกที่อยู่ที่ต่างจากเดิม · Kind = CUSTOMER | SUPPLIER
+    Partner_Added: ['Recorded At', 'Kind', 'Partner Code', 'Partner Name', 'Address', 'Phone', 'Source', 'Company Code', 'Reference', 'Recorded By', 'Role']
   },
 
   COMPANIES: [

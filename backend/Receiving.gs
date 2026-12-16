@@ -250,7 +250,7 @@ function apiRcvSave_(p) {
   var reqId = safeText_(p.requestId, 80);
   var reqKey = reqId ? 'rcvreq_' + reqId : '';
 
-  return withLock_(function () {
+  var saved = withLock_(function () {
     if (reqKey && !h.receivingNo) {
       var prev = cache_().get(reqKey);
       if (prev) return { receivingNo: prev, duplicate: true };
@@ -294,6 +294,11 @@ function apiRcvSave_(p) {
       (att && (att.count || att.removed) ? ' · รูปแนบ ' + att.count + (att.added ? ' (+' + att.added + ')' : '') + (att.removed ? ' (นำออก ' + att.removed + ')' : '') : ''));
     return { receivingNo: h.receivingNo, updatedAt: now, created: isNew, attachments: att ? att.count : undefined };
   });
+  // Supplier ที่กรอกใหม่ → บันทึกลงรายชื่อผู้จำหน่าย (ไม่กระทบเอกสารถ้าบันทึกไม่ได้)
+  if (saved && !saved.duplicate) {
+    notePartner_({ kind: 'SUPPLIER', name: h.supplier, source: 'ใบรับเข้าเมล็ดพันธุ์', company: co.code, ref: saved.receivingNo, by: h.receivedBy, role: s.role });
+  }
+  return saved;
 }
 
 /** ลบเอกสาร (ส่วนหัว + รายการทั้งหมด) — กู้คืนไม่ได้ บันทึกลง Audit */

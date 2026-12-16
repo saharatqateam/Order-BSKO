@@ -211,7 +211,7 @@ const ACTIONS = {
   deleteAttachment: deleteAttachment_,
   getAttachment: getAttachment_,
   pollEvents: pollEvents_,
-  partners: partners_,
+  partners: partnersAll_,
   addUsage: addUsage_,
   listUsage: listUsage_,
   salesJobs: salesJobs_,
@@ -1352,6 +1352,8 @@ function createTask_(user, p) {
     const sent = {}; packers.forEach(function (e) { sent[e.id] = 1; });
     notify_(packers, subject, body, activeEmployees_().filter(function (e) { return e.id !== user.id && !sent[e.id] && e.role !== ROLE.ACCT; }));
     if (res && typeof res === 'object') res.nq = true;
+    // ลูกค้า / ที่อยู่ที่กรอกใหม่ → บันทึกลงรายชื่อลูกค้า
+    if (customer.name || customer.code) noteCustomer_(user, { code: customer.code, name: customer.name, address: address, company: company, taskId: res && res.taskId });
   }
   return res;
 }
@@ -1431,8 +1433,10 @@ function editTask_(user, p) {
   if (p.customerName !== undefined && !(hdrKnown_('Tasks', 'CustomerCode') && hdrKnown_('Tasks', 'CustomerName'))) withLock_(function () { ensureHeaderOnce_('Tasks', 'CustomerCode'); ensureHeaderOnce_('Tasks', 'CustomerName'); });
   if (p.salesPerson !== undefined && !hdrKnown_('Tasks', 'SalesPerson')) withLock_(function () { ensureHeaderOnce_('Tasks', 'SalesPerson'); });
   if (p.address !== undefined && !hdrKnown_('Tasks', 'CustomerAddress')) withLock_(function () { ensureHeaderOnce_('Tasks', 'CustomerAddress'); });
+  let custNote = null;
   mutateTask_(user, p, function (r) {
     const changes = [];
+    if (p.address !== undefined || p.customerName !== undefined) custNote = r;
     if (p.address !== undefined) {
       const a = cleanAddress_(p.address);
       if (a !== s_(r.CustomerAddress)) { changes.push('ที่อยู่จัดส่ง: ' + (s_(r.CustomerAddress) || '-') + ' → ' + (a || '-')); r.CustomerAddress = a; }
@@ -1475,6 +1479,10 @@ function editTask_(user, p) {
     if (!changes.length) throw err_('ไม่มีข้อมูลที่เปลี่ยนแปลง');
     log_(r.TaskId, user, 'แก้ไขงาน', '', '', null, changes.join('\n'));
   });
+  // แก้ลูกค้า / ที่อยู่ → ชื่อหรือที่อยู่ใหม่บันทึกลงรายชื่อลูกค้า
+  if (custNote && (s_(custNote.CustomerName) || s_(custNote.CustomerCode))) {
+    noteCustomer_(user, { code: s_(custNote.CustomerCode), name: s_(custNote.CustomerName), address: s_(custNote.CustomerAddress), company: s_(custNote.Company), taskId: s_(custNote.TaskId) });
+  }
   return getTask_(user, p);
 }
 
@@ -2303,6 +2311,101 @@ function partners_(user, p) {
   const out = { customers: read(PARTNER_SHEETS.CUSTOMER), suppliers: read(PARTNER_SHEETS.SUPPLIER), loadedAt: now_() };
   cachePut_(key, out, 21600);
   return out;
+}
+/** รายชื่อสำหรับช่องเลือกลูกค้า = ชีตรายชื่อ + รายชื่อที่กรอกใหม่ (ชีต Partner_Added ในฐานข้อมูลคลัง) */
+function partnersAll_(user, p) {
+  const base = partners_(user, p);
+  let added = [];
+  try { added = partnerAddedRows_(); } catch (e) { console.error('partnerAdded read: ' + (e && e.message || e)); }
+  return mergePartnerAdded_(base, added);
+}
+
+/* ========== ลูกค้าที่กรอกใหม่จากออเดอร์ (ชีต Partner_Added ในฐานข้อมูลคลัง · Append-only) ==========
+ * ใช้ชีตเดียวกับระบบคลัง (หน้ารับเข้า / ตัดสต๊อก / ใบรับเข้า) — หัวตารางต้องตรงกับ CONFIG.HEADERS.Partner_Added ของระบบคลัง */
+const PARTNER_ADDED_SHEET = 'Partner_Added';
+const PARTNER_ADDED_COLS = ['Recorded At', 'Kind', 'Partner Code', 'Partner Name', 'Address', 'Phone', 'Source', 'Company Code', 'Reference', 'Recorded By', 'Role'];
+function partnerNorm_(s) { return String(s == null ? '' : s).replace(/^'/, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function partnerAddrKey_(s) { return String(s == null ? '' : s).replace(/^'/, '').replace(/โทร\.?|tel\.?/gi, '').replace(/[\s,]+/g, '').toLowerCase(); }
+function partnerAddedSheet_(create) {
+  const book = SpreadsheetApp.openById(BSKO_SPREADSHEET_ID);
+  let sh = book.getSheetByName(PARTNER_ADDED_SHEET);
+  if (!sh && create) {
+    sh = book.insertSheet(PARTNER_ADDED_SHEET);
+    sh.getRange(1, 1, 1, PARTNER_ADDED_COLS.length).setValues([PARTNER_ADDED_COLS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function partnerAddedRows_() {
+  const sh = partnerAddedSheet_(false);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const un = function (v) { return s_(v).replace(/^'/, ''); };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, PARTNER_ADDED_COLS.length).getValues().map(function (r) {
+    return { at: r[0] instanceof Date ? r[0].toISOString() : s_(r[0]), kind: s_(r[1]) === 'SUPPLIER' ? 'SUPPLIER' : 'CUSTOMER',
+      code: un(r[2]), name: un(r[3]), address: un(r[4]), phone: un(r[5]), source: s_(r[6]), company: s_(r[7]), ref: un(r[8]), by: un(r[9]) };
+  }).filter(function (x) { return x.name || x.code; });
+}
+function partnerFind_(list, code, name) {
+  const c = partnerNorm_(code), n = partnerNorm_(name);
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i];
+    if (c && partnerNorm_(x.code) === c) return x;
+    if (n && partnerNorm_(x.name) === n) return x;
+  }
+  return null;
+}
+/** เหมือน mergePartnerAdded_ ของระบบคลัง: มีในชีตแล้ว → แนบที่อยู่ใหม่ (addedAddress) · ยังไม่มี → เพิ่มรายการใหม่ (added) */
+function mergePartnerAdded_(base, added) {
+  const out = { customers: (base.customers || []).map(function (x) { return Object.assign({}, x); }),
+    suppliers: (base.suppliers || []).map(function (x) { return Object.assign({}, x); }), loadedAt: base.loadedAt };
+  const all = out.customers.concat(out.suppliers);
+  added.slice().sort(function (a, b) { return a.at < b.at ? -1 : 1; }).forEach(function (a) {
+    const hit = partnerFind_(all, a.code, a.name);
+    if (hit && !hit.added) {
+      if (a.address && partnerAddrKey_(a.address) !== partnerAddrKey_(hit.address)) { hit.addedAddress = a.address; hit.addedAt = a.at; hit.addedBy = a.by; hit.addedSource = a.source; }
+      return;
+    }
+    if (hit) {
+      if (a.address) hit.address = a.address;
+      if (a.phone) hit.phone = a.phone;
+      if (a.code && !hit.code) hit.code = a.code;
+      hit.updatedAt = a.at; hit.updatedBy = a.by;
+      return;
+    }
+    const x = { code: a.code, name: a.name || a.code, address: a.address, phone: a.phone, taxId: '', branch: '', note: '',
+      added: true, source: a.source, company: a.company, ref: a.ref, recordedBy: a.by, recordedAt: a.at, updatedAt: a.at, updatedBy: a.by };
+    (a.kind === 'SUPPLIER' ? out.suppliers : out.customers).push(x);
+    all.push(x);
+  });
+  return out;
+}
+/** ลูกค้าในออเดอร์: ชื่อที่ยังไม่มีในรายชื่อ หรือที่อยู่ที่ต่างจากเดิม → เพิ่มแถวใหม่ (เรียกหลังบันทึกงานสำเร็จ · ผิดพลาดไม่กระทบงาน) */
+function noteCustomer_(user, c) {
+  try {
+    const name = String(c.name || '').trim(), code = String(c.code || '').trim(), addr = cleanAddress_(c.address);
+    if (!name && !code) return false;
+    let base = { customers: [], suppliers: [] };
+    try { base = partners_(user, {}); } catch (e) { /* ชีตรายชื่อเปิดไม่ได้ → เทียบกับรายการที่กรอกไว้แล้วเท่านั้น */ }
+    const known = function (list) {
+      const hit = partnerFind_(list, code, name);
+      if (!hit) return false;
+      if (!addr) return true;
+      const k = partnerAddrKey_(addr);
+      return k === partnerAddrKey_(hit.address) || k === partnerAddrKey_(String(hit.address || '') + (hit.phone || ''));
+    };
+    if (known((base.customers || []).concat(base.suppliers || []))) return false;
+    if (known(partnerAddedRows_().reverse())) return false;
+    const safe = function (v, n) { let t = String(v == null ? '' : v).slice(0, n); if (/^[=+\-@]/.test(t)) t = "'" + t; return t; };
+    // เบอร์โทรอยู่ในช่องที่อยู่ (ระบบเติม "โทร xxx" ให้) → แยกเก็บในช่อง Phone ด้วย
+    const pm = addr.match(/(?:โทร\.?|tel\.?)\s*([0-9][0-9\-\s,]{6,})/i);
+    const sh = partnerAddedSheet_(true);
+    const row = [new Date(), 'CUSTOMER', safe(code, 40), safe(name, 200), safe(addr, 500), safe(pm ? pm[1].trim() : '', 80),
+      'ออเดอร์งานแพ็ก', safe(c.company, 10), safe(c.taskId, 100), safe(user.name, 100), safe(user.role, 30)];
+    const at = sh.getLastRow() + 1;
+    sh.getRange(at, 3, 1, 4).setNumberFormat('@');
+    sh.getRange(at, 1, 1, row.length).setValues([row]);
+    return true;
+  } catch (e) { console.error('noteCustomer: ' + (e && e.message || e)); return false; }
 }
 
 /* ============================== บันทึกการใช้สินค้า ============================== */
