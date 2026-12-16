@@ -525,7 +525,8 @@
   function custHtml(t) {
     var sp = t.salesPerson ? '<span class="dp-sp" title="พนักงานขาย">' + I('tag') + esc(t.salesPerson) + '</span>' : '';
     if (!t.customerName) return sp ? '<div class="dp-cust">' + sp + '</div>' : '';
-    return '<div class="dp-cust">' + I('user') + '<b>' + esc(t.customerName) + '</b>' + (t.customerCode ? '<span class="mono muted">' + esc(t.customerCode) + '</span>' : '') + sp + '</div>';
+    return '<div class="dp-cust">' + I('user') + '<b>' + esc(t.customerName) + '</b>' + (t.customerCode ? '<span class="mono muted">' + esc(t.customerCode) + '</span>' : '') + sp + '</div>' +
+      (t.customerAddress ? '<div class="dp-addr" title="ที่อยู่จัดส่ง">' + I('truck') + '<span>' + esc(t.customerAddress) + '</span></div>' : '');
   }
   /** รายชื่อพนักงานขาย — จากเซิร์ฟเวอร์งานแพ็ก (สำรอง: รายชื่อของระบบคลัง) */
   function salesList() { return (D.cfg && D.cfg.salesPeople && D.cfg.salesPeople.length) ? D.cfg.salesPeople : App.ui.salesPeople(); }
@@ -802,6 +803,8 @@
       '<section class="card card-pad"><div class="dp-step"><span>2</span><b>ลูกค้า</b><small class="req">จำเป็น</small></div>' +
       '<div class="prod-pick"><input class="input" id="dpCust" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัส ชื่อ หรือเลขผู้เสียภาษีของลูกค้าเพื่อค้นหา">' +
       '<div class="dropdown hidden" id="dpCustDrop"></div></div><div class="muted small dp-cust-hint" id="dpCustHint"></div>' +
+      '<div class="field dp-addr-f"><label for="dpAddr">ที่อยู่จัดส่ง <span class="muted">(ไม่บังคับ · เลือกลูกค้าแล้วเติมให้อัตโนมัติ แก้ไขได้)</span></label>' +
+      '<textarea class="input" id="dpAddr" rows="3" maxlength="500" placeholder="ชื่อผู้รับ · บ้านเลขที่ ถนน ตำบล อำเภอ จังหวัด รหัสไปรษณีย์ · เบอร์โทร"></textarea></div>' +
       '<div class="field dp-sales"><label for="dpSales">พนักงานขาย <span class="muted">(ไม่บังคับ)</span></label><select class="select input" id="dpSales">' + App.ui.salesOptions(st.sales || '', '— ไม่ระบุ —', salesList()) + '</select></div></section>' +
       '<section class="card dp-paper"><div class="dp-paper-h"><div class="dp-step"><span>3</span><b>ข้อความออเดอร์จาก LINE</b></div>' +
       '<div class="dp-tools"><button class="btn sm ghost" id="dpPaste" type="button">' + I('clipboard') + ' วาง</button><button class="btn sm ghost" id="dpClear" type="button">' + I('x') + ' ล้าง</button></div></div>' +
@@ -846,10 +849,20 @@
     var custBox = App.ui.partnerSearch(custIn, U.$('#dpCustDrop', view), {
       kind: function () { return 'CUSTOMER'; },
       load: D.partners,
-      onChange: function () { st.cust = custIn.value; custIn.classList.remove('invalid'); dirty(); custHint(); },
+      onChange: function () { st.cust = custIn.value; custIn.classList.remove('invalid'); dirty(); custHint(); autoAddr(); },
       onError: function (e) { custBox.err = 'โหลดรายชื่อลูกค้าไม่ได้: ' + e.message; custHint(); }
     });
     custHint();
+    /* ที่อยู่จัดส่ง: เลือกลูกค้าจากฐานข้อมูล → เติมที่อยู่ + เบอร์โทรให้ (ถ้าช่องว่าง หรือยังเป็นค่าที่เติมให้ครั้งก่อน) · แก้เองได้ */
+    var addrEl = U.$('#dpAddr', view);
+    addrEl.value = st.addr || '';
+    function autoAddr() {
+      var p = custBox.get(), cur = addrEl.value.trim();
+      if (cur && cur !== (st.addrAuto || '')) return;   // ผู้ใช้พิมพ์เองแล้ว — ไม่ทับ
+      var a = p.partner ? [p.partner.address, p.partner.phone ? 'โทร ' + p.partner.phone : ''].filter(Boolean).join('\n') : '';
+      addrEl.value = a; st.addr = a; st.addrAuto = a;
+    }
+    addrEl.addEventListener('input', function () { st.addr = addrEl.value; dirty(); });
     function drawPrio() {
       U.$('#dpPrio', view).innerHTML = D.cfg.priorities.map(function (p) {
         return '<button type="button" class="' + (st.priority === p ? 'on' : '') + (p === 'ปกติ' ? '' : ' p') + '" data-v="' + esc(p) + '">' + (p === 'ปกติ' ? '' : I('flag')) + esc(p) + '</button>';
@@ -913,10 +926,11 @@
       if (D.cfg.companies.indexOf(st.company) < 0) { App.ui.toast('กรุณาเลือกบริษัทของออเดอร์นี้', 'err'); U.$('#dpCos', view).scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'center' }); return; }
       if (!cust.name) { App.ui.toast('กรุณาเลือกหรือพิมพ์ชื่อลูกค้า', 'err'); custIn.classList.add('invalid'); custIn.focus(); return; }
       if (!text.trim()) { App.ui.toast('กรุณาวางข้อความออเดอร์จาก LINE ก่อน', 'err'); ta.focus(); return; }
-      var files = st.files.slice(), company = st.company, dueV = due.value, noteV = note.value.trim(), prio = st.priority, salesV = salesEl.value;
+      var files = st.files.slice(), company = st.company, dueV = due.value, noteV = note.value.trim(), prio = st.priority, salesV = salesEl.value, addrV = addrEl.value.trim();
       App.ui.confirm({
         title: 'ตรวจสอบก่อนส่งงาน', okText: I('send') + ' ยืนยันส่งงาน',
         body: '<dl class="dp-sum"><dt>บริษัท</dt><dd>' + U.coBadge(company) + '</dd><dt>ลูกค้า</dt><dd>' + esc(cust.name) + (cust.code ? ' <span class="mono muted">' + esc(cust.code) + '</span>' : '') + '</dd>' +
+          (addrV ? '<dt>ที่อยู่จัดส่ง</dt><dd style="white-space:pre-line">' + esc(addrV) + '</dd>' : '') +
           (salesV ? '<dt>พนักงานขาย</dt><dd>' + esc(salesV) + '</dd>' : '') +
           '<dt>ผู้รับผิดชอบ</dt><dd>ทุกคนช่วยกัน</dd><dt>ความสำคัญ</dt><dd>' + esc(prio) + '</dd>' +
           (dueV ? '<dt>ครบกำหนด</dt><dd>' + esc(fmtDT(dueV, false)) + '</dd>' : '') + (noteV ? '<dt>หมายเหตุ</dt><dd>' + esc(noteV) + '</dd>' : '') +
@@ -928,14 +942,14 @@
         sending = true;
         if (!st.req) st.req = U.uuid();   // ส่งซ้ำ (เน็ตหลุด / กดซ้ำ) ด้วยรหัสเดิม → เซิร์ฟเวอร์ไม่สร้างงานซ้ำ
         App.ui.btnBusy(btn, true, 'กำลังส่งงาน…');
-        D.call('createTask', { company: company, rawText: text, customerCode: cust.code, customerName: cust.name, salesPerson: salesV, priority: prio, dueDate: dueV, note: noteV, requestId: st.req })
+        D.call('createTask', { company: company, rawText: text, customerCode: cust.code, customerName: cust.name, address: addrV, salesPerson: salesV, priority: prio, dueDate: dueV, note: noteV, requestId: st.req })
           .then(function (r) {
             var after = files.length ? uploadFiles(r.taskId, files, function (n, all) { btn.innerHTML = '<span class="spinner"></span> แนบไฟล์ ' + n + '/' + all; }) : Promise.resolve(null);
             return after.then(function (res) {
               var msg = company + ' · ' + cust.name + ' — ส่งงานแล้ว ทุกคนช่วยกันรับผิดชอบ';
               if (res) msg += res.fail ? ' · แนบไฟล์ได้ ' + res.done + '/' + files.length + ' (แนบเพิ่มได้ในหน้ารายละเอียดงาน)' : ' · แนบไฟล์ ' + res.done + ' ไฟล์';
               App.ui.toast(msg, res && res.fail ? 'warn' : 'ok', 5000);
-              ta.value = ''; due.value = ''; note.value = ''; custIn.value = '';
+              ta.value = ''; due.value = ''; note.value = ''; custIn.value = ''; addrEl.value = ''; st.addr = st.addrAuto = '';
               st.priority = 'ปกติ'; st.files = []; st.due = st.note = st.cust = st.sales = ''; st.req = null; U.storage.del('dpDraft'); salesEl.value = '';
               custHint(); drawPrio(); drawFiles(); count(); custIn.focus();
               D.boardAt = 0; D.refreshAll().catch(noop);
@@ -1159,8 +1173,8 @@
         open: ['checkCircle', 'ไม่มีงานรอเริ่ม', 'งานใหม่จะแสดงที่นี่ทันทีพร้อมเสียงแจ้งเตือน'],
         mine: ['box', 'ยังไม่มีงานที่กำลังทำ', 'กดเริ่มงานจากแท็บ "รอเริ่ม"'],
         all: ['inbox', 'ยังไม่มีออเดอร์', 'ออเดอร์ทุกงานของทีมจะแสดงที่นี่'],
-        packed: ['box', 'ไม่มีงานที่แพ็กเสร็จรอจัดส่ง', 'งานที่แพ็กเสร็จแล้วแต่ยังไม่ได้จัดส่ง · ย้อนหลัง ' + (acct ? D.cfg.acctDays || 60 : D.cfg.doneDays) + ' วัน'],
-        shipped: ['truck', 'ยังไม่มีงานที่จัดส่งแล้ว', 'งานที่กด "จัดส่งแล้ว" · ย้อนหลัง ' + (acct ? D.cfg.acctDays || 60 : D.cfg.doneDays) + ' วัน']
+        packed: ['box', 'ไม่มีงานที่แพ็กเสร็จรอจัดส่ง', 'งานที่แพ็กเสร็จแล้วแต่ยังไม่ได้จัดส่ง จะอยู่ที่นี่จนกว่าจะกดจัดส่ง'],
+        shipped: ['truck', 'ยังไม่มีงานที่จัดส่งแล้ว', 'งานที่กด "จัดส่งแล้ว" แสดง ' + (D.cfg.shippedDays || 15) + ' วันหลังจัดส่ง แล้วซ่อนอัตโนมัติ']
       }[D.tab];
       U.$('#dpCards', view).innerHTML = list.length ? '<div class="dp-cards">' + list.map(cardHtml).join('') + '</div>'
         : '<div class="card">' + App.ui.empty(EMPTY[1], EMPTY[2], EMPTY[0]) + '</div>';
@@ -1478,6 +1492,7 @@
       '<dl class="dp-kv">' +
       '<div class="w"><dt>ผู้ร่วมทำงาน</dt><dd>' + helpersHtml(t, false) + '</dd></div>' +
       '<div><dt>ลูกค้า</dt><dd>' + (t.customerName ? esc(t.customerName) + (t.customerCode ? ' <span class="mono muted">' + esc(t.customerCode) + '</span>' : '') : '–') + '</dd></div>' +
+      (t.customerAddress ? '<div class="w"><dt>ที่อยู่จัดส่ง</dt><dd class="dp-addr-full">' + esc(t.customerAddress) + ' <button class="btn sm ghost" type="button" data-act="copyaddr">' + I('copy') + ' คัดลอก</button></dd></div>' : '') +
       '<div><dt>พนักงานขาย</dt><dd>' + (t.salesPerson ? esc(t.salesPerson) : '–') + '</dd></div>' +
       '<div><dt>สั่งงานโดย</dt><dd>' + esc(t.createdByName) + '</dd></div>' +
       '<div><dt>บริษัท</dt><dd>' + esc(t.company || 'ไม่ระบุ') + '</dd></div>' +
@@ -1675,6 +1690,7 @@
     if (ds.status) return setStatus(ds.status, el);
     switch (a) {
       case 'copy': return copyText(t.rawText);
+      case 'copyaddr': return copyText(t.customerAddress || '');
       case 'accept': return accept(t.id, el);
       case 'more': return moreStatus();
       case 'mgrStatus': return setStatus(U.$('#dpMSt', dr.el).value, el);
@@ -1758,6 +1774,7 @@
         '<div class="dp-2 dp-2w"><div class="field"><label for="dpECu">ลูกค้า</label><div class="prod-pick"><input class="input" id="dpECu" maxlength="200" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อลูกค้าเพื่อค้นหา" value="' +
         esc(t.customerName ? (t.customerCode ? t.customerCode + ' · ' : '') + t.customerName : '') + '"><div class="dropdown hidden" id="dpECuDrop"></div></div></div>' +
         '<div class="field"><label for="dpESp">พนักงานขาย</label><select class="select input" id="dpESp">' + App.ui.salesOptions(t.salesPerson || '', '— ไม่ระบุ —', salesList()) + '</select></div></div>' +
+        '<div class="field"><label for="dpEAd">ที่อยู่จัดส่ง <span class="muted">(ไม่บังคับ)</span></label><textarea class="input" id="dpEAd" rows="3" maxlength="500">' + esc(t.customerAddress || '') + '</textarea></div>' +
         '<div class="field"><label for="dpETx">ข้อความจาก LINE</label><textarea class="input dp-ask" id="dpETx" rows="9">' + esc(t.rawText) + '</textarea></div>' +
         '<div class="dp-2"><div class="field"><label for="dpEDue">วันครบกำหนด</label><input class="input" type="date" id="dpEDue" value="' + esc(t.dueDate) + '"></div>' +
         '<div class="field"><label for="dpENote">หมายเหตุ</label><input class="input" id="dpENote" value="' + esc(t.note) + '"></div></div><div class="dp-err" id="dpEErr"></div>',
@@ -1776,6 +1793,7 @@
             customerCode: c.code, customerName: c.name };
           var co = m.el.querySelector('#dpECo').value; if (co) p.company = co;
           var sp = m.el.querySelector('#dpESp').value; if (sp !== (t.salesPerson || '')) p.salesPerson = sp;
+          var ad = m.el.querySelector('#dpEAd').value.trim(); if (ad !== (t.customerAddress || '')) p.address = ad;
           m.close(true);
           act('editTask', p, 'บันทึกการแก้ไขแล้ว');
         };
