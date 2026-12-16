@@ -575,6 +575,16 @@
   }
   /** เอกสารบัญชีแก้ได้เฉพาะงานที่แพ็กเสร็จและยังไม่จัดส่ง */
   function docOpen(t) { return t.status === ST().PACKED && !isShipped(t); }
+  /** บัญชีทำรายการกับงานนี้แล้วหรือยัง (แนบเอกสาร / เลือกไม่แนบบิล / ส่งข้อความ) */
+  function acctDone(t) { return !!(t.docCount || noDoc(t) || t.msg); }
+  /** ปุ่ม/สถานะบัญชีบนการ์ด: ยังไม่ทำ = ปุ่มสีน้ำเงินเด่น · ทำแล้ว = แถบเขียวมีเครื่องหมายถูก (จัดส่งแล้ว = แสดงสถานะอย่างเดียว) */
+  function acctBtnHtml(t) {
+    var open = docOpen(t), done = acctDone(t);
+    if (!done) return open ? '<button class="btn primary block dp-accept dp-acct-todo" data-open="' + esc(t.id) + '">' + I('upload') + ' แนบบิล / อินวอยซ์ · ส่งข้อความ</button>' : '';
+    var what = [t.docCount ? 'แนบเอกสารแล้ว ' + t.docCount + ' ไฟล์' : '', noDoc(t) ? 'ไม่แนบบิล (ส่งแยก)' : '', t.msg ? 'ส่งข้อความแล้ว' : ''].filter(Boolean).join(' · ');
+    var body = '<span class="dp-acct-ic">' + I('check') + '</span><span class="dp-acct-t"><b>' + esc(what) + '</b><small>' + (open ? 'แตะเพื่อเปิดดู / แก้ไข' : 'จัดส่งแล้ว · ล็อกเอกสาร') + '</small></span>';
+    return open ? '<button class="dp-acct-done" type="button" data-open="' + esc(t.id) + '">' + body + I('chevronRight') + '</button>' : '<div class="dp-acct-done ro">' + body + '</div>';
+  }
   function photoBadge(t) {
     var req = D.cfg.required.length;
     if (!req || t.status === ST().WAITING || t.status === ST().CANCELLED) return '';
@@ -1182,7 +1192,7 @@
     }
     function cardHtml(t) {
       var work = canWork(t), acc = canAccept(t);
-      return '<article class="dp-card' + (helped(t) && work ? ' helped' : '') + '" data-open="' + esc(t.id) + '" tabindex="0" style="--coc:' + U.coColor(t.company) + '">' +
+      return '<article class="dp-card' + (helped(t) && work ? ' helped' : '') + (isAcct() && acctDone(t) ? ' acct-done' : '') + '" data-open="' + esc(t.id) + '" tabindex="0" style="--coc:' + U.coColor(t.company) + '">' +
         '<div class="dp-card-h">' + coTag(t.company) + '<span class="muted small">' + esc(timeAgo(t.createdAt)) + '</span></div>' +
         '<div class="dp-tags">' + tags(t, true) + '</div>' + stepsBar(t) + custHtml(t) +
         '<div class="dp-prev">' + esc(t.rawText) + (t.truncated ? '…' : '') + '</div>' +
@@ -1195,7 +1205,7 @@
         (acc ? '<button class="btn primary block dp-accept" data-accept="' + esc(t.id) + '">' + I('play') + ' เริ่มงาน</button>' : '') +
         (work ? quickHtml(t) : '') +
         (t.status === ST().PACKED && !isShipped(t) && canShip() ? '<button class="btn primary block dp-accept" data-ship="' + esc(t.id) + '">' + I('truck') + ' จัดส่งแล้ว</button>' : '') +
-        (isAcct() && docOpen(t) ? '<button class="btn block dp-accept" data-open="' + esc(t.id) + '">' + I('file') + (noDoc(t) ? ' ไม่แนบบิล · เปิดดู / แก้ไข' : ' แนบบิล / อินวอยซ์ · ส่งข้อความ') + '</button>' : '') +
+        (isAcct() ? acctBtnHtml(t) : '') +
         '</article>';
     }
     /** ปุ่ม "จัดส่งแล้ว" บนการ์ด — พนักงานแพ็กทุกคนกดได้ */
