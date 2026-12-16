@@ -3215,3 +3215,11 @@ html, body { overscroll-behavior-y: none; }
 .dp-addr-full .btn { margin-left: 4px; vertical-align: middle; }
 .dp-addr-f { margin-top: 10px; }
 .dp-addr-f textarea { resize: vertical; min-height: 64px; }
+
+/* v1.16.71 — การ์ดสรุปภาพรวมงาน 7 ใบ (เพิ่ม "จัดส่งแล้ว") */
+.dp-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .dp-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .dp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dp-kpis > .dp-kpi:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
+}

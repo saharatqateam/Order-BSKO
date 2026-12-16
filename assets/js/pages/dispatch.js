@@ -313,6 +313,7 @@
       case 'waiting': return o.status === st.WAITING;
       case 'inprogress': return (D.cfg.inProgress || []).indexOf(o.status) >= 0;
       case 'packed': return o.status === st.PACKED;
+      case 'shipped': return o.status === st.PACKED && o.shipping === D.cfg.ship.YES;
       case 'problem': return o.status === st.PROBLEM;
       case 'overdue': return !!o.overdue;
       case 'cancelled': return o.status === st.CANCELLED;
@@ -968,10 +969,10 @@
      ภาพรวมงาน (ผู้ดูแล / พนักงานสต๊อกสินค้า / ควบคุมคุณภาพ)
      ===================================================================== */
   var KPI = [['', 'งานทั้งหมด', 'total', 'var(--secondary)', 'inbox'], ['waiting', 'รอรับงาน', 'waiting', 'var(--dp-wait)', 'clock'], ['inprogress', 'กำลังดำเนินการ', 'inprogress', 'var(--warning)', 'box'],
-    ['packed', 'แพ็กเสร็จแล้ว', 'packed', 'var(--success)', 'checkCircle'], ['problem', 'พบปัญหา', 'problem', 'var(--danger)', 'alert'], ['overdue', 'เกินกำหนด', 'overdue', 'var(--danger)', 'calendar']];
+    ['packed', 'แพ็กเสร็จแล้ว', 'packed', 'var(--success)', 'checkCircle'], ['shipped', 'จัดส่งแล้ว', 'shipped', 'var(--primary)', 'truck'], ['problem', 'พบปัญหา', 'problem', 'var(--danger)', 'alert'], ['overdue', 'เกินกำหนด', 'overdue', 'var(--danger)', 'calendar']];
   function boardPage(view, params, offs) {
     var f = D.filters, st = ST();
-    var statusOpts = [['open', 'ยังไม่เสร็จ'], ['', 'ทุกสถานะ'], ['waiting', 'รอรับงาน'], ['inprogress', 'กำลังดำเนินการ'], ['packed', 'แพ็กเสร็จแล้ว'], ['problem', 'พบปัญหา'], ['overdue', 'เกินกำหนด']]
+    var statusOpts = [['open', 'ยังไม่เสร็จ'], ['', 'ทุกสถานะ'], ['waiting', 'รอรับงาน'], ['inprogress', 'กำลังดำเนินการ'], ['packed', 'แพ็กเสร็จแล้ว'], ['shipped', 'จัดส่งแล้ว'], ['problem', 'พบปัญหา'], ['overdue', 'เกินกำหนด']]
       .concat(D.cfg.workStatuses.filter(function (s) { return s !== st.PACKED && s !== st.PROBLEM; }).map(function (s) { return [s, '· ' + s]; }))
       .concat([['cancelled', 'ยกเลิกแล้ว']]);
     view.innerHTML = head('ภาพรวมงาน', '', '<button class="btn sm" id="dpReload" title="โหลดข้อมูลล่าสุด">' + I('refresh') + '<span class="hide-s"> รีเฟรช</span></button>') +
@@ -1039,12 +1040,12 @@
     }
     /** กลุ่มสถานะ — เรียงตามความเร่งด่วน (ปัญหา → เกินกำหนด → รอรับ → กำลังทำ → เสร็จ → ยกเลิก) */
     var GROUPS = [['problem', 'พบปัญหา', 'var(--danger)', 'alert'], ['overdue', 'เกินกำหนด', 'var(--danger)', 'calendar'], ['waiting', 'รอรับงาน', 'var(--dp-wait)', 'clock'],
-      ['inprogress', 'กำลังดำเนินการ', 'var(--warning)', 'box'], ['packed', 'แพ็กเสร็จแล้ว', 'var(--success)', 'checkCircle'], ['cancelled', 'ยกเลิกแล้ว', 'var(--muted)', 'ban']];
+      ['inprogress', 'กำลังดำเนินการ', 'var(--warning)', 'box'], ['packed', 'แพ็กเสร็จ · รอจัดส่ง', 'var(--success)', 'checkCircle'], ['shipped', 'จัดส่งแล้ว', 'var(--primary)', 'truck'], ['cancelled', 'ยกเลิกแล้ว', 'var(--muted)', 'ban']];
     function bucket(t) {
       var st = ST();
       if (t.status === st.CANCELLED) return 'cancelled';
       if (t.status === st.PROBLEM) return 'problem';
-      if (t.status === st.PACKED) return 'packed';
+      if (t.status === st.PACKED) return isShipped(t) ? 'shipped' : 'packed';
       if (t.overdue) return 'overdue';
       return t.status === st.WAITING ? 'waiting' : 'inprogress';
     }
