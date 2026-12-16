@@ -15,8 +15,31 @@
     { id: 'LOTS', t: 'Stock by Lot', d: 'คงเหลือแยกตาม Lot · ชนิด · สายพันธุ์ · วันที่รับเข้า', icon: 'layers', range: true },
     { id: 'PACK_SALES', t: 'Packing Jobs by Sales Person', d: 'งานแพ็กแยกตามพนักงานขาย — จำนวนงาน แพ็กเสร็จ ค้าง และจัดส่งแล้ว ของแต่ละคน', icon: 'users', range: true, pack: true },
     { id: 'PACK_USAGE', t: 'Pack Usage Summary', d: 'สรุปการใช้สินค้าในงานแพ็ก (บันทึกการใช้สินค้า) รวมตามสินค้า', icon: 'clipboard', range: true, pack: true },
-    { id: 'PACK_USAGE_LOG', t: 'Pack Usage Log', d: 'รายการบันทึกการใช้ / เพิ่มสินค้าในงานแพ็ก ทุกบรรทัด พร้อมผู้บันทึกและสถานะตรวจ', icon: 'history', range: true, pack: true }
+    { id: 'PACK_USAGE_LOG', t: 'Pack Usage Log', d: 'รายการบันทึกการใช้ / เพิ่มสินค้าในงานแพ็ก ทุกบรรทัด พร้อมผู้บันทึกและสถานะตรวจ', icon: 'history', range: true, pack: true },
+    { id: 'PARTNERS', t: 'Customer & Supplier Directory', d: 'รายชื่อ ที่อยู่ เบอร์โทร และเลขผู้เสียภาษี ของลูกค้าและผู้จำหน่ายทั้งหมด (ใช้ร่วมกันทุกบริษัท)', icon: 'users', range: false, partners: true }
   ];
+  /** รายชื่อลูกค้า / ผู้จำหน่าย — ข้อมูลชุดเดียวใช้ร่วมกันทุกบริษัท · ต้องยืนยัน PIN (ข้อมูลส่วนบุคคล) */
+  function partnerReport() {
+    var load = function () { return App.ui.partners(); };
+    return load().catch(function (e) {
+      if (e.code !== 'AUTH_REQUIRED') throw e;
+      return App.ui.pin('กรอก PIN เพื่อดูรายชื่อและที่อยู่ลูกค้า / ผู้จำหน่าย').then(function (s) {
+        if (!s) throw new Error('ต้องยืนยัน PIN ก่อนดูรายชื่อลูกค้า / ผู้จำหน่าย');
+        return load();
+      });
+    }).then(function (d) {
+      var byCode = function (a, b) { return String(a.code).localeCompare(String(b.code), 'th', { numeric: true }); };
+      var row = function (kind) { return function (x) { return [kind, x.code, x.name, x.branch || '', x.address || '', x.phone || '', x.taxId || '', x.note || '']; }; };
+      var cs = (d.customers || []).slice().sort(byCode), ss = (d.suppliers || []).slice().sort(byCode);
+      return {
+        title: 'Customer & Supplier Directory (รายชื่อและที่อยู่ลูกค้า / ผู้จำหน่าย)',
+        columns: ['ประเภท', 'รหัส', 'ชื่อ', 'สาขา', 'ที่อยู่', 'โทรศัพท์', 'เลขผู้เสียภาษี', 'หมายเหตุ'],
+        rows: cs.map(row('ลูกค้า')).concat(ss.map(row('ผู้จำหน่าย'))),
+        groupBy: 0,
+        meta: { generatedAt: new Date().toLocaleString('th-TH'), companyName: 'ทุกบริษัท · ลูกค้า ' + cs.length + ' ราย · ผู้จำหน่าย ' + ss.length + ' ราย', from: '', to: '' }
+      };
+    });
+  }
   /** รายงานงานแพ็ก: ดึงจากระบบกระจายงาน (บันทึกข้อมูลเท่านั้น ไม่ตัดสต๊อก) — ต้องเข้าสู่ระบบงานแพ็กในเครื่องนี้ */
   function packReport(type, company, from, to, sales) {
     var D = App.dispatch;
@@ -121,6 +144,7 @@
         [fromEl, toEl, U.$('#repPreset', view)].forEach(function (el) { el.disabled = !t.range; });
         docSel.disabled = DOC_REPORTS.indexOf(f.type) < 0;
         salesSel.disabled = SALES_REPORTS.indexOf(f.type) < 0;
+        coSel.disabled = !!t.partners;   // รายชื่อลูกค้า / ผู้จำหน่ายใช้ร่วมกันทุกบริษัท
       }
       U.$$('.rep-type', view).forEach(function (b) { b.onclick = function () { f.type = b.getAttribute('data-t'); last = null; syncTypes(); U.$('#repOut', view).innerHTML = ''; }; });
       coSel.onchange = function () { f.company = this.value; last = null; };
@@ -143,6 +167,7 @@
         if (last) return Promise.resolve(last);
         var t = TYPES.filter(function (x) { return x.id === f.type; })[0];
         var doc = DOC_REPORTS.indexOf(f.type) >= 0 ? f.doc : '';
+        if (t.partners) return partnerReport().then(function (r) { last = r; return r; });
         if (t.pack) return packReport(f.type, f.company, f.from, f.to, SALES_REPORTS.indexOf(f.type) >= 0 ? f.sales : '').then(function (r) { last = r; return r; });
         var sales = SALES_REPORTS.indexOf(f.type) >= 0 ? f.sales : '';
         return App.api.call('getReport', { type: f.type, company: f.company, from: t.range ? f.from : '', to: t.range ? f.to : '', docType: doc, sales: sales }).then(function (r) {
@@ -174,7 +199,7 @@
           var w = fmt === 'pdf' ? window.open('', '_blank') : null;
           if (w) try { w.document.write('<p style="font-family:sans-serif;padding:24px;color:#555">กำลังสร้างรายงาน…</p>'); } catch (x) {}
           App.ui.btnBusy(b, true);
-          fetchReport().then(function (r) { if (alive) preview(r); return App.exporter.run(fmt, r, f.type.toLowerCase() + '-' + f.company.toLowerCase(), w); })
+          fetchReport().then(function (r) { if (alive) preview(r); return App.exporter.run(fmt, r, f.type === 'PARTNERS' ? 'customers-suppliers' : f.type.toLowerCase() + '-' + f.company.toLowerCase(), w); })
             .catch(function (e) { try { if (w) w.close(); } catch (x) {} App.ui.toast(e.message, 'err'); }).finally(function () { App.ui.btnBusy(b, false); });
         };
       });
