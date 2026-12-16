@@ -337,7 +337,7 @@
       if (cached) { D.board = b.board; D.boardAt = 0; if (b.board.fkey) D.boardCache[b.board.fkey] = b.board; }
       else setBoard(b.board, sent || boardFilters());
     }
-    applyRole(); updateBadges();
+    applyRole(); updateBadges(); loadAvatars(b.avatarRev);
     if (!cached) setTimeout(function () { if (D.push) D.push.sync(); }, 1200);
   }
   function saveSnap() {
@@ -508,11 +508,63 @@
     return fmtDT(s);
   }
   var AV = ['#172B4D', '#2E5AAC', '#8A5A2B', '#6B4F8A', '#0B6B5D', '#8C3B4A', '#4D6B2F', '#55607A'];
-  function avatar(name, sm) {
+  function avatar(name, sm, id) {
     var s = String(name || '?'), h = 0;
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     var init = (s.replace(/^[\sเแโใไ]+/, '').charAt(0) || '?').toUpperCase();
-    return '<span class="dp-av' + (sm ? ' sm' : '') + '" style="--avc:' + AV[h % AV.length] + '">' + esc(init) + '</span>';
+    var img = id && D.av.map[id];
+    return '<span class="dp-av' + (sm ? ' sm' : '') + (img ? ' img' : '') + '" style="--avc:' + AV[h % AV.length] + '"' + (id ? ' data-uid="' + esc(id) + '" data-init="' + esc(init) + '"' : '') + '>' +
+      (img ? '<img src="' + img + '" alt="">' : esc(init)) + '</span>';
+  }
+  /* ---------- รูปโปรไฟล์: โหลดเมื่อรุ่นเปลี่ยน (เก็บในเครื่อง) · แต่ละคนเปลี่ยนได้เฉพาะรูปของตัวเอง ---------- */
+  D.av = U.storage.get('dpAv', null) || { rev: '', map: {} };
+  function paintAvatars() {
+    document.querySelectorAll('.dp-av[data-uid]').forEach(function (el) {
+      var img = D.av.map[el.getAttribute('data-uid')];
+      el.classList.toggle('img', !!img);
+      el.innerHTML = img ? '<img src="' + img + '" alt="">' : esc(el.getAttribute('data-init') || '?');
+    });
+  }
+  function loadAvatars(rev) {
+    if (!D.user || !rev || rev === D.av.rev || D.avLoading) return;
+    D.avLoading = true;
+    D.call('avatars', {}).then(function (r) {
+      D.av = { rev: r.rev, map: r.map || {} }; U.storage.set('dpAv', D.av); paintAvatars();
+    }).catch(noop).then(function () { D.avLoading = false; });
+  }
+  /** ตัดรูปเป็นสี่เหลี่ยมจัตุรัสตรงกลาง ย่อ 224px JPEG (ลดคุณภาพจนไม่เกินขนาดที่เซิร์ฟเวอร์รับ) */
+  function squareAvatar(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth, h = img.naturalHeight, side = Math.min(w, h), N = 224;
+        var c = document.createElement('canvas'); c.width = c.height = N;
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, N, N); g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, N, N);
+        URL.revokeObjectURL(url);
+        var q = 0.85, out = c.toDataURL('image/jpeg', q);
+        while (out.length > 46000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+        resolve(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('เปิดไฟล์รูปนี้ไม่ได้ (รองรับ JPG / PNG / WebP)')); };
+      img.src = url;
+    });
+  }
+  function setMyAvatar(dataUrl) {
+    return D.call('setAvatar', { image: dataUrl || '' }).then(function (r) {
+      if (r.image) D.av.map[r.id] = r.image; else delete D.av.map[r.id];
+      D.av.rev = r.rev; U.storage.set('dpAv', D.av); paintAvatars();
+      App.ui.toast(r.image ? 'เปลี่ยนรูปโปรไฟล์แล้ว' : 'ลบรูปโปรไฟล์แล้ว', 'ok');
+    });
+  }
+  function changeAvatar() {
+    pick(function (files) {
+      squareAvatar(files[0]).then(function (img) {
+        return App.ui.confirm({ title: 'ใช้รูปนี้เป็นรูปโปรไฟล์?', okText: I('check') + ' ใช้รูปนี้',
+          body: '<div class="dp-av-prev"><img src="' + img + '" alt=""></div><div class="muted small" style="text-align:center">ทุกคนในทีมจะเห็นรูปนี้ที่ชื่อของคุณ</div>' })
+          .then(function (ok) { if (ok) return setMyAvatar(img); });
+      }).catch(function (e) { App.ui.toast(e.message, 'err', 5000); });
+    }, { image: true });
   }
   function poolAv(sm) { return '<span class="dp-av pool' + (sm ? ' sm' : '') + '">' + I('users') + '</span>'; }
   /** ผู้ร่วมทำงาน: รูปย่อซ้อนกัน + ชื่อ (ยังไม่มีคนเริ่ม = ไอคอนทีม) */
@@ -520,7 +572,7 @@
     var hs = t.helpers || [];
     if (!hs.length) return '<span class="dp-who">' + poolAv(true) + '<span>' + (t.status === ST().WAITING ? 'รอเริ่ม · ทุกคนช่วยกันรับผิดชอบ' : 'ทุกคนช่วยกันรับผิดชอบ') + '</span></span>';
     var names = hs.map(function (h) { return D.user && h.id === D.user.id ? 'คุณ' : h.name; });
-    return '<span class="dp-who" title="ผู้ร่วมทำงาน: ' + esc(names.join(', ')) + '"><span class="dp-avs">' + hs.slice(0, 4).map(function (h) { return avatar(h.name, true); }).join('') + '</span>' +
+    return '<span class="dp-who" title="ผู้ร่วมทำงาน: ' + esc(names.join(', ')) + '"><span class="dp-avs">' + hs.slice(0, 4).map(function (h) { return avatar(h.name, true, h.id); }).join('') + '</span>' +
       '<span class="dp-who-t">' + esc(short && names.length > 2 ? names.slice(0, 2).join(', ') + ' +' + (names.length - 2) : names.join(', ')) + '</span></span>';
   }
   function custHtml(t) {
@@ -709,7 +761,7 @@
   /* ---------------- page frame ---------------- */
   function meChip() {
     if (!D.user) return '';
-    return '<button class="dp-me" data-dp-me title="บัญชีระบบกระจายงาน — คลิกเพื่อออกจากระบบ">' + avatar(D.user.name, true) +
+    return '<button class="dp-me" data-dp-me title="บัญชีของคุณ — เปลี่ยนรูปโปรไฟล์ / ออกจากระบบ">' + avatar(D.user.name, true, D.user.id) +
       '<span class="dp-me-t"><b>' + esc(D.user.name) + '</b><small>' + esc(D.user.roleLabel) + '</small></span></button>';
   }
   function head(title, sub, actions) {
@@ -720,9 +772,22 @@
     bindPush(view);
     var me = U.$('[data-dp-me]', view);
     if (me) me.onclick = function () {
+      var has = !!D.av.map[D.user.id];
+      menu(D.user.name + ' · ' + D.user.roleLabel, [
+        { label: has ? 'เปลี่ยนรูปโปรไฟล์' : 'ตั้งรูปโปรไฟล์', icon: 'camera', value: 'photo' },
+        has ? { label: 'ลบรูปโปรไฟล์', icon: 'trash', value: 'unphoto' } : null,
+        { label: 'ออกจากระบบ', icon: 'logout', value: 'logout', danger: true }
+      ].filter(Boolean)).then(function (v) {
+        if (v === 'photo') changeAvatar();
+        else if (v === 'unphoto') App.ui.confirm({ title: 'ลบรูปโปรไฟล์?', body: '<div class="muted">กลับไปแสดงตัวอักษรย่อของชื่อแทน</div>', okText: 'ลบรูป', okClass: 'danger' })
+          .then(function (y) { if (y) setMyAvatar('').catch(function (e) { App.ui.toast(e.message, 'err'); }); });
+        else if (v === 'logout') askLogout();
+      });
+    };
+    function askLogout() {
       App.ui.confirm({ title: 'ออกจากระบบกระจายงาน?', body: '<div class="muted">' + esc(D.user.name) + ' · ' + esc(D.user.roleLabel) + '<br>ต้องกรอก PIN ใหม่เมื่อเข้าใช้งานครั้งถัดไป</div>', okText: 'ออกจากระบบ', okClass: 'danger' })
         .then(function (y) { if (y) { D.logout(); App.ui.toast('ออกจากระบบกระจายงานแล้ว', 'info'); } });
-    };
+    }
   }
 
   function renderLogin(view, title) {
@@ -1032,7 +1097,7 @@
       var max = Math.max.apply(null, [1].concat(d.byEmployee.map(function (e) { return e.total; })));
       var seg = function (n, c) { return n ? '<i style="width:' + (n / max * 100) + '%;background:' + c + '"></i>' : ''; };
       U.$('#dpWl', view).innerHTML = d.byEmployee.map(function (e) {
-        return '<button class="dp-wlrow' + (f.assigneeId === e.id ? ' on' : '') + '" data-emp="' + esc(e.id) + '">' + (e.id === POOL ? poolAv(true) : avatar(e.name, true)) +
+        return '<button class="dp-wlrow' + (f.assigneeId === e.id ? ' on' : '') + '" data-emp="' + esc(e.id) + '">' + (e.id === POOL ? poolAv(true) : avatar(e.name, true, e.id)) +
           '<span class="dp-wlm"><b>' + esc(e.name) + '</b><span class="dp-wlbar">' + seg(e.waiting, 'var(--dp-wait)') + seg(e.inprogress, 'var(--warning)') + seg(e.packed, 'var(--success)') + seg(e.problem, 'var(--danger)') + '</span></span>' +
           '<span class="dp-wln"><b class="num">' + e.total + '</b>' + (e.overdue ? '<small>เกิน ' + e.overdue + '</small>' : '') + '</span></button>';
       }).join('') || '<p class="muted small">ไม่มีข้อมูลในช่วงที่เลือก</p>';
