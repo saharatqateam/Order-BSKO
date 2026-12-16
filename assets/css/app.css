@@ -1477,8 +1477,13 @@ textarea.dp-ask { min-height: 96px; height: auto; padding: 10px 12px; line-heigh
   .dp-drop-b .btn { flex: 1; }
   .dp-2 { grid-template-columns: minmax(0, 1fr); }
   .dp-person { grid-template-columns: auto minmax(0, 1fr) 70px; }
-  .dp-row { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 12px 12px 16px; }
+  /* v1.16.78 มือถือ: เนื้อหาการ์ดใช้เต็มความกว้าง · ไฟล์แนบ/รูป/ลูกศร ย้ายไปแถวล่างข้างผู้ทำงาน */
+  .dp-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 12px 12px 12px 16px; }
   .dp-row > .co-ico { display: none; }
+  .dp-row-m { display: contents; }
+  .dp-row-m > * { grid-column: 1 / -1; min-width: 0; }
+  .dp-row-m > .dp-meta { grid-column: 1; align-self: center; }
+  .dp-row-r { grid-column: 2; align-self: end; justify-content: flex-end; }
   .dp-kv > div { grid-template-columns: 92px minmax(0, 1fr); }
   .dp-stepper > div span { font-size: 10.5px; }
   .dp-mgr-row { grid-template-columns: minmax(0, 1fr) auto; }
