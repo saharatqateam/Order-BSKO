@@ -1345,11 +1345,17 @@ body.dp-lock { overflow: hidden; }
 .dp-order { border-radius: 14px; background: #FFFDF8; border: 1px solid rgba(165, 130, 74, .18); box-shadow: 0 8px 20px -14px rgba(60, 40, 10, .3); overflow: hidden; }
 .dp-order-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 14px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #8A6A35; border-bottom: 1px dashed rgba(165, 130, 74, .25); }
 .dp-order .dp-pre { padding: 12px 14px 14px; max-height: 46vh; overflow: auto; }
-.dp-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 0; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .55); border: 1px solid var(--border); }
-.dp-kv div { min-width: 0; }
-.dp-kv .w { grid-column: 1 / -1; }
-.dp-kv dt { font-size: 12px; color: var(--secondary); }
-.dp-kv dd { margin: 2px 0 0; font-weight: 600; word-break: break-word; }
+/* v1.16.77 ข้อมูลงาน — ตารางกระชับ: ป้ายซ้าย ค่าขวา เส้นคั่นบาง ๆ */
+.dp-kv { display: block; margin: 0; padding: 2px 14px; border-radius: 14px; background: rgba(255, 255, 255, .6); border: 1px solid var(--border); }
+.dp-kv > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; min-height: 40px; padding: 7px 0; }
+.dp-kv > div + div { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.dp-kv dt { font-size: 12.5px; color: var(--secondary); line-height: 1.35; }
+.dp-kv dd { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; word-break: break-word; }
+.dp-kv dd.mono { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
+.dp-kv dd .dp-helpers, .dp-kv dd > .dp-av { vertical-align: middle; }
+.dp-kv-sep { color: var(--muted); font-weight: 400; margin: 0 2px; }
+.dp-kv-time { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.dp-kv-time .muted { font-weight: 500; font-size: 13px; }
 .dp-mgr { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .55); border: 1px solid var(--border); }
 .dp-mgr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .dp-phsum { display: flex; align-items: center; gap: 10px; font-size: 12.5px; margin-bottom: 10px; }
@@ -1473,9 +1479,10 @@ textarea.dp-ask { min-height: 96px; height: auto; padding: 10px 12px; line-heigh
   .dp-person { grid-template-columns: auto minmax(0, 1fr) 70px; }
   .dp-row { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 12px 12px 16px; }
   .dp-row > .co-ico { display: none; }
-  .dp-kv { grid-template-columns: minmax(0, 1fr); }
+  .dp-kv > div { grid-template-columns: 92px minmax(0, 1fr); }
   .dp-stepper > div span { font-size: 10.5px; }
-  .dp-mgr-row { grid-template-columns: minmax(0, 1fr); }
+  .dp-mgr-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .dp-mgr .dp-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .dp-v-stage { padding: 0 8px; }
   .dp-v-stage img { left: 8px; right: 8px; max-width: calc(100% - 16px); }
   .dp-v-arr { display: none; }

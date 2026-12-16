@@ -1587,10 +1587,8 @@
       (t.customerAddress ? '<div class="w"><dt>ที่อยู่จัดส่ง</dt><dd class="dp-addr-full">' + esc(t.customerAddress) + ' <button class="btn sm ghost" type="button" data-act="copyaddr">' + I('copy') + ' คัดลอก</button></dd></div>' : '') +
       '<div><dt>พนักงานขาย</dt><dd>' + (t.salesPerson ? esc(t.salesPerson) : '–') + '</dd></div>' +
       '<div><dt>สั่งงานโดย</dt><dd>' + esc(t.createdByName) + '</dd></div>' +
-      '<div><dt>บริษัท</dt><dd>' + esc(t.company || 'ไม่ระบุ') + '</dd></div>' +
-      '<div><dt>ความสำคัญ</dt><dd>' + esc(t.priority) + '</dd></div>' +
-      '<div><dt>วันที่สั่งงาน</dt><dd>' + esc(fmtDT(t.createdAt)) + '</dd></div>' +
-      '<div><dt>เริ่มงานเมื่อ</dt><dd>' + (t.acceptedAt ? esc(fmtDT(t.acceptedAt)) : '–') + '</dd></div>' +
+      '<div><dt>บริษัท</dt><dd>' + esc(t.company || 'ไม่ระบุ') + ' <span class="dp-kv-sep">·</span> ' + esc(t.priority) + '</dd></div>' +
+      '<div><dt>สั่งงานเมื่อ</dt><dd class="dp-kv-time"><span>' + esc(fmtDT(t.createdAt)) + '</span><span class="muted">เริ่ม ' + (t.acceptedAt ? esc(fmtDT(t.acceptedAt)) : '–') + '</span></dd></div>' +
       '<div class="w"><dt>เลขที่งาน</dt><dd class="mono">' + esc(t.id) + '</dd></div></dl>' +
       (office ? mgrHtml(t, mgr) : '') +
       (working ? '' : photoSec) +
