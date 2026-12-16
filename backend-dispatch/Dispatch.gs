@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.16-bsko18';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.16-bsko19';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -1106,7 +1106,7 @@ function getTaskFresh_(user, p) {
   // รูปย่อแนบใน getTask_ จาก cache (ไม่อ่าน Drive) — ที่เหลือหน้าเว็บค่อยขอผ่าน getThumbs
   return {
     task: taskOut_(r, c, true), photos: photos, files: files, docs: docs, log: log,
-    usage: isAcct_(user) ? [] : usageRows_().filter(function (u) { return s_(u.TaskId) === s_(r.TaskId); }).map(function (u) { return usageOut_(u, user); }),
+    usage: usageRows_().filter(function (u) { return s_(u.TaskId) === s_(r.TaskId); }).map(function (u) { return usageOut_(u, user); }),
     canUpload: canUpload_(user, r), canAttach: isMgr_(user) && st !== ST.CANCELLED,
     canDoc: canDoc_(user) && docOpen_(r), canMsg: canDoc_(user) && docOpen_(r),
     canShip: canShip_(user) && packed && (s_(r.ShippingStatus) || SHIP.NO) !== SHIP.YES,
@@ -2402,7 +2402,14 @@ function listUsage_(user, f) {
   const to = /^\d{4}-\d{2}-\d{2}$/.test(f.dateTo || '') ? f.dateTo : today_();
   const company = COMPANIES.indexOf(f.company) >= 0 ? f.company : '';
   const q = String(f.q || '').trim().toLowerCase();
+  // พนักงานบัญชี: เห็นเฉพาะบันทึกของงานที่แพ็กเสร็จแล้ว (เหมือน canSee_)
+  let packedIds = null;
+  if (isAcct_(user)) {
+    packedIds = {};
+    table_('Tasks').rows.forEach(function (r) { if (s_(r.Status) === ST.PACKED) packedIds[s_(r.TaskId)] = 1; });
+  }
   const list = usageRows_().filter(function (u) {
+    if (packedIds && !packedIds[s_(u.TaskId)]) return false;
     const d = s_(u.CreatedAt).slice(0, 10);
     if (!f.taskId && (d < from || d > to)) return false;
     if (f.taskId && s_(u.TaskId) !== f.taskId) return false;
