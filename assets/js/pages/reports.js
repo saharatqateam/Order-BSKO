@@ -16,7 +16,7 @@
     { id: 'PACK_SALES', t: 'Packing Jobs by Sales Person', d: 'งานแพ็กแยกตามพนักงานขาย — จำนวนงาน แพ็กเสร็จ ค้าง และจัดส่งแล้ว ของแต่ละคน', icon: 'users', range: true, pack: true },
     { id: 'PACK_USAGE', t: 'Pack Usage Summary', d: 'สรุปการใช้สินค้าในงานแพ็ก (บันทึกการใช้สินค้า) รวมตามสินค้า', icon: 'clipboard', range: true, pack: true },
     { id: 'PACK_USAGE_LOG', t: 'Pack Usage Log', d: 'รายการบันทึกการใช้ / เพิ่มสินค้าในงานแพ็ก ทุกบรรทัด พร้อมผู้บันทึกและสถานะตรวจ', icon: 'history', range: true, pack: true },
-    { id: 'PARTNERS', t: 'Customer & Supplier Directory', d: 'รายชื่อ ที่อยู่ เบอร์โทร และเลขผู้เสียภาษี ของลูกค้าและผู้จำหน่ายทั้งหมด (ใช้ร่วมกันทุกบริษัท)', icon: 'users', range: false, partners: true }
+    { id: 'PARTNERS', t: 'Customer & Supplier Directory', d: 'รายชื่อ ที่อยู่ เบอร์โทร และเลขผู้เสียภาษี ของลูกค้าและผู้จำหน่ายทั้งหมด (ใช้ร่วมกันทุกบริษัท) รวมรายชื่อที่กรอกใหม่จากออเดอร์และรับเข้า', icon: 'users', range: false, partners: true }
   ];
   /** รายชื่อลูกค้า / ผู้จำหน่าย — ข้อมูลชุดเดียวใช้ร่วมกันทุกบริษัท · ต้องยืนยัน PIN (ข้อมูลส่วนบุคคล) */
   function partnerReport() {
@@ -28,15 +28,39 @@
         return load();
       });
     }).then(function (d) {
-      var byCode = function (a, b) { return String(a.code).localeCompare(String(b.code), 'th', { numeric: true }); };
-      var row = function (kind) { return function (x) { return [kind, x.code, x.name, x.branch || '', x.address || '', x.phone || '', x.taxId || '', x.note || '']; }; };
-      var cs = (d.customers || []).slice().sort(byCode), ss = (d.suppliers || []).slice().sort(byCode);
+      // ชีตรายชื่อก่อน (เรียงตามรหัส) แล้วตามด้วยรายชื่อที่กรอกใหม่ (ล่าสุดก่อน)
+      var order = function (a, b) {
+        if (!!a.added !== !!b.added) return a.added ? 1 : -1;
+        if (a.added) return (a.updatedAt || '') < (b.updatedAt || '') ? 1 : -1;
+        return String(a.code).localeCompare(String(b.code), 'th', { numeric: true });
+      };
+      var dt = function (s) { var t = s ? new Date(s) : null; return t && !isNaN(t) ? t.toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : ''; };
+      var nNew = 0, nAddr = 0;
+      var row = function (kind) {
+        return function (x) {
+          var note = x.note || '', src = 'ชีตรายชื่อ', by = '', at = '';
+          if (x.added) {
+            nNew++;
+            src = 'กรอกใหม่ — ' + (x.source || '') + (x.ref ? ' ' + x.ref : '') + (x.company ? ' · ' + x.company : '');
+            by = x.updatedBy || x.recordedBy || ''; at = dt(x.updatedAt || x.recordedAt);
+          } else if (x.addedAddress) {
+            nAddr++;
+            note = (note ? note + ' · ' : '') + 'ที่อยู่ใหม่ที่กรอก: ' + x.addedAddress.replace(/\n/g, ' ');
+            src = 'ชีตรายชื่อ + ที่อยู่ใหม่จาก' + (x.addedSource || 'การกรอก');
+            by = x.addedBy || ''; at = dt(x.addedAt);
+          }
+          return [kind, x.code, x.name, x.branch || '', (x.address || '').replace(/\n/g, ' '), x.phone || '', x.taxId || '', note, src, by, at];
+        };
+      };
+      var cs = (d.customers || []).slice().sort(order), ss = (d.suppliers || []).slice().sort(order);
+      var rows = cs.map(row('ลูกค้า')).concat(ss.map(row('ผู้จำหน่าย')));
       return {
         title: 'Customer & Supplier Directory (รายชื่อและที่อยู่ลูกค้า / ผู้จำหน่าย)',
-        columns: ['ประเภท', 'รหัส', 'ชื่อ', 'สาขา', 'ที่อยู่', 'โทรศัพท์', 'เลขผู้เสียภาษี', 'หมายเหตุ'],
-        rows: cs.map(row('ลูกค้า')).concat(ss.map(row('ผู้จำหน่าย'))),
+        columns: ['ประเภท', 'รหัส', 'ชื่อ', 'สาขา', 'ที่อยู่', 'โทรศัพท์', 'เลขผู้เสียภาษี', 'หมายเหตุ', 'ที่มา', 'บันทึกโดย', 'วันที่บันทึก'],
+        rows: rows,
         groupBy: 0,
-        meta: { generatedAt: new Date().toLocaleString('th-TH'), companyName: 'ทุกบริษัท · ลูกค้า ' + cs.length + ' ราย · ผู้จำหน่าย ' + ss.length + ' ราย', from: '', to: '' }
+        meta: { generatedAt: new Date().toLocaleString('th-TH'), companyName: 'ทุกบริษัท · ลูกค้า ' + cs.length + ' ราย · ผู้จำหน่าย ' + ss.length + ' ราย' +
+          (nNew ? ' · กรอกใหม่ ' + nNew + ' ราย' : '') + (nAddr ? ' · มีที่อยู่ใหม่ ' + nAddr + ' ราย' : ''), from: '', to: '' }
       };
     });
   }

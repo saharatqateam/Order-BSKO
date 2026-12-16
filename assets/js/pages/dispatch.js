@@ -918,7 +918,7 @@
     function custHint() {
       var h = U.$('#dpCustHint', view); if (!h || !custBox) return;
       var p = custBox.get();
-      h.innerHTML = p.partner ? '<span class="mono">' + esc(p.partner.code) + '</span> · ' + esc([p.partner.address, p.partner.phone ? 'โทร ' + p.partner.phone : ''].filter(Boolean).join(' · ') || 'ไม่มีที่อยู่ในฐานข้อมูล')
+      h.innerHTML = p.partner ? (p.partner.code ? '<span class="mono">' + esc(p.partner.code) + '</span> · ' : '') + (p.partner.added ? '<span class="pill neutral nodot" style="font-size:11px">กรอกใหม่</span> ' : '') + esc(partnerAddr(p.partner).replace(/\n/g, ' · ') || 'ไม่มีที่อยู่ในฐานข้อมูล')
         : p.name ? (custBox.ready ? '<span style="color:var(--warning-700)">ไม่พบในฐานข้อมูล — จะบันทึกเป็นชื่อที่พิมพ์</span>' : '')
         : (custBox.err ? '<span style="color:var(--danger)">' + esc(custBox.err) + '</span>' : 'ค้นหาจากชีต รายละเอียดลูกค้า + รายละเอียดผู้จำหน่าย · พิมพ์ชื่อใหม่ได้');
     }
@@ -932,10 +932,16 @@
     /* ที่อยู่จัดส่ง: เลือกลูกค้าจากฐานข้อมูล → เติมที่อยู่ + เบอร์โทรให้ (ถ้าช่องว่าง หรือยังเป็นค่าที่เติมให้ครั้งก่อน) · แก้เองได้ */
     var addrEl = U.$('#dpAddr', view);
     addrEl.value = st.addr || '';
+    /** ที่อยู่ + เบอร์โทร (ไม่ซ้ำ ถ้าที่อยู่ที่กรอกใหม่มีเบอร์อยู่แล้ว) — รายชื่อเดิมมีที่อยู่ใหม่ที่กรอกไว้ → ใช้ที่อยู่ล่าสุด */
+    function partnerAddr(x) {
+      var addr = x.addedAddress || x.address || '', digits = String(x.phone || '').replace(/\D/g, '');
+      if (x.addedAddress || (digits && addr.replace(/\D/g, '').indexOf(digits) >= 0)) return addr;
+      return [addr, x.phone ? 'โทร ' + x.phone : ''].filter(Boolean).join('\n');
+    }
     function autoAddr() {
       var p = custBox.get(), cur = addrEl.value.trim();
       if (cur && cur !== (st.addrAuto || '')) return;   // ผู้ใช้พิมพ์เองแล้ว — ไม่ทับ
-      var a = p.partner ? [p.partner.address, p.partner.phone ? 'โทร ' + p.partner.phone : ''].filter(Boolean).join('\n') : '';
+      var a = p.partner ? partnerAddr(p.partner) : '';
       addrEl.value = a; st.addr = a; st.addrAuto = a;
     }
     addrEl.addEventListener('input', function () { st.addr = addrEl.value; dirty(); });

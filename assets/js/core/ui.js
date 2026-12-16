@@ -585,7 +585,7 @@
       return k === 'SUPPLIER' ? s.concat(c) : c.concat(s);   // ชีตที่ตรงกับเอกสารขึ้นก่อน
     }
     function pref(x) { var k = opts.kind ? opts.kind() : 'BOTH'; return k === 'BOTH' || x.kind === k ? 0 : 1; }
-    function label(x) { return x.code + ' · ' + x.name; }
+    function label(x) { return x.code ? x.code + ' · ' + x.name : String(x.name || ''); }
     function match() {
       var v = input.value.trim().toLowerCase();
       if (!v) return null;
@@ -605,7 +605,7 @@
       }).slice(0, 10);
       active = items.length ? 0 : -1;
       drop.innerHTML = items.length ? items.map(function (x, i) {
-        return '<div class="dd-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '"><span class="pt-code mono">' + U.esc(x.code) + '</span>' +
+        return '<div class="dd-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '">' + (x.code ? '<span class="pt-code mono">' + U.esc(x.code) + '</span>' : '<span class="pt-code muted small">กรอกใหม่</span>') +
           '<div class="grow"><div class="t">' + U.esc(x.name) + '</div><div class="muted small pt-addr">' + U.esc(x.address || '–') + '</div></div>' +
           '<span class="pill ' + (x.kind === 'SUPPLIER' ? 'in' : 'neutral') + ' nodot" style="font-size:11px;white-space:nowrap">' + UI.partnerKindLabel(x.kind) + '</span></div>';
       }).join('') : '<div class="dd-empty">ไม่พบ “' + U.esc(input.value.trim()) + '” ในฐานข้อมูล — จะบันทึกเป็นชื่อที่พิมพ์</div>';
