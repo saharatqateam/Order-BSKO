@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.16-bsko21';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.16-bsko22';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -87,6 +87,8 @@ const SCHEMA = {
   Task_Files: ['FileRowId', 'TaskId', 'FileId', 'ThumbFileId', 'Name', 'MimeType', 'Size', 'FileUrl',
     'UploadedById', 'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt', 'Kind', 'DocType'],
   // สินค้าที่พนักงานนำมาแพ็ก (1 แถว = 1 รายการสินค้า · BatchId = บันทึกครั้งเดียวกัน)
+  // รูปโปรไฟล์พนักงาน (1 แถว = 1 คน · รูป JPEG ย่อ 224px เก็บเป็น data URL) — แต่ละคนเปลี่ยนได้เฉพาะรูปของตัวเอง
+  Avatars: ['EmployeeId', 'Image', 'UpdatedAt', 'UpdatedBy'],
   Usage_Log: ['UsageId', 'BatchId', 'CreatedAt', 'EmployeeId', 'EmployeeName', 'Company', 'TaskId', 'CustomerName',
     'ProductCode', 'ProductName', 'Lot', 'Qty', 'Unit', 'Note', 'Status', 'CheckedBy', 'CheckedAt', 'CheckNote',
     'VoidBy', 'VoidAt', 'VoidReason', 'Kind'],
@@ -199,6 +201,8 @@ const ACTIONS = {
   setShipping: setShipping_,
   postMessage: postMessage_,
   setDocMode: setDocMode_,
+  setAvatar: setAvatar_,
+  avatars: avatars_,
   uploadPhoto: uploadPhoto_,
   deletePhoto: deletePhoto_,
   getThumbs: getThumbs_,
@@ -896,6 +900,7 @@ function bootstrap_(user, p) {
     appName: st.APP_NAME || DEFAULT_SETTINGS[0][1], version: APP_VERSION,
     statuses: ST, workflow: WORKFLOW, workStatuses: WORK_STATUSES, inProgress: IN_PROGRESS,
     priorities: PRIORITIES, salesPeople: SALES_PEOPLE, ship: SHIP, photoCats: PHOTO_CATS, required: requiredCats_(), companies: COMPANIES,
+    avatarRev: avatarRev_(),
     pollSeconds: Math.max(15, Number(st.POLL_SECONDS) || 30),
     doneDays: Number(st.DONE_VISIBLE_DAYS) || 7,
     employees: []
@@ -2879,4 +2884,57 @@ function parseTs_(s) {
   const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
   if (!m) return null;
   return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 7, +m[5], +(m[6] || 0));
+}
+/* ============================== รูปโปรไฟล์ ============================== */
+const MAX_AVATAR_CHARS = 48000;   // ต่ำกว่าขีดจำกัดเซลล์ 50,000 ตัวอักษร
+function avatarRows_() {
+  return hasSheet_('Avatars') ? table_('Avatars').rows.filter(function (r) { return r.EmployeeId; }) : [];
+}
+/** รุ่นของรูปโปรไฟล์ทั้งหมด — หน้าเว็บโหลดรูปใหม่เฉพาะเมื่อรุ่นเปลี่ยน */
+function avatarRev_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('avRev');
+  if (hit) return hit;
+  const v = hashKey_(avatarRows_().map(function (r) { return s_(r.EmployeeId) + '@' + s_(r.UpdatedAt); }).join('|'));
+  try { cache.put('avRev', v, 21600); } catch (e) {}
+  return v;
+}
+/** รูปโปรไฟล์ของพนักงานที่ยังใช้งานอยู่ (ต้องเข้าสู่ระบบแล้ว) */
+function avatars_(user, p) {
+  const active = {};
+  activeEmployees_().forEach(function (e) { active[e.id] = 1; });
+  const map = {};
+  avatarRows_().forEach(function (r) {
+    const id = s_(r.EmployeeId), img = s_(r.Image);
+    if (active[id] && img) map[id] = img;
+  });
+  return { rev: avatarRev_(), map: map };
+}
+/** เปลี่ยน / ลบรูปโปรไฟล์ของตัวเอง (p.image = data URL JPEG · ว่าง = ลบรูป) — บันทึกผู้ทำและเวลา */
+function setAvatar_(user, p) {
+  const img = String(p.image || '');
+  if (img) {
+    if (img.length > MAX_AVATAR_CHARS) throw err_('รูปใหญ่เกินไป กรุณาเลือกรูปใหม่');
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(img);
+    if (!m) throw err_('ไฟล์รูปไม่ถูกต้อง (รองรับ JPG / PNG / WebP)');
+    const b = Utilities.base64Decode(m[1]);
+    if (b.length < 4 || (b[0] & 255) !== 0xFF || (b[1] & 255) !== 0xD8) throw err_('ไฟล์รูปไม่ถูกต้อง');
+  }
+  return withLock_(function () {
+    ensureSheet_('Avatars');
+    const t = table_('Avatars');
+    const row = t.rows.filter(function (r) { return s_(r.EmployeeId) === user.id; })[0];
+    const now = now_();
+    if (row) {
+      const vals = t.headers.map(function (h) {
+        return h === 'Image' ? img : h === 'UpdatedAt' ? now : h === 'UpdatedBy' ? user.name : h === 'EmployeeId' ? user.id : row[h];
+      });
+      t.sh.getRange(row._row, 1, 1, vals.length).setNumberFormat('@').setValues([vals.map(toCell_)]);
+      delete MEMO_['tb:Avatars'];
+    } else if (img) {
+      append_('Avatars', { EmployeeId: user.id, Image: img, UpdatedAt: now, UpdatedBy: user.name });
+    }
+    try { CacheService.getScriptCache().remove('avRev'); } catch (e) {}
+    return { rev: avatarRev_(), id: user.id, image: img };
+  });
 }
