@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.16-bsko20';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.16-bsko21';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -938,6 +938,7 @@ function matchStatus_(o, key) {
     case 'waiting': return o.status === ST.WAITING;
     case 'inprogress': return IN_PROGRESS.indexOf(o.status) >= 0;
     case 'packed': return o.status === ST.PACKED;
+    case 'shipped': return o.status === ST.PACKED && o.shipping === SHIP.YES;
     case 'problem': return o.status === ST.PROBLEM;
     case 'overdue': return o.overdue;
     case 'cancelled': return o.status === ST.CANCELLED;
@@ -1038,12 +1039,12 @@ function listBoard_(f) {
   });
   const base = company ? base0.filter(function (o) { return o.company === company; }) : base0;
 
-  const sum = { total: 0, waiting: 0, inprogress: 0, packed: 0, problem: 0, overdue: 0, cancelled: 0 };
+  const sum = { total: 0, waiting: 0, inprogress: 0, packed: 0, shipped: 0, problem: 0, overdue: 0, cancelled: 0 };
   const byEmp = {};
   base.forEach(function (o) {
     if (o.status === ST.CANCELLED) { sum.cancelled++; return; }
     sum.total++;
-    ['waiting', 'inprogress', 'packed', 'problem', 'overdue'].forEach(function (k) { if (matchStatus_(o, k)) sum[k]++; });
+    ['waiting', 'inprogress', 'packed', 'shipped', 'problem', 'overdue'].forEach(function (k) { if (matchStatus_(o, k)) sum[k]++; });
     // การมีส่วนร่วมรายบุคคล: 1 งานนับให้ทุกคนที่ช่วยกันทำ
     const people = o.helpers.length ? o.helpers : [{ id: POOL_ID, name: 'ยังไม่มีคนเริ่ม' }];
     people.forEach(function (h) {
