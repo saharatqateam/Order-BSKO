@@ -20,7 +20,7 @@
  * ไฟล์ในโปรเจกต์: Dispatch.gs (หลังบ้าน) + LegacyPage.gs (หน้าเว็บเดิม เปิดได้ที่ลิงก์ /exec)
  */
 
-const APP_VERSION = '2026.12.12-bsko16';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
+const APP_VERSION = '2026.12.16-bsko17';   // แสดงที่หน้าโหลดและ ?diag=1 — ใช้ตรวจว่า Deploy เวอร์ชันล่าสุดแล้ว
 const SPREADSHEET_ID = '1m6oChZFXa5BhhphlnJJp5oXgELP_0VEH6IQ2pKj_XrI';
 // โฟลเดอร์ Drive สำหรับเก็บรูปหลักฐาน: https://drive.google.com/drive/folders/1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx
 const PHOTO_FOLDER_ID = '1l7_wIkjTXzkTPzqN3vSY2LEiKUInYsJx';
@@ -50,14 +50,18 @@ const PRIORITIES = ['ปกติ', 'ด่วน', 'ด่วนมาก'];
 const SALES_PEOPLE = ['คุณอิศระพงษ์', 'คุณเฉลิมชัย', 'คุณผกามาศ', 'คุณอัครเดช', 'คุณศิริชัย', 'คุณชาติประชา', 'คุณเพ็ญวิภา'];
 const SHIP = { NO: 'ยังไม่จัดส่ง', YES: 'จัดส่งแล้ว' };
 const PHOTO_CATS = ['ด้านหน้าซอง', 'ด้านหลังซอง', 'วันหมดอายุ', 'สินค้าก่อนปิดกล่อง', 'กล่องหลังแพ็กเสร็จ'];
-const ROLE = { ADMIN: 'admin', SUP: 'supervisor', STOCK: 'stock', QC: 'qc', PACKER: 'packer' };
+const ROLE = { ADMIN: 'admin', SUP: 'supervisor', STOCK: 'stock', QC: 'qc', PACKER: 'packer', ACCT: 'accounting' };
 const POOL_ID = '__pool__';      // ส่งงานให้ทุกคน — ใครกดรับก่อนได้งาน
 const POOL_LABEL = 'ทุกคน';
 /** บริษัทในเครือ — ทุกงานต้องระบุว่าเป็นออเดอร์ของบริษัทใด */
 const COMPANIES = ['BSI', 'SPK', 'KSI', 'OBI'];
-const ROLE_LABEL = { admin: 'ผู้ดูแล', supervisor: 'หัวหน้างาน', stock: 'พนักงานสต๊อกสินค้า', qc: 'ควบคุมคุณภาพ', packer: 'พนักงานแพ็ก' };
+const ROLE_LABEL = { admin: 'ผู้ดูแล', supervisor: 'หัวหน้างาน', stock: 'พนักงานสต๊อกสินค้า', qc: 'ควบคุมคุณภาพ', packer: 'พนักงานแพ็ก', accounting: 'พนักงานบัญชี' };
 /** ชื่อตำแหน่งที่ใช้ในชีต Employees (คอลัมน์ Role) */
-const ROLE_NAMES = ['ผู้ดูแล', 'พนักงานสต๊อกสินค้า', 'ควบคุมคุณภาพ', 'พนักงานแพ็ก', 'หัวหน้างาน'];
+const ROLE_NAMES = ['ผู้ดูแล', 'พนักงานสต๊อกสินค้า', 'ควบคุมคุณภาพ', 'พนักงานแพ็ก', 'หัวหน้างาน', 'พนักงานบัญชี'];
+/** พนักงานบัญชี: เห็นเฉพาะงานที่แพ็กเสร็จแล้ว · แนบเอกสาร (บิล / อินวอยซ์ …) · ส่งข้อความถึงพนักงานแพ็ก */
+const DOC_TYPES = ['บิล', 'อินวอยซ์', 'ใบเสร็จรับเงิน', 'ใบกำกับภาษี', 'ใบส่งของ', 'อื่น ๆ'];
+const DOC_KIND = 'ACCT';   // Task_Files.Kind ของเอกสารบัญชี (ไฟล์แนบจากผู้สั่งงาน = ค่าว่าง)
+const MAX_MSG = 1000;
 /** ฐานข้อมูลลูกค้า / ผู้จำหน่าย (ชีตเดียวกับ BSKO Warehouse · อ่านอย่างเดียว) — ใช้เลือกลูกค้าตอนสั่งงานแพ็ก */
 const PARTNER_SPREADSHEET_ID = '1l5qMppMhd2rgIoq9_-NfnKSWboRxskHDYMRIBsaQH1g';
 const PARTNER_SHEETS = { CUSTOMER: 'รายละเอียดลูกค้า', SUPPLIER: 'รายละเอียดผู้จำหน่าย' };
@@ -71,7 +75,8 @@ const SCHEMA = {
   Tasks: ['TaskId', 'CreatedAt', 'CreatedById', 'CreatedByName', 'AssigneeId', 'AssigneeName', 'RawText',
     'Priority', 'DueDate', 'Note', 'Status', 'StatusUpdatedAt', 'StatusUpdatedBy', 'AcceptedAt', 'PackedAt',
     'ProblemNote', 'ShippingStatus', 'ShippedAt', 'ShippedBy', 'ExceptionReason', 'ExceptionBy', 'ExceptionAt',
-    'CancelReason', 'PhotoFolderId', 'UpdatedAt', 'Version', 'Company', 'CustomerCode', 'CustomerName', 'SalesPerson'],
+    'CancelReason', 'PhotoFolderId', 'UpdatedAt', 'Version', 'Company', 'CustomerCode', 'CustomerName', 'SalesPerson',
+    'ShippedById', 'MsgText', 'MsgAt', 'MsgBy'],
   Employees: ['EmployeeId', 'Name', 'Role', 'PIN', 'Active', 'Email', 'LineUserId', 'LastLoginAt'],
   Task_Photos: ['PhotoId', 'TaskId', 'Category', 'FileId', 'ThumbFileId', 'FileUrl', 'UploadedById',
     'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt'],
@@ -80,7 +85,7 @@ const SCHEMA = {
   Settings: ['Key', 'Value', 'Description'],
   // ไฟล์/รูปที่ผู้สั่งงานแนบมากับออเดอร์ ให้พนักงานแพ็กเปิดดู
   Task_Files: ['FileRowId', 'TaskId', 'FileId', 'ThumbFileId', 'Name', 'MimeType', 'Size', 'FileUrl',
-    'UploadedById', 'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt'],
+    'UploadedById', 'UploadedByName', 'UploadedAt', 'Deleted', 'DeletedBy', 'DeletedAt', 'Kind', 'DocType'],
   // สินค้าที่พนักงานนำมาแพ็ก (1 แถว = 1 รายการสินค้า · BatchId = บันทึกครั้งเดียวกัน)
   Usage_Log: ['UsageId', 'BatchId', 'CreatedAt', 'EmployeeId', 'EmployeeName', 'Company', 'TaskId', 'CustomerName',
     'ProductCode', 'ProductName', 'Lot', 'Qty', 'Unit', 'Note', 'Status', 'CheckedBy', 'CheckedAt', 'CheckNote',
@@ -191,6 +196,7 @@ const ACTIONS = {
   cancelTask: cancelTask_,
   approveException: approveException_,
   setShipping: setShipping_,
+  postMessage: postMessage_,
   uploadPhoto: uploadPhoto_,
   deletePhoto: deletePhoto_,
   getThumbs: getThumbs_,
@@ -558,6 +564,7 @@ function requiredCats_() {
 
 function normRole_(v) {
   const s = String(v || '').toLowerCase();
+  if (/account|บัญชี/.test(s)) return ROLE.ACCT;
   if (/admin|ผู้ดูแล/.test(s)) return ROLE.ADMIN;
   if (/super|หัวหน้า/.test(s)) return ROLE.SUP;
   if (/stock|สต๊อก|สต็อก|สต๊อค|สต็อค|คลัง/.test(s)) return ROLE.STOCK;
@@ -742,10 +749,17 @@ function requireStockKeeper_(user) {
   if (!isStockKeeper_(user)) throw err_('เพิ่ม / รับเข้า / ปรับยอดวัสดุแพ็ก ได้เฉพาะผู้ดูแลสต๊อกวัสดุ (ตั้งในชีต Settings: STOCK_KEEPERS)');
 }
 /** งานส่วนกลาง: ทุกคนเห็นทุกงาน และช่วยกันทำ/แนบรูปได้ทุกงานที่เริ่มแล้วและยังไม่เสร็จ */
-function canSee_(user, r) { return true; }
+function canSee_(user, r) { return !isAcct_(user) || s_(r.Status) === ST.PACKED; }
+/** พนักงานบัญชี — เห็นเฉพาะงานที่แพ็กเสร็จแล้ว (canSee_) · แนบเอกสารบัญชี · ส่งข้อความถึงพนักงานแพ็ก · ไม่ทำงานแพ็ก */
+function isAcct_(user) { return user.role === ROLE.ACCT; }
+function requireNotAcct_(user) { if (isAcct_(user)) throw err_('พนักงานบัญชีไม่มีสิทธิ์ทำรายการนี้'); }
+/** แนบเอกสารบัญชี / ส่งข้อความถึงพนักงานแพ็ก = พนักงานบัญชี + ผู้สั่งงาน */
+function canDoc_(user) { return isAcct_(user) || isMgr_(user); }
+/** บันทึกว่าจัดส่งแล้ว = ทุกคนยกเว้นพนักงานบัญชี (พนักงานแพ็กทุกคนกดได้) */
+function canShip_(user) { return !isAcct_(user); }
 function canUpload_(user, r) {
   const st = s_(r.Status);
-  if (st === ST.CANCELLED) return false;
+  if (st === ST.CANCELLED || isAcct_(user)) return false;
   if (isOffice_(user)) return true;
   return st !== ST.WAITING && st !== ST.PACKED;
 }
@@ -767,7 +781,16 @@ function fileIndex_() {
   const counts = {};
   if (!hasSheet_('Task_Files')) return counts;
   table_('Task_Files').rows.forEach(function (f) {
-    if (f.TaskId && !truthy_(f.Deleted)) counts[f.TaskId] = (counts[f.TaskId] || 0) + 1;
+    if (f.TaskId && !truthy_(f.Deleted) && s_(f.Kind) !== DOC_KIND) counts[f.TaskId] = (counts[f.TaskId] || 0) + 1;
+  });
+  return counts;
+}
+/** จำนวนเอกสารบัญชี (บิล / อินวอยซ์ …) ต่องาน */
+function docIndex_() {
+  const counts = {};
+  if (!hasSheet_('Task_Files')) return counts;
+  table_('Task_Files').rows.forEach(function (f) {
+    if (f.TaskId && !truthy_(f.Deleted) && s_(f.Kind) === DOC_KIND) counts[f.TaskId] = (counts[f.TaskId] || 0) + 1;
   });
   return counts;
 }
@@ -789,7 +812,9 @@ function taskOut_(r, ctx, full) {
     priority: s_(r.Priority) || 'ปกติ', dueDate: s_(r.DueDate).slice(0, 10), note: s_(r.Note),
     status: s_(r.Status), statusAt: s_(r.StatusUpdatedAt), statusBy: s_(r.StatusUpdatedBy),
     acceptedAt: s_(r.AcceptedAt), packedAt: s_(r.PackedAt), problemNote: s_(r.ProblemNote),
-    shipping: s_(r.ShippingStatus) || SHIP.NO, shippedAt: s_(r.ShippedAt), shippedBy: s_(r.ShippedBy),
+    shipping: s_(r.ShippingStatus) || SHIP.NO, shippedAt: s_(r.ShippedAt), shippedBy: s_(r.ShippedBy), shippedById: s_(r.ShippedById),
+    msg: s_(r.MsgText) ? { text: s_(r.MsgText), at: s_(r.MsgAt), by: s_(r.MsgBy) } : null,
+    docCount: (ctx.docs && ctx.docs[r.TaskId]) || 0,
     exceptionReason: s_(r.ExceptionReason), exceptionBy: s_(r.ExceptionBy), exceptionAt: s_(r.ExceptionAt),
     cancelReason: s_(r.CancelReason), updatedAt: s_(r.UpdatedAt), version: Number(r.Version) || 1,
     photoCounts: counts, missing: missing, overdue: isOverdue_(r, ctx.today),
@@ -818,7 +843,7 @@ function helpersOf_(r, idx) {
   return list;
 }
 
-function ctx_() { return { counts: photoIndex_(), files: fileIndex_(), helpers: helperIndex_(), required: requiredCats_(), today: today_() }; }
+function ctx_() { return { counts: photoIndex_(), files: fileIndex_(), docs: docIndex_(), helpers: helperIndex_(), required: requiredCats_(), today: today_() }; }
 
 function findTask_(t, id) {
   const r = t.rows.filter(function (x) { return s_(x.TaskId) === String(id || ''); })[0];
@@ -859,7 +884,8 @@ function mutateTask_(user, p, fn) {
 function bootstrap_(user, p) {
   const st = settings_();
   const out = {
-    user: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABEL[user.role], can: { send: isMgr_(user), office: isOffice_(user), checkUsage: isMgr_(user), qc: isOffice_(user) } },
+    user: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABEL[user.role], can: { send: isMgr_(user), office: isOffice_(user), checkUsage: isMgr_(user), qc: isOffice_(user), acct: isAcct_(user), doc: canDoc_(user), ship: canShip_(user) } },
+    docTypes: DOC_TYPES, acctDays: acctDays_(),
     appName: st.APP_NAME || DEFAULT_SETTINGS[0][1], version: APP_VERSION,
     statuses: ST, workflow: WORKFLOW, workStatuses: WORK_STATUSES, inProgress: IN_PROGRESS,
     priorities: PRIORITIES, salesPeople: SALES_PEOPLE, ship: SHIP, photoCats: PHOTO_CATS, required: requiredCats_(), companies: COMPANIES,
@@ -912,8 +938,25 @@ function matchStatus_(o, key) {
   }
 }
 
+/** พนักงานบัญชีเห็นงานที่แพ็กเสร็จย้อนหลังกี่วัน (ตั้งได้ในชีต Settings: ACCT_VISIBLE_DAYS · ค่าเริ่มต้น 60) */
+function acctDays_() { return Number(settings_().ACCT_VISIBLE_DAYS) || 60; }
+
 function listTasks_(user, f) {
-  // หน้างานแพ็ก: ทุกคนเห็นออเดอร์ทั้งหมดที่ยังไม่ยกเลิก (งานที่แพ็กเสร็จแล้วแสดงย้อนหลัง DONE_VISIBLE_DAYS วัน)
+  // พนักงานบัญชี: เฉพาะงานที่แพ็กเสร็จแล้ว (ทั้งยังไม่จัดส่ง / จัดส่งแล้ว) — ทุกคนในตำแหน่งนี้เห็นเหมือนกัน
+  if (isAcct_(user)) {
+    const akey = 'acct:' + rev_() + ':' + today_();
+    const ahit = cacheGet_(akey);
+    if (ahit) return ahit;
+    const actx = ctx_();
+    const acut = daysAgo_(acctDays_());
+    const atasks = table_('Tasks').rows.filter(function (r) {
+      return r.TaskId && s_(r.Status) === ST.PACKED && s_(r.PackedAt).slice(0, 10) >= acut;
+    }).map(function (r) { return taskOut_(r, actx, false); });
+    const aout = { tasks: atasks };
+    cachePut_(akey, aout, 120);
+    return aout;
+  }
+  // หน้างานแพ็ก:ทุกคนเห็นออเดอร์ทั้งหมดที่ยังไม่ยกเลิก (งานที่แพ็กเสร็จแล้วแสดงย้อนหลัง DONE_VISIBLE_DAYS วัน)
   // รายการนี้เหมือนกันทุกคน → เก็บ cache ตามรุ่นข้อมูล (เปิดแอปพร้อมกันหลายเครื่องไม่ต้องอ่านชีตซ้ำ)
   if (!isOffice_(user) || f.mine) {
     const key = 'mine:' + rev_() + ':' + today_();
@@ -1049,13 +1092,21 @@ function getTaskFresh_(user, p) {
         to: s_(x.ToStatus), assignee: s_(x.AssigneeName), detail: s_(x.Detail)
       };
     });
-  const files = attachmentsOf_(s_(r.TaskId)).map(function (f) { return fileOut_(f, user, r); });
+  const all = attachmentsOf_(s_(r.TaskId)).map(function (f) { return fileOut_(f, user, r); });
+  const files = all.filter(function (f) { return f.kind !== DOC_KIND; });
+  const docs = all.filter(function (f) { return f.kind === DOC_KIND; });
   c.files = {}; c.files[r.TaskId] = files.length;
+  c.docs = {}; c.docs[r.TaskId] = docs.length;
+  const packed = st === ST.PACKED;
   // รูปย่อแนบใน getTask_ จาก cache (ไม่อ่าน Drive) — ที่เหลือหน้าเว็บค่อยขอผ่าน getThumbs
   return {
-    task: taskOut_(r, c, true), photos: photos, files: files, log: log,
-    usage: usageRows_().filter(function (u) { return s_(u.TaskId) === s_(r.TaskId); }).map(function (u) { return usageOut_(u, user); }),
-    canUpload: canUpload_(user, r), canAttach: isMgr_(user) && s_(r.Status) !== ST.CANCELLED, thumbs: {}
+    task: taskOut_(r, c, true), photos: photos, files: files, docs: docs, log: log,
+    usage: isAcct_(user) ? [] : usageRows_().filter(function (u) { return s_(u.TaskId) === s_(r.TaskId); }).map(function (u) { return usageOut_(u, user); }),
+    canUpload: canUpload_(user, r), canAttach: isMgr_(user) && st !== ST.CANCELLED,
+    canDoc: canDoc_(user) && packed, canMsg: canDoc_(user) && st !== ST.CANCELLED,
+    canShip: canShip_(user) && packed && (s_(r.ShippingStatus) || SHIP.NO) !== SHIP.YES,
+    canUnship: packed && (s_(r.ShippingStatus) || SHIP.NO) === SHIP.YES && (isMgr_(user) || (canShip_(user) && s_(r.ShippedById) === user.id)),
+    thumbs: {}
   };
 }
 
@@ -1071,8 +1122,15 @@ function fileOut_(f, user, r) {
     id: s_(f.FileRowId), name: s_(f.Name), mime: mime, size: Number(f.Size) || 0,
     isImage: /^image\//.test(mime) && !!s_(f.ThumbFileId),
     uploadedByName: s_(f.UploadedByName), uploadedAt: s_(f.UploadedAt),
-    canDelete: isMgr_(user) && s_(r.Status) !== ST.CANCELLED
+    kind: s_(f.Kind), docType: s_(f.DocType),
+    canDelete: canDeleteFile_(user, f, r)
   };
+}
+/** ลบไฟล์: ผู้สั่งงานลบได้ทุกไฟล์ · พนักงานบัญชีลบได้เฉพาะเอกสารบัญชีที่ตัวเองแนบ */
+function canDeleteFile_(user, f, r) {
+  if (s_(r.Status) === ST.CANCELLED) return false;
+  if (isMgr_(user)) return true;
+  return isAcct_(user) && s_(f.Kind) === DOC_KIND && s_(f.UploadedById) === user.id;
 }
 function parseAnyDataUrl_(s, name, max) {
   const m = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(String(s || ''));
@@ -1096,43 +1154,58 @@ function taskFolder_(taskId) {
   });
 }
 
+/**
+ * แนบไฟล์ของงาน
+ *  - ไฟล์คำสั่งงาน (ค่าเริ่มต้น): เฉพาะผู้สั่งงาน
+ *  - เอกสารบัญชี (p.kind = 'ACCT' + p.docType เช่น บิล / อินวอยซ์): พนักงานบัญชี + ผู้สั่งงาน · เฉพาะงานที่แพ็กเสร็จแล้ว
+ *  บันทึกผู้แนบและเวลาที่แนบทุกครั้ง (UploadedByName / UploadedAt + ประวัติงาน)
+ */
 function uploadAttachment_(user, p) {
-  requireMgr_(user);
+  if (p.kind === DOC_KIND) {
+    if (!canDoc_(user)) throw err_('แนบเอกสารบัญชีได้เฉพาะพนักงานบัญชีหรือผู้ดูแล');
+  } else requireMgr_(user);
   return once_(user, p, function () { return uploadAttachmentOnce_(user, p); });
 }
 function uploadAttachmentOnce_(user, p) {
+  const doc = p.kind === DOC_KIND;
+  const docType = doc ? (DOC_TYPES.indexOf(p.docType) >= 0 ? p.docType : 'อื่น ๆ') : '';
   const name = String(p.name || 'ไฟล์แนบ').replace(/[\\/:*?"<>|]/g, '_').slice(0, 150);
   const blob = parseAnyDataUrl_(p.data, name, MAX_ATTACH_BYTES);
   const thumb = p.thumb ? parseDataUrl_(p.thumb, 'thumb_' + name + '.jpg') : null;
   const tf = taskFolder_(p.taskId);
   if (s_(tf.row.Status) === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
-  const f1 = tf.folder.createFile(blob.setName('ไฟล์แนบ_' + name));
-  f1.setDescription('ไฟล์แนบจากผู้สั่งงาน: ' + user.name + ' | งาน: ' + s_(tf.row.TaskId));
+  if (doc && s_(tf.row.Status) !== ST.PACKED) throw err_('แนบเอกสารบัญชีได้เฉพาะงานที่แพ็กเสร็จแล้ว');
+  const f1 = tf.folder.createFile(blob.setName((doc ? docType + '_' : 'ไฟล์แนบ_') + name));
+  f1.setDescription((doc ? 'เอกสารบัญชี (' + docType + '): ' : 'ไฟล์แนบจากผู้สั่งงาน: ') + user.name + ' | งาน: ' + s_(tf.row.TaskId));
   const f2 = thumb ? tf.folder.createFile(thumb) : null;
   const row = {
     FileRowId: newId_('A'), TaskId: s_(tf.row.TaskId), FileId: f1.getId(), ThumbFileId: f2 ? f2.getId() : '',
     Name: name, MimeType: blob.getContentType(), Size: blob.getBytes().length, FileUrl: f1.getUrl(),
-    UploadedById: user.id, UploadedByName: user.name, UploadedAt: now_(), Deleted: 'FALSE'
+    UploadedById: user.id, UploadedByName: user.name, UploadedAt: now_(), Deleted: 'FALSE',
+    Kind: doc ? DOC_KIND : '', DocType: docType
   };
   withLock_(function () {
     ensureSheet_('Task_Files');
+    if (doc) { ensureHeaderOnce_('Task_Files', 'Kind'); ensureHeaderOnce_('Task_Files', 'DocType'); }
     append_('Task_Files', row);
-    log_(row.TaskId, user, 'แนบไฟล์คำสั่งงาน', '', '', null, name);
+    log_(row.TaskId, user, doc ? 'แนบเอกสารบัญชี' : 'แนบไฟล์คำสั่งงาน', '', '', null, doc ? docType + ': ' + name : name);
   });
   if (p.thumb) { try { CacheService.getScriptCache().put('th_' + row.FileRowId, p.thumb, 21600); } catch (e) { } }
   return fileOut_(row, user, tf.row);
 }
 
 function deleteAttachment_(user, p) {
-  requireMgr_(user);
+  if (!canDoc_(user)) throw err_('เฉพาะผู้ดูแลหรือพนักงานบัญชีเท่านั้น');
   const ids = withLock_(function () {
     ensureSheet_('Task_Files');
     const t = table_('Task_Files');
     const f = t.rows.filter(function (x) { return s_(x.FileRowId) === String(p.fileId || ''); })[0];
     if (!f || truthy_(f.Deleted)) throw err_('ไม่พบไฟล์นี้ หรือถูกลบไปแล้ว');
+    if (!canDeleteFile_(user, f, findTask_(table_('Tasks'), s_(f.TaskId)))) throw err_('ลบได้เฉพาะเอกสารที่คุณแนบเอง');
     f.Deleted = 'TRUE'; f.DeletedBy = user.name; f.DeletedAt = now_();
     save_(t, f);
-    log_(s_(f.TaskId), user, 'ลบไฟล์แนบ', '', '', null, s_(f.Name));
+    const doc = s_(f.Kind) === DOC_KIND;
+    log_(s_(f.TaskId), user, doc ? 'ลบเอกสารบัญชี' : 'ลบไฟล์แนบ', '', '', null, (doc && s_(f.DocType) ? s_(f.DocType) + ': ' : '') + s_(f.Name));
     return [s_(f.FileId), s_(f.ThumbFileId)];
   });
   ids.forEach(function (id) { try { if (id) DriveApp.getFileById(id).setTrashed(true); } catch (e) { } });
@@ -1144,6 +1217,7 @@ function getAttachment_(user, p) {
   if (!hasSheet_('Task_Files')) throw err_('ไม่พบไฟล์');
   const f = table_('Task_Files').rows.filter(function (x) { return s_(x.FileRowId) === String(p.fileId || ''); })[0];
   if (!f || truthy_(f.Deleted)) throw err_('ไม่พบไฟล์นี้ หรือถูกลบไปแล้ว');
+  if (!canSee_(user, findTask_(table_('Tasks'), s_(f.TaskId)))) throw err_('คุณไม่มีสิทธิ์ดูไฟล์นี้');
   const blob = DriveApp.getFileById(s_(f.FileId)).getBlob();
   return { name: s_(f.Name), mime: s_(f.MimeType), data: blobToDataUrl_(blob) };
 }
@@ -1235,7 +1309,7 @@ function createTask_(user, p) {
     const packers = notifyTargets_(assignee);
     // ทุกออเดอร์แจ้งเตือนบนมือถือถึงทุกคนที่เปิดรับไว้ (ผู้ดูแล / สต๊อก / QC ด้วย) — ยกเว้นผู้สั่งงานเอง · ส่งเบื้องหลัง (ไม่ให้ผู้สั่งงานรอ)
     const sent = {}; packers.forEach(function (e) { sent[e.id] = 1; });
-    notify_(packers, subject, body, activeEmployees_().filter(function (e) { return e.id !== user.id && !sent[e.id]; }));
+    notify_(packers, subject, body, activeEmployees_().filter(function (e) { return e.id !== user.id && !sent[e.id] && e.role !== ROLE.ACCT; }));
     if (res && typeof res === 'object') res.nq = true;
   }
   return res;
@@ -1296,13 +1370,15 @@ function updateStatus_(user, p) {
     // หมายเหตุ: ไม่แตะ ShippingStatus — การจัดส่งเป็นขั้นตอนแยกของผู้สั่งงาน
     log_(r.TaskId, user, 'เปลี่ยนสถานะ', from, to, null, note);
     if (to === ST.PROBLEM || to === ST.PACKED) {
-      notifyMgr = {
+      notifyMgr = { packed: to === ST.PACKED,
         subject: (to === ST.PROBLEM ? '⚠️ งานพบปัญหา' : '✅ แพ็กเสร็จแล้ว') + ' — ' + user.name,
         body: (s_(r.CustomerName) ? 'ลูกค้า: ' + s_(r.CustomerName) + '\n' : '') + (note ? 'รายละเอียด: ' + note + '\n\n' : '') + s_(r.RawText).slice(0, 300)
       };
     }
   });
-  if (notifyMgr) notify_(managers_().filter(function (e) { return e.id !== user.id; }), notifyMgr.subject, notifyMgr.body);
+  if (notifyMgr) notify_(managers_().filter(function (e) { return e.id !== user.id; }), notifyMgr.subject, notifyMgr.body,
+    // แพ็กเสร็จ → แจ้งพนักงานบัญชีทางมือถือด้วย (พร้อมแนบบิล / อินวอยซ์)
+    notifyMgr.packed ? activeEmployees_().filter(function (e) { return e.role === ROLE.ACCT && e.id !== user.id; }) : null);
   const out = getTask_(user, p);
   if (notifyMgr && out && typeof out === 'object') out.nq = true;
   return out;
@@ -1401,20 +1477,56 @@ function approveException_(user, p) {
   throw err_('ไม่มีการอนุมัติข้อยกเว้นรูปแล้ว — ให้ถ่ายส่วนที่สำคัญของงานนี้แทนในหมวดที่ขาด', 'EXCEPTION_DISABLED');
 }
 
+/**
+ * บันทึกว่าจัดส่งแล้ว — พนักงานแพ็กทุกคน / ควบคุมคุณภาพ / ผู้สั่งงาน (ไม่รวมพนักงานบัญชี) · เฉพาะงานที่แพ็กเสร็จแล้ว
+ * ยกเลิกสถานะจัดส่ง: ผู้สั่งงาน หรือคนที่กดจัดส่งเอง · ทุกครั้งบันทึกผู้ทำ + เวลาในประวัติงาน
+ */
 function setShipping_(user, p) {
-  requireMgr_(user);
+  if (!canShip_(user)) throw err_('พนักงานบัญชีบันทึกการจัดส่งไม่ได้');
   const shipped = !!p.shipped;
+  ensureHeaderOnce_('Tasks', 'ShippedById');
   mutateTask_(user, p, function (r) {
     if (shipped && s_(r.Status) !== ST.PACKED) throw err_('บันทึกการจัดส่งได้เฉพาะงานที่แพ็กเสร็จแล้ว');
     const to = shipped ? SHIP.YES : SHIP.NO;
     const from = s_(r.ShippingStatus) || SHIP.NO;
     if (from === to) throw err_('สถานะการจัดส่งเป็น "' + to + '" อยู่แล้ว');
+    if (!shipped && !isMgr_(user) && s_(r.ShippedById) !== user.id) throw err_('ยกเลิกสถานะจัดส่งได้เฉพาะผู้ดูแล หรือคนที่กดจัดส่ง (' + s_(r.ShippedBy) + ')');
     r.ShippingStatus = to;
     r.ShippedAt = shipped ? now_() : '';
     r.ShippedBy = shipped ? user.name : '';
-    log_(r.TaskId, user, 'สถานะการจัดส่ง', from, to, null, String(p.note || '').trim());
+    r.ShippedById = shipped ? user.id : '';
+    log_(r.TaskId, user, 'การจัดส่ง', from, to, null, String(p.note || '').trim().slice(0, MAX_MSG));
   });
   return getTask_(user, p);
+}
+
+/**
+ * ข้อความถึงพนักงานแพ็ก (เช่น พนักงานบัญชีแจ้งเรื่องบิล / อินวอยซ์) — เก็บข้อความล่าสุดไว้ที่งาน + ทุกข้อความในประวัติงาน
+ * แจ้งเตือนผู้ที่ร่วมทำงานนี้ (ถ้ายังไม่มีใคร → พนักงานแพ็กทุกคน)
+ */
+function postMessage_(user, p) {
+  if (!canDoc_(user)) throw err_('ส่งข้อความได้เฉพาะพนักงานบัญชีหรือผู้ดูแล');
+  const text = String(p.text || '').trim();
+  if (!text) throw err_('กรุณาพิมพ์ข้อความ');
+  if (text.length > MAX_MSG) throw err_('ข้อความยาวเกิน ' + MAX_MSG + ' ตัวอักษร');
+  return once_(user, p, function () {
+    ['MsgText', 'MsgAt', 'MsgBy'].forEach(function (h) { ensureHeaderOnce_('Tasks', h); });
+    let task = null;
+    mutateTask_(user, p, function (r) {
+      if (s_(r.Status) === ST.CANCELLED) throw err_('งานนี้ถูกยกเลิกแล้ว');
+      r.MsgText = text; r.MsgAt = now_(); r.MsgBy = user.name;
+      log_(r.TaskId, user, 'ข้อความถึงพนักงานแพ็ก', '', '', null, text);
+      task = { id: s_(r.TaskId), cust: s_(r.CustomerName), co: s_(r.Company) };
+    });
+    try {
+      const helpers = (helperIndex_()[task.id] || []).map(function (h) { return h.id; });
+      const emps = activeEmployees_().filter(function (e) {
+        return e.id !== user.id && (helpers.length ? helpers.indexOf(e.id) >= 0 : e.role === ROLE.PACKER);
+      });
+      notify_(emps, 'ข้อความจาก' + (ROLE_LABEL[user.role] || '') + ' ' + user.name + (task.cust ? ' · ' + task.cust : ''), text);
+    } catch (e) { console.warn('postMessage notify', e); }
+    return getTask_(user, p);
+  });
 }
 
 /* ============================== Photos ============================== */
@@ -1995,7 +2107,7 @@ function pollEvents_(user, p) {
   const start = Math.max(since + 1, last - 299, 2);
   const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
   const rows = sh.getRange(start, 1, last - start + 1, headers.length).getValues();
-  const mgr = isOffice_(user);
+  const mgr = isOffice_(user), acct = isAcct_(user);
   rows.forEach(function (row) {
     const x = {};
     headers.forEach(function (h, i) { x[h] = s_(row[i]); });
@@ -2006,6 +2118,9 @@ function pollEvents_(user, p) {
     // งานส่งให้ทุกคน: แจ้งพนักงานแพ็กทุกคน
     if ((x.Action === 'สร้างงาน' || x.Action === 'มอบหมายใหม่') && !x.AssigneeId && !mgr) hit = true;
     if (mgr && (x.ToStatus === ST.PROBLEM || x.ToStatus === ST.PACKED) && x.Action === 'เปลี่ยนสถานะ') hit = true;
+    // ข้อความจากพนักงานบัญชี / ผู้ดูแล → แจ้งพนักงานในหน้าเว็บ · พนักงานบัญชี: แจ้งเฉพาะงานที่เพิ่งแพ็กเสร็จ (พร้อมแนบบิล)
+    if (x.Action === 'ข้อความถึงพนักงานแพ็ก' && !acct) hit = true;
+    if (acct) hit = x.Action === 'เปลี่ยนสถานะ' && x.ToStatus === ST.PACKED;
     if (hit) out.events.push({ taskId: x.TaskId, action: x.Action, actor: x.ActorName, to: x.ToStatus, assigneeId: x.AssigneeId, detail: x.Detail.slice(0, 200) });
   });
   // ส่งรายการล่าสุดกลับไปพร้อมกันเลย — หน้าเว็บไม่ต้องเรียกโหลดซ้ำอีกรอบ (เร็วขึ้น ~2 วินาทีต่อการเปลี่ยนแปลง)
@@ -2139,6 +2254,7 @@ const USAGE_KIND = { USE: 'ใช้', ADD: 'เพิ่ม' };
 
 /** บันทึกสินค้าที่นำมาแพ็ก / ที่เพิ่มเข้า (หลายรายการต่อครั้ง) — ทุกคนที่เข้าสู่ระบบบันทึกได้ · requestId กันบันทึกซ้ำ */
 function addUsage_(user, p) {
+  requireNotAcct_(user);
   const kind = p.kind === 'ADD' ? USAGE_KIND.ADD : USAGE_KIND.USE;
   const company = cleanCompany_(p.company);
   const raw = Array.isArray(p.items) ? p.items : [];
@@ -2469,7 +2585,7 @@ function stockMove_(user, p, sign) {
   });
 }
 /** บันทึกตัดใช้ — ทุกคนที่เข้าสู่ระบบ */
-function useStock_(user, p) { return stockMove_(user, p, -1); }
+function useStock_(user, p) { requireNotAcct_(user); return stockMove_(user, p, -1); }
 /** รับเข้า — ผู้ดูแล / หัวหน้างาน / พนักงานสต๊อก */
 function receiveStock_(user, p) { requireStockKeeper_(user); return stockMove_(user, p, 1); }
 
