@@ -3180,3 +3180,10 @@ html, body { overscroll-behavior-y: none; }
   .dp-tabs { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
   .dp-tabs button { font-size: 12.5px; }
 }
+
+/* v1.16.68 — บัญชีเลือก "ไม่แนบเอกสารไปกับสินค้า" (ส่งบิลแยก) */
+.dp-nodoc { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 2px; padding: 8px 10px; border-radius: 10px; background: #FFF7ED; border-left: 3px solid #F59E0B; font-size: 13px; line-height: 1.45; color: var(--text); }
+.dp-nodoc svg.i { flex: none; width: 16px; height: 16px; margin-top: 2px; color: #D97706; }
+.dp-nodoc small { color: var(--muted); }
+#dpDocs > .btn.block { margin-top: 8px; }
+#dpDocs > p.muted svg.i { width: 14px; height: 14px; vertical-align: -2px; }

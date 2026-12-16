@@ -87,6 +87,7 @@
   function isAcct() { return !!D.user && (D.user.can ? !!D.user.can.acct : D.user.role === 'accounting'); }
   /** บันทึกว่าจัดส่งแล้ว: ทุกคนยกเว้นพนักงานบัญชี */
   function canShip() { return !!D.user && !isAcct(); }
+  function canDocRole() { return isAcct() || isMgr(); }
   D.isOffice = isOffice;
   D.isMgr = isMgr;
   D.isAcct = isAcct;
@@ -455,6 +456,7 @@
     if (ev.action === 'มอบหมายใหม่') return (pool ? 'มีงานให้ทุกคนกดรับ · จาก ' : 'ได้รับมอบหมายงานจาก ') + ev.actor;
     if (ev.action === 'อนุมัติข้อยกเว้นรูปหลักฐาน') return ev.actor + ' อนุมัติข้อยกเว้นรูปแล้ว';
     if (ev.action === 'ข้อความถึงพนักงานแพ็ก') return 'ข้อความจาก ' + ev.actor + ' — ' + ev.detail;
+    if (ev.action === 'เอกสารบัญชี') return ev.actor + ': ไม่ต้องแนบบิลไปกับสินค้า (ส่งบิลแยก)' + (ev.detail ? ' — ' + ev.detail : '');
     if (isAcct() && ev.to === ST().PACKED) return 'แพ็กเสร็จแล้ว 1 งาน (' + ev.actor + ') — แนบบิล / อินวอยซ์ได้';
     return ev.actor + ' · ' + ev.to + (ev.detail ? ' — ' + ev.detail : '');
   }
@@ -562,6 +564,15 @@
     if (!t.msg) return '';
     return '<div class="dp-msg' + (full ? ' full' : '') + '">' + I('note') + '<span><b>' + esc(t.msg.by) + '</b> <small>' + esc(fmtDT(t.msg.at)) + '</small><br>' + esc(t.msg.text) + '</span></div>';
   }
+  /** บัญชีเลือก "ไม่แนบเอกสารไปกับสินค้า" (ส่งบิลแยก) — ให้พนักงานแพ็กเห็นก่อนส่งของ */
+  function noDoc(t) { return t.docMode === 'NONE'; }
+  function noDocHtml(t, full) {
+    if (!noDoc(t)) return '';
+    return '<div class="dp-nodoc">' + I('file') + '<span><b>ไม่ต้องแนบบิลไปกับสินค้า</b> · บัญชีส่งบิลแยก' +
+      (full ? '<br><small>' + esc(t.docModeBy) + ' · ' + esc(fmtDT(t.docModeAt)) + '</small>' : '') + '</span></div>';
+  }
+  /** เอกสารบัญชีแก้ได้เฉพาะงานที่แพ็กเสร็จและยังไม่จัดส่ง */
+  function docOpen(t) { return t.status === ST().PACKED && !isShipped(t); }
   function photoBadge(t) {
     var req = D.cfg.required.length;
     if (!req || t.status === ST().WAITING || t.status === ST().CANCELLED) return '';
@@ -1161,7 +1172,7 @@
         '<div class="dp-tags">' + tags(t, true) + '</div>' + stepsBar(t) + custHtml(t) +
         '<div class="dp-prev">' + esc(t.rawText) + (t.truncated ? '…' : '') + '</div>' +
         (t.note ? '<div class="dp-note">' + I('note') + '<span>' + esc(t.note) + '</span></div>' : '') +
-        msgHtml(t, false) +
+        msgHtml(t, false) + noDocHtml(t, false) +
         '<div class="dp-card-f dp-card-end">' + helpersHtml(t, true) + '<span class="dp-badges">' + attachBadge(t) + docBadge(t) + photoBadge(t) + '</span></div>' +
         '<div class="dp-card-f muted small"><span>' + (t.status === ST().PACKED
           ? 'แพ็กเสร็จ ' + esc(fmtDT(t.packedAt)) + (isShipped(t) ? '<br>จัดส่งโดย ' + esc(t.shippedBy) + ' · ' + esc(fmtDT(t.shippedAt)) : '')
@@ -1169,7 +1180,7 @@
         (acc ? '<button class="btn primary block dp-accept" data-accept="' + esc(t.id) + '">' + I('play') + ' เริ่มงาน</button>' : '') +
         (work ? quickHtml(t) : '') +
         (t.status === ST().PACKED && !isShipped(t) && canShip() ? '<button class="btn primary block dp-accept" data-ship="' + esc(t.id) + '">' + I('truck') + ' จัดส่งแล้ว</button>' : '') +
-        (t.status === ST().PACKED && isAcct() ? '<button class="btn block dp-accept" data-open="' + esc(t.id) + '">' + I('file') + ' แนบบิล / อินวอยซ์ · ส่งข้อความ</button>' : '') +
+        (isAcct() && docOpen(t) ? '<button class="btn block dp-accept" data-open="' + esc(t.id) + '">' + I('file') + (noDoc(t) ? ' ไม่แนบบิล · เปิดดู / แก้ไข' : ' แนบบิล / อินวอยซ์ · ส่งข้อความ') + '</button>' : '') +
         '</article>';
     }
     /** ปุ่ม "จัดส่งแล้ว" บนการ์ด — พนักงานแพ็กทุกคนกดได้ */
@@ -1527,17 +1538,22 @@
   /** เอกสารบัญชี (บิล / อินวอยซ์ …) — พนักงานบัญชีแนบได้หลายไฟล์ · แสดงประเภท ผู้แนบ และเวลาที่แนบ · ทุกคนเปิดดูได้ */
   function docsHtml(d, t) {
     var docs = d.docs || [];
-    if (!docs.length && !d.canDoc && !d.canMsg) return '';
+    if (!docs.length && !d.canDoc && !d.canMsg && !noDoc(t)) return '';
+    var locked = t.status === ST().PACKED && isShipped(t) && canDocRole();
     return '<section id="dpDocs"><div class="dp-sec-t"><h3>เอกสารบัญชี' + (docs.length ? ' · ' + docs.length : '') + '</h3>' +
       '<span class="dp-sec-a">' + (d.canMsg ? '<button class="btn sm" data-act="msg">' + I('note') + ' ส่งข้อความ</button>' : '') +
       (d.canDoc ? '<button class="btn sm primary" data-act="adddoc">' + I('clip') + ' แนบเอกสาร</button>' : '') + '</span></div>' +
+      noDocHtml(t, true) +
+      (d.canDoc && noDoc(t) ? '<button class="btn block" data-act="docattach">' + I('undo') + ' ยกเลิก "ไม่แนบ" · จะแนบบิลไปกับสินค้า</button>' : '') +
+      (d.canDoc && !noDoc(t) && !docs.length ? '<button class="btn block" data-act="nodoc">' + I('file') + ' ไม่แนบเอกสาร · ส่งบิลแยกกับสินค้า</button>' : '') +
+      (locked ? '<p class="muted small">' + I('lock') + ' จัดส่งแล้ว — แนบ ลบ หรือแก้ไขเอกสารบัญชีของงานนี้ไม่ได้</p>' : '') +
       (docs.length ? '<div class="dp-files">' + docs.map(function (f) {
         return '<div class="dp-file">' + fileBadge(f.name, f.mime) + '<span class="dp-fn"><b><span class="dp-dtype">' + esc(f.docType || 'เอกสาร') + '</span> ' + esc(f.name) + '</b>' +
           '<small>แนบโดย ' + esc(f.uploadedByName) + ' · ' + esc(fmtDT(f.uploadedAt)) + ' · ' + fmtSize(f.size) + '</small></span>' +
           '<button class="btn sm" data-fopen="' + esc(f.id) + '">' + I('external') + ' เปิด</button>' +
           '<button class="icon-btn" data-fdown="' + esc(f.id) + '" title="ดาวน์โหลด" aria-label="ดาวน์โหลด">' + I('download') + '</button>' +
           (f.canDelete ? '<button class="icon-btn" data-fdel="' + esc(f.id) + '" title="ลบไฟล์" aria-label="ลบไฟล์">' + I('trash') + '</button>' : '') + '</div>';
-      }).join('') + '</div>' : '<p class="muted small">' + (d.canDoc ? 'ยังไม่มีเอกสาร — แนบบิล / อินวอยซ์ / ใบเสร็จได้ครั้งละหลายไฟล์ ระบบบันทึกผู้แนบและเวลาให้อัตโนมัติ' : 'ยังไม่มีเอกสารบัญชี') + '</p>') +
+      }).join('') + '</div>' : noDoc(t) ? '' : '<p class="muted small">' + (d.canDoc ? 'ยังไม่มีเอกสาร — แนบบิล / อินวอยซ์ / ใบเสร็จได้ครั้งละหลายไฟล์ ระบบบันทึกผู้แนบและเวลาให้อัตโนมัติ' : 'ยังไม่มีเอกสารบัญชี') + '</p>') +
       '</section>';
   }
   /** สินค้าที่ใช้แพ็กงานนี้ (จากบันทึกการใช้สินค้า) */
@@ -1650,6 +1666,8 @@
       case 'addfile': return addTaskFiles();
       case 'adddoc': return addDocs();
       case 'msg': return sendMsg();
+      case 'nodoc': return setNoDoc(true);
+      case 'docattach': return setNoDoc(false);
     }
   }
   function copyText(s) {
@@ -1819,6 +1837,20 @@
         }
       });
     }, {});
+  }
+  /** เลือก "ไม่แนบเอกสารไปกับสินค้า" (ส่งบิลแยก) หรือยกเลิกตัวเลือกนี้ */
+  function setNoDoc(none) {
+    var t = dr.d.task;
+    var ask = none
+      ? askText('ไม่แนบเอกสารไปกับสินค้า', 'เหตุผล / หมายเหตุ', { okText: 'ยืนยัน ไม่แนบ', placeholder: 'เช่น ส่งบิลทางอีเมล / ส่งไปรษณีย์แยก',
+          sub: 'พนักงานแพ็กจะเห็นว่า "ไม่ต้องแนบบิลไปกับสินค้า" และได้รับแจ้งเตือน' })
+      : App.ui.confirm({ title: 'ยกเลิก "ไม่แนบเอกสาร"?', body: '<div class="muted">กลับไปเป็นแนบบิลไปกับสินค้า — แนบเอกสารได้ตามปกติ</div>', okText: 'ยกเลิกตัวเลือก' })
+          .then(function (y) { return y ? '' : null; });
+    ask.then(function (note) {
+      if (note === null || note === undefined) return;
+      act('setDocMode', { taskId: t.id, none: none, note: note, version: t.version, requestId: U.uuid() },
+        none ? 'บันทึกแล้ว · ไม่แนบเอกสารไปกับสินค้า' : 'ยกเลิกแล้ว · แนบเอกสารได้ตามปกติ');
+    });
   }
   /** ส่งข้อความถึงพนักงานแพ็ก (พนักงานบัญชี / ผู้ดูแล) — แสดงบนการ์ดงาน + แจ้งเตือนผู้ที่ทำงานนี้ */
   function sendMsg() {
