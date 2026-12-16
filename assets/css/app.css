@@ -3161,3 +3161,22 @@ html, body { overscroll-behavior-y: none; }
   .du-t .du-c-prod .du-src { flex: none; }
   .sk-mgr { grid-template-columns: 1fr 1fr !important; }
 }
+
+/* ---- v1.16.66: พนักงานบัญชี · แท็บแพ็กเสร็จแล้ว / จัดส่งแล้ว · เอกสารบัญชี · ข้อความถึงพนักงานแพ็ก ---- */
+.dp-acct [data-noacct] { display: none !important; }
+.dp-steps.s7, .dp-stepper.s7 { grid-template-columns: repeat(7, 1fr); }
+.dp-msg { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 2px; padding: 8px 10px; border-radius: 10px; background: #EFF6FF; border-left: 3px solid #3B82F6; font-size: 13px; line-height: 1.45; color: var(--text); }
+.dp-msg svg.i { flex: none; width: 16px; height: 16px; margin-top: 2px; color: #2563EB; }
+.dp-msg small { color: var(--muted); font-weight: 400; }
+.dp-card .dp-msg span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dp-msg.full { margin: 0 0 10px; }
+.dp-cnt.doc { color: #2563EB; }
+.dp-ship { display: flex; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 8px; border-radius: 10px; background: #FFF7ED; color: #9A3412; font-size: 13.5px; }
+.dp-ship.yes { background: #ECFDF5; color: #065F46; }
+.dp-ship svg.i { flex: none; width: 18px; height: 18px; }
+.dp-sec-a { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.dp-dtype { display: inline-block; padding: 0 6px; margin-right: 2px; border-radius: 6px; background: #DBEAFE; color: #1D4ED8; font-size: 11.5px; font-weight: 700; vertical-align: 1px; }
+@media (max-width: 640px) {
+  .dp-tabs { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
+  .dp-tabs button { font-size: 12.5px; }
+}

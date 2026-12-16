@@ -83,8 +83,13 @@
   function isMgr() { return !!D.user && (D.user.can ? !!D.user.can.send : !!SEND_ROLES[D.user.role]); }
   /** เห็นภาพรวมงานทั้งหมด + ตรวจคุณภาพ: ผู้สั่งงาน + ควบคุมคุณภาพ */
   function isOffice() { return !!D.user && (D.user.can ? !!D.user.can.office : D.user.role !== 'packer'); }
+  /** พนักงานบัญชี: เห็นเฉพาะงานที่แพ็กเสร็จแล้ว · แนบเอกสาร (บิล / อินวอยซ์) · ส่งข้อความถึงพนักงานแพ็ก */
+  function isAcct() { return !!D.user && (D.user.can ? !!D.user.can.acct : D.user.role === 'accounting'); }
+  /** บันทึกว่าจัดส่งแล้ว: ทุกคนยกเว้นพนักงานบัญชี */
+  function canShip() { return !!D.user && !isAcct(); }
   D.isOffice = isOffice;
   D.isMgr = isMgr;
+  D.isAcct = isAcct;
   function ST() { return D.cfg.statuses; }
   /* งานส่วนกลาง: ไม่มีผู้รับผิดชอบรายคน — ใครก็เริ่มงานได้ และทุกคนช่วยกันทำต่อ/แนบรูปได้ */
   function canAccept(t) { return !!D.user && t.status === ST().WAITING; }
@@ -409,6 +414,7 @@
   function applyRole() {
     document.body.classList.toggle('dp-packer', !!D.user && !isOffice());
     document.body.classList.toggle('dp-nosend', !!D.user && !isMgr());
+    document.body.classList.toggle('dp-acct', !!D.user && isAcct());
   }
   function setBadge(id, n, danger) {
     U.$$('[data-badge="' + id + '"]').forEach(function (b) {
@@ -448,6 +454,8 @@
     if (ev.action === 'สร้างงาน') return (pool ? 'งานใหม่ให้ทุกคน — ใครกดรับก่อนได้งาน · จาก ' : 'งานแพ็กใหม่จาก ') + ev.actor;
     if (ev.action === 'มอบหมายใหม่') return (pool ? 'มีงานให้ทุกคนกดรับ · จาก ' : 'ได้รับมอบหมายงานจาก ') + ev.actor;
     if (ev.action === 'อนุมัติข้อยกเว้นรูปหลักฐาน') return ev.actor + ' อนุมัติข้อยกเว้นรูปแล้ว';
+    if (ev.action === 'ข้อความถึงพนักงานแพ็ก') return 'ข้อความจาก ' + ev.actor + ' — ' + ev.detail;
+    if (isAcct() && ev.to === ST().PACKED) return 'แพ็กเสร็จแล้ว 1 งาน (' + ev.actor + ') — แนบบิล / อินวอยซ์ได้';
     return ev.actor + ' · ' + ev.to + (ev.detail ? ' — ' + ev.detail : '');
   }
   function poll() {
@@ -537,15 +545,23 @@
     if (withShip && t.status === ST().PACKED) h += '<span class="dp-tag' + (t.shipping === D.cfg.ship.YES ? ' ship' : '') + '">' + I('truck') + esc(t.shipping) + '</span>';
     return h;
   }
-  function stepCount(t) { var i = D.cfg.workflow.indexOf(t.status); return i < 0 ? 0 : i + 1; }
+  function isShipped(t) { return t.status === ST().PACKED && t.shipping === D.cfg.ship.YES; }
+  /** ขั้นตอนที่ผ่านแล้ว (1–6 = รับงาน…แพ็กเสร็จ · 7 = จัดส่งแล้ว) */
+  function stepCount(t) { var i = D.cfg.workflow.indexOf(t.status); return i < 0 ? 0 : i + 1 + (isShipped(t) ? 1 : 0); }
   function stepsBar(t) {
     var st = ST();
     if (t.status === st.CANCELLED || t.status === st.PROBLEM || t.status === st.PAUSED || t.status === st.WAITING) return '';
     var n = stepCount(t), out = '';
-    for (var i = 0; i < 6; i++) out += '<i class="' + (i < n ? 'on' : '') + '"></i>';
-    return '<div class="dp-steps' + (t.status === st.PACKED ? ' done' : '') + '">' + out + '</div>';
+    for (var i = 0; i < 7; i++) out += '<i class="' + (i < n ? 'on' : '') + '"></i>';
+    return '<div class="dp-steps s7' + (t.status === st.PACKED ? ' done' : '') + '">' + out + '</div>';
   }
   function attachBadge(t) { return t.attachCount ? '<span class="dp-cnt" title="ไฟล์แนบจากผู้สั่งงาน">' + I('clip') + '<b class="num">' + t.attachCount + '</b></span>' : ''; }
+  function docBadge(t) { return t.docCount ? '<span class="dp-cnt doc" title="เอกสารบัญชี (บิล / อินวอยซ์)">' + I('file') + '<b class="num">' + t.docCount + '</b></span>' : ''; }
+  /** ข้อความล่าสุดจากพนักงานบัญชี / ผู้ดูแล ถึงพนักงานแพ็ก */
+  function msgHtml(t, full) {
+    if (!t.msg) return '';
+    return '<div class="dp-msg' + (full ? ' full' : '') + '">' + I('note') + '<span><b>' + esc(t.msg.by) + '</b> <small>' + esc(fmtDT(t.msg.at)) + '</small><br>' + esc(t.msg.text) + '</span></div>';
+  }
   function photoBadge(t) {
     var req = D.cfg.required.length;
     if (!req || t.status === ST().WAITING || t.status === ST().CANCELLED) return '';
@@ -655,12 +671,12 @@
     }, asFile);
   }
   /** อัปโหลดไฟล์แนบของงาน (พร้อมกัน 2 ไฟล์) */
-  function uploadFiles(taskId, files, onProgress) {
+  function uploadFiles(taskId, files, onProgress, extra) {
     var queue = files.slice(), done = 0, fail = 0;
     function worker() {
       if (!queue.length) return Promise.resolve();
       var f = queue.shift();
-      return D.call('uploadAttachment', { taskId: taskId, name: f.name, data: f.data, thumb: f.thumb || '', requestId: f.rid }, { timeout: 120000 })
+      return D.call('uploadAttachment', Object.assign({ taskId: taskId, name: f.name, data: f.data, thumb: f.thumb || '', requestId: f.rid }, extra || {}), { timeout: 120000 })
         .then(function () { done++; }, function (e) { fail++; App.ui.toast('แนบ "' + f.name + '" ไม่สำเร็จ: ' + e.message, 'err', 7000); })
         .then(function () { if (onProgress) onProgress(done + fail, files.length); return worker(); });
     }
@@ -1089,31 +1105,42 @@
   /* =====================================================================
      งานแพ็ก (ทุกคน) — งานส่วนกลาง ทุกคนเห็นทุกงานและช่วยกันทำ
      ===================================================================== */
-  var TABS = [['open', 'รอเริ่ม'], ['mine', 'กำลังทำ'], ['all', 'ทั้งหมด'], ['done', 'เสร็จแล้ว']];
+  // [key, ชื่อเต็ม, ชื่อสั้นบนมือถือ]
+  var TABS = [['open', 'รอเริ่ม'], ['mine', 'กำลังทำ'], ['all', 'ทั้งหมด'], ['packed', 'แพ็กเสร็จแล้ว', 'แพ็กแล้ว'], ['shipped', 'จัดส่งแล้ว', 'ส่งแล้ว']];
+  // พนักงานบัญชีเห็นเฉพาะงานที่แพ็กเสร็จแล้ว
+  var ACCT_TABS = [['packed', 'แพ็กเสร็จแล้ว · รอจัดส่ง', 'รอจัดส่ง'], ['shipped', 'จัดส่งแล้ว', 'ส่งแล้ว']];
+  function tabsFor() { return isAcct() ? ACCT_TABS : TABS; }
   function groups() {
     var P = ST().PACKED, W = ST().WAITING;
-    var rank = function (t) { return t.status === W ? 0 : t.status === P ? 2 : 1; };
+    var rank = function (t) { return t.status === W ? 0 : t.status === P ? (isShipped(t) ? 3 : 2) : 1; };
     var src = D.mine.filter(inCompany);
+    var newest = function (k) { return function (a, b) { return (a[k] || '') < (b[k] || '') ? 1 : -1; }; };
     return {
       open: src.filter(canAccept).sort(byUrgency),
       // งานที่กำลังทำของทีม — งานที่ฉันช่วยอยู่ขึ้นก่อน
       mine: src.filter(canWork).sort(function (a, b) { return ((helped(b) ? 1 : 0) - (helped(a) ? 1 : 0)) || byUrgency(a, b); }),
       all: src.slice().sort(function (a, b) { return (rank(a) - rank(b)) || byUrgency(a, b); }),
-      done: src.filter(function (t) { return t.status === P; }).sort(function (a, b) { return a.packedAt < b.packedAt ? 1 : -1; })
+      packed: src.filter(function (t) { return t.status === P && !isShipped(t); }).sort(newest('packedAt')),
+      shipped: src.filter(isShipped).sort(newest('shippedAt'))
     };
   }
   function tasksPage(view, params, offs) {
     view.innerHTML = head('งานแพ็ก', '', '<button class="btn sm" id="dpReload" title="โหลดข้อมูลล่าสุด">' + I('refresh') + '<span class="hide-s"> รีเฟรช</span></button>') +
       '<div class="dp-tabs" id="dpTabs" role="tablist"></div><div id="dpCards"></div>';
     function draw() {
-      var g = groups();
-      // งานที่กำลังทำอยู่สำคัญที่สุดสำหรับคนแพ็ก → เปิดแท็บ "ของฉัน" ก่อน ถ้าไม่มีจึงไป "รอรับ"
-      if (!D.tab || TABS.every(function (x) { return x[0] !== D.tab; })) D.tab = g.mine.length ? 'mine' : g.open.length ? 'open' : 'all';
-      var sub = g.open.length ? 'มีงานรอเริ่ม <b>' + g.open.length + '</b> งาน — ใครว่างกดเริ่มได้เลย ทุกคนช่วยกันรับผิดชอบ'
-        : g.mine.length ? 'ทีมกำลังทำ <b>' + g.mine.length + '</b> งาน — ช่วยกันทำต่อได้ทุกงาน' : 'ไม่มีงานค้าง';
+      var g = groups(), tabs = tabsFor(), acct = isAcct();
+      // งานที่กำลังทำอยู่สำคัญที่สุดสำหรับคนแพ็ก → เปิดแท็บ "ของฉัน" ก่อน ถ้าไม่มีจึงไป "รอรับ" · พนักงานบัญชี → "แพ็กเสร็จแล้ว"
+      if (!D.tab || tabs.every(function (x) { return x[0] !== D.tab; })) D.tab = acct ? 'packed' : g.mine.length ? 'mine' : g.open.length ? 'open' : 'all';
+      var sub = acct ? 'แพ็กเสร็จรอจัดส่ง <b>' + g.packed.length + '</b> งาน · จัดส่งแล้ว <b>' + g.shipped.length + '</b> งาน — เปิดงานเพื่อแนบบิล / อินวอยซ์ หรือส่งข้อความถึงพนักงานแพ็ก'
+        : g.open.length ? 'มีงานรอเริ่ม <b>' + g.open.length + '</b> งาน — ใครว่างกดเริ่มได้เลย ทุกคนช่วยกันรับผิดชอบ'
+        : g.mine.length ? 'ทีมกำลังทำ <b>' + g.mine.length + '</b> งาน — ช่วยกันทำต่อได้ทุกงาน'
+        : g.packed.length ? 'แพ็กเสร็จรอจัดส่ง <b>' + g.packed.length + '</b> งาน — ส่งของแล้วกด "จัดส่งแล้ว"' : 'ไม่มีงานค้าง';
       U.$('[data-dp-sub]', view).innerHTML = (BS.company === 'ALL' ? 'ทุกบริษัท' : U.coBadge(BS.company)) + ' · ' + sub;
-      U.$('#dpTabs', view).innerHTML = TABS.map(function (x) {
-        return '<button role="tab" class="' + (D.tab === x[0] ? 'on' : '') + '" data-tab="' + x[0] + '" aria-selected="' + (D.tab === x[0]) + '">' + x[1] +
+      var tb = U.$('#dpTabs', view);
+      tb.style.setProperty('--n', tabs.length);
+      tb.innerHTML = tabs.map(function (x) {
+        var label = x[2] ? '<span class="tl-lg">' + x[1] + '</span><span class="tl-sm">' + x[2] + '</span>' : x[1];
+        return '<button role="tab" class="' + (D.tab === x[0] ? 'on' : '') + '" data-tab="' + x[0] + '" aria-selected="' + (D.tab === x[0]) + '">' + label +
           ' <span class="num">' + g[x[0]].length + '</span></button>';
       }).join('');
       var list = g[D.tab];
@@ -1121,7 +1148,8 @@
         open: ['checkCircle', 'ไม่มีงานรอเริ่ม', 'งานใหม่จะแสดงที่นี่ทันทีพร้อมเสียงแจ้งเตือน'],
         mine: ['box', 'ยังไม่มีงานที่กำลังทำ', 'กดเริ่มงานจากแท็บ "รอเริ่ม"'],
         all: ['inbox', 'ยังไม่มีออเดอร์', 'ออเดอร์ทุกงานของทีมจะแสดงที่นี่'],
-        done: ['box', 'ยังไม่มีงานที่แพ็กเสร็จ', 'แสดงงานที่แพ็กเสร็จของทุกคน ย้อนหลัง ' + D.cfg.doneDays + ' วัน']
+        packed: ['box', 'ไม่มีงานที่แพ็กเสร็จรอจัดส่ง', 'งานที่แพ็กเสร็จแล้วแต่ยังไม่ได้จัดส่ง · ย้อนหลัง ' + (acct ? D.cfg.acctDays || 60 : D.cfg.doneDays) + ' วัน'],
+        shipped: ['truck', 'ยังไม่มีงานที่จัดส่งแล้ว', 'งานที่กด "จัดส่งแล้ว" · ย้อนหลัง ' + (acct ? D.cfg.acctDays || 60 : D.cfg.doneDays) + ' วัน']
       }[D.tab];
       U.$('#dpCards', view).innerHTML = list.length ? '<div class="dp-cards">' + list.map(cardHtml).join('') + '</div>'
         : '<div class="card">' + App.ui.empty(EMPTY[1], EMPTY[2], EMPTY[0]) + '</div>';
@@ -1130,14 +1158,33 @@
       var work = canWork(t), acc = canAccept(t);
       return '<article class="dp-card' + (helped(t) && work ? ' helped' : '') + '" data-open="' + esc(t.id) + '" tabindex="0" style="--coc:' + U.coColor(t.company) + '">' +
         '<div class="dp-card-h">' + coTag(t.company) + '<span class="muted small">' + esc(timeAgo(t.createdAt)) + '</span></div>' +
-        '<div class="dp-tags">' + tags(t) + '</div>' + stepsBar(t) + custHtml(t) +
+        '<div class="dp-tags">' + tags(t, true) + '</div>' + stepsBar(t) + custHtml(t) +
         '<div class="dp-prev">' + esc(t.rawText) + (t.truncated ? '…' : '') + '</div>' +
         (t.note ? '<div class="dp-note">' + I('note') + '<span>' + esc(t.note) + '</span></div>' : '') +
-        '<div class="dp-card-f dp-card-end">' + helpersHtml(t, true) + '<span class="dp-badges">' + attachBadge(t) + photoBadge(t) + '</span></div>' +
-        '<div class="dp-card-f muted small"><span>สั่งงานโดย ' + esc(t.createdByName) + '</span></div>' +
+        msgHtml(t, false) +
+        '<div class="dp-card-f dp-card-end">' + helpersHtml(t, true) + '<span class="dp-badges">' + attachBadge(t) + docBadge(t) + photoBadge(t) + '</span></div>' +
+        '<div class="dp-card-f muted small"><span>' + (t.status === ST().PACKED
+          ? 'แพ็กเสร็จ ' + esc(fmtDT(t.packedAt)) + (isShipped(t) ? '<br>จัดส่งโดย ' + esc(t.shippedBy) + ' · ' + esc(fmtDT(t.shippedAt)) : '')
+          : 'สั่งงานโดย ' + esc(t.createdByName)) + '</span></div>' +
         (acc ? '<button class="btn primary block dp-accept" data-accept="' + esc(t.id) + '">' + I('play') + ' เริ่มงาน</button>' : '') +
         (work ? quickHtml(t) : '') +
+        (t.status === ST().PACKED && !isShipped(t) && canShip() ? '<button class="btn primary block dp-accept" data-ship="' + esc(t.id) + '">' + I('truck') + ' จัดส่งแล้ว</button>' : '') +
+        (t.status === ST().PACKED && isAcct() ? '<button class="btn block dp-accept" data-open="' + esc(t.id) + '">' + I('file') + ' แนบบิล / อินวอยซ์ · ส่งข้อความ</button>' : '') +
         '</article>';
+    }
+    /** ปุ่ม "จัดส่งแล้ว" บนการ์ด — พนักงานแพ็กทุกคนกดได้ */
+    function shipFromCard(id, btn) {
+      var t = D.mine.filter(function (x) { return x.id === id; })[0];
+      if (!t) return;
+      App.ui.confirm({ title: 'บันทึกว่าจัดส่งแล้ว?', okText: I('truck') + ' จัดส่งแล้ว',
+        body: '<div class="muted">' + esc(t.customerName || (t.rawText || '').slice(0, 80)) + '<br>ระบบบันทึกชื่อคุณและเวลาที่กดไว้ในประวัติงาน</div>' })
+        .then(function (y) {
+          if (!y) return;
+          App.ui.btnBusy(btn, true);
+          return D.call('setShipping', { taskId: t.id, shipped: true, version: t.version }).then(function (d) {
+            App.ui.toast('บันทึกว่าจัดส่งแล้ว', 'ok'); patchList(d.task); D.dcache[t.id] = { d: d, at: Date.now() };
+          }, handleErr).then(function () { if (document.body.contains(btn)) App.ui.btnBusy(btn, false); });
+        });
     }
     /** ปุ่มขั้นตอนถัดไปบนการ์ด — กดได้ทันทีโดยไม่ต้องเปิดรายละเอียด */
     function quickHtml(t) {
@@ -1160,6 +1207,8 @@
         var task = D.mine.filter(function (x) { return x.id === qid; })[0];
         return task && quickStatus(task, qb.getAttribute('data-st'), qb);
       }
+      var sb = e.target.closest('[data-ship]');
+      if (sb) { e.stopPropagation(); return shipFromCard(sb.getAttribute('data-ship'), sb); }
       var acc = e.target.closest('[data-accept]');
       if (acc) { e.stopPropagation(); return accept(acc.getAttribute('data-accept'), acc); }
       var c = e.target.closest('[data-open]');
@@ -1362,7 +1411,7 @@
     loadThumbs();
   }
 
-  var STEP_LABELS = ['รับงาน', 'เตรียม', 'ตรวจสอบ', 'ถ่ายรูป', 'แพ็ก', 'เสร็จ'];
+  var STEP_LABELS = ['รับงาน', 'เตรียม', 'ตรวจสอบ', 'ถ่ายรูป', 'แพ็ก', 'เสร็จ', 'ส่งแล้ว'];
   function resumeTarget(t, log) {
     var st = ST();
     if (t.status === st.PAUSED || t.status === st.PROBLEM) {
@@ -1388,7 +1437,7 @@
       n = r ? D.cfg.workflow.indexOf(r.status) + 1 : 1;
       mode = t.status === st.PROBLEM ? ' prob' : ' idle';
     }
-    return '<div class="dp-stepper' + mode + '">' + STEP_LABELS.map(function (l, i) {
+    return '<div class="dp-stepper s7' + mode + '">' + STEP_LABELS.map(function (l, i) {
       return '<div class="' + (i < n ? 'on' : '') + (i === n - 1 ? ' cur' : '') + '"><i></i><span>' + l + '</span></div>';
     }).join('') + '</div>';
   }
@@ -1400,8 +1449,9 @@
     if (canAccept(t)) banners.push('<div class="dp-banner info">' + I('users') + '<span>งานส่วนกลาง — ทุกคนช่วยกันรับผิดชอบ กด "เริ่มงาน" แล้วเพื่อน ๆ ช่วยทำต่อ แนบรูป และบันทึกสินค้าที่ใช้ได้ทุกคน</span></div>');
     if (t.status === st.CANCELLED) banners.push('<div class="dp-banner idle">' + I('ban') + '<span>งานนี้ถูกยกเลิก' + (t.cancelReason ? ' — ' + esc(t.cancelReason) : '') + '</span></div>');
     if (t.status === st.PROBLEM && t.problemNote) banners.push('<div class="dp-banner prob">' + I('alert') + '<span><b>ปัญหาที่แจ้ง:</b> ' + esc(t.problemNote) + '</span></div>');
-    if (t.status === st.PACKED) banners.push('<div class="dp-banner ok">' + I('checkCircle') + '<span>แพ็กเสร็จแล้ว ' + esc(fmtDT(t.packedAt)) + (t.shipping === D.cfg.ship.YES ? ' · จัดส่งแล้ว ' + esc(fmtDT(t.shippedAt)) : ' · การจัดส่งดำเนินการแยกโดยผู้สั่งงาน') + '</span></div>');
+    if (t.status === st.PACKED) banners.push('<div class="dp-banner ok">' + I('checkCircle') + '<span>แพ็กเสร็จแล้ว ' + esc(fmtDT(t.packedAt)) + (t.shipping === D.cfg.ship.YES ? ' · จัดส่งแล้ว ' + esc(fmtDT(t.shippedAt)) : ' · ยังไม่จัดส่ง') + '</span></div>');
     if (t.note) banners.push('<div class="dp-banner info">' + I('note') + '<span>' + esc(t.note) + '</span></div>');
+    if (t.msg) banners.push(msgHtml(t, true));
     // คนที่กำลังทำงานนี้: รูปหลักฐานอยู่ใต้ข้อความออเดอร์ทันที (ไม่ต้องเลื่อนผ่านข้อมูลอื่น)
     var working = mine && [st.WAITING, st.PACKED, st.CANCELLED].indexOf(t.status) < 0;
     var photoSec = '<section id="dpPhotos">' + photosHtml(d) + '</section>';
@@ -1411,6 +1461,8 @@
       '<div class="dp-dr-b">' + stepper(t, d.log) + banners.join('') + custHtml(t) +
       '<div class="dp-order"><div class="dp-order-h"><span>ข้อความจาก LINE</span><button class="btn sm ghost" data-act="copy">' + I('copy') + ' คัดลอก</button></div><pre class="dp-pre">' + esc(t.rawText) + '</pre></div>' +
       (working ? photoSec : '') +
+      shipHtml(d, t) +
+      docsHtml(d, t) +
       usageHtml(d, t) +
       filesHtml(d) +
       '<dl class="dp-kv">' +
@@ -1458,16 +1510,40 @@
       '<button class="btn" data-act="mgrStatus">เปลี่ยนสถานะ</button></div>');
     if (cancelled) rows.push('<button class="btn block" data-act="reopen">' + I('undo') + ' เปิดงานนี้อีกครั้ง (ส่งให้ทุกคนช่วยกัน)</button>');
     if (t.exceptionAt) rows.push('<div class="dp-banner warn">' + I('shield') + '<span>อนุมัติข้อยกเว้นรูปโดย ' + esc(t.exceptionBy) + ' · ' + esc(fmtDT(t.exceptionAt)) + '<br>' + esc(t.exceptionReason) + '</span></div>');
-    if (t.status === st.PACKED) rows.push(t.shipping === D.cfg.ship.YES
-      ? '<button class="btn block" data-act="unship">' + I('undo') + ' ยกเลิกสถานะจัดส่ง</button>'
-      : '<button class="btn primary block" data-act="ship">' + I('truck') + ' บันทึกว่าจัดส่งแล้ว</button>');
     if (!cancelled) rows.push('<div class="dp-2"><button class="btn" data-act="edit">' + I('edit') + ' แก้ไขงาน</button><button class="btn danger-soft" data-act="cancel">' + I('ban') + ' ยกเลิกงาน</button></div>');
     return '<section><div class="dp-sec-t"><h3>การจัดการ</h3><span class="muted small">ผู้ดูแล / พนักงานสต๊อกสินค้า</span></div><div class="dp-mgr">' + rows.join('') + '</div></section>';
+  }
+  /** การจัดส่ง — งานที่แพ็กเสร็จแล้ว: ทุกคน (ยกเว้นพนักงานบัญชี) กด "จัดส่งแล้ว" ได้ · ยกเลิกได้โดยผู้ดูแลหรือคนที่กดเอง */
+  function shipHtml(d, t) {
+    if (t.status !== ST().PACKED) return '';
+    var yes = isShipped(t);
+    return '<section><div class="dp-sec-t"><h3>การจัดส่ง</h3></div>' +
+      '<div class="dp-ship' + (yes ? ' yes' : '') + '">' + I('truck') + '<span>' + (yes
+        ? '<b>จัดส่งแล้ว</b> · ' + esc(t.shippedBy) + ' · ' + esc(fmtDT(t.shippedAt))
+        : '<b>ยังไม่จัดส่ง</b> · แพ็กเสร็จ ' + esc(fmtDT(t.packedAt))) + '</span></div>' +
+      (d.canShip ? '<button class="btn primary block" data-act="ship">' + I('truck') + ' บันทึกว่าจัดส่งแล้ว</button>' : '') +
+      (d.canUnship ? '<button class="btn block" data-act="unship">' + I('undo') + ' ยกเลิกสถานะจัดส่ง</button>' : '') + '</section>';
+  }
+  /** เอกสารบัญชี (บิล / อินวอยซ์ …) — พนักงานบัญชีแนบได้หลายไฟล์ · แสดงประเภท ผู้แนบ และเวลาที่แนบ · ทุกคนเปิดดูได้ */
+  function docsHtml(d, t) {
+    var docs = d.docs || [];
+    if (!docs.length && !d.canDoc && !d.canMsg) return '';
+    return '<section id="dpDocs"><div class="dp-sec-t"><h3>เอกสารบัญชี' + (docs.length ? ' · ' + docs.length : '') + '</h3>' +
+      '<span class="dp-sec-a">' + (d.canMsg ? '<button class="btn sm" data-act="msg">' + I('note') + ' ส่งข้อความ</button>' : '') +
+      (d.canDoc ? '<button class="btn sm primary" data-act="adddoc">' + I('clip') + ' แนบเอกสาร</button>' : '') + '</span></div>' +
+      (docs.length ? '<div class="dp-files">' + docs.map(function (f) {
+        return '<div class="dp-file">' + fileBadge(f.name, f.mime) + '<span class="dp-fn"><b><span class="dp-dtype">' + esc(f.docType || 'เอกสาร') + '</span> ' + esc(f.name) + '</b>' +
+          '<small>แนบโดย ' + esc(f.uploadedByName) + ' · ' + esc(fmtDT(f.uploadedAt)) + ' · ' + fmtSize(f.size) + '</small></span>' +
+          '<button class="btn sm" data-fopen="' + esc(f.id) + '">' + I('external') + ' เปิด</button>' +
+          '<button class="icon-btn" data-fdown="' + esc(f.id) + '" title="ดาวน์โหลด" aria-label="ดาวน์โหลด">' + I('download') + '</button>' +
+          (f.canDelete ? '<button class="icon-btn" data-fdel="' + esc(f.id) + '" title="ลบไฟล์" aria-label="ลบไฟล์">' + I('trash') + '</button>' : '') + '</div>';
+      }).join('') + '</div>' : '<p class="muted small">' + (d.canDoc ? 'ยังไม่มีเอกสาร — แนบบิล / อินวอยซ์ / ใบเสร็จได้ครั้งละหลายไฟล์ ระบบบันทึกผู้แนบและเวลาให้อัตโนมัติ' : 'ยังไม่มีเอกสารบัญชี') + '</p>') +
+      '</section>';
   }
   /** สินค้าที่ใช้แพ็กงานนี้ (จากบันทึกการใช้สินค้า) */
   function usageHtml(d, t) {
     var list = d.usage || [], st = ST();
-    var can = t.status !== st.CANCELLED && t.status !== st.WAITING;
+    var can = t.status !== st.CANCELLED && t.status !== st.WAITING && !isAcct();
     if (!list.length && !can) return '';
     var active = list.filter(function (u) { return u.status !== 'ยกเลิก'; });
     return '<section><div class="dp-sec-t"><h3>สินค้าที่ใช้แพ็ก' + (active.length ? ' · ' + active.length : '') + '</h3>' +
@@ -1572,6 +1648,8 @@
       case 'edit': return editTask();
       case 'cancel': return cancelTask();
       case 'addfile': return addTaskFiles();
+      case 'adddoc': return addDocs();
+      case 'msg': return sendMsg();
     }
   }
   function copyText(s) {
@@ -1701,14 +1779,68 @@
       });
     }, {});
   }
+  /** แนบเอกสารบัญชี: เลือกไฟล์ (ได้หลายไฟล์) → เลือกประเภทเอกสาร + ข้อความถึงพนักงานแพ็ก (ไม่บังคับ) → อัปโหลด */
+  function addDocs() {
+    var t = dr.d.task, id = t.id;
+    pick(function (list) {
+      var types = (D.cfg.docTypes && D.cfg.docTypes.length) ? D.cfg.docTypes : ['บิล', 'อินวอยซ์', 'อื่น ๆ'];
+      var val = null;
+      App.ui.modal({
+        title: 'แนบเอกสารบัญชี', subtitle: list.length + ' ไฟล์ · ' + (t.customerName || 'งาน ' + id), sticky: true,
+        body: '<div class="dp-files">' + list.map(function (f) { return '<div class="dp-file">' + fileBadge(f.name, f.type) + '<span class="dp-fn"><b>' + esc(f.name) + '</b><small>' + fmtSize(f.size) + '</small></span></div>'; }).join('') + '</div>' +
+          '<div class="field" style="margin-top:12px"><label for="dpDocType">ประเภทเอกสาร</label><select class="select input" id="dpDocType">' +
+          types.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+          '<div class="field"><label for="dpDocMsg">ข้อความถึงพนักงานแพ็ก <span class="muted">(ไม่บังคับ)</span></label>' +
+          '<textarea class="input dp-ask" id="dpDocMsg" rows="3" maxlength="1000" placeholder="เช่น แนบอินวอยซ์แล้ว ใส่ซองไปกับสินค้าด้วย"></textarea></div>' +
+          '<p class="muted small">ระบบบันทึกชื่อผู้แนบและเวลาที่แนบให้อัตโนมัติ</p>',
+        foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" data-ok>' + I('upload') + ' แนบ ' + list.length + ' ไฟล์</button>',
+        onOpen: function (m) {
+          m.el.querySelector('[data-ok]').onclick = function () {
+            val = { type: m.el.querySelector('#dpDocType').value, text: m.el.querySelector('#dpDocMsg').value.trim() };
+            m.close(true);
+          };
+        },
+        onClose: function () {
+          if (!val) return;
+          var prepared = [], chain = Promise.resolve();
+          list.forEach(function (f) { chain = chain.then(function () { return prepFile(f); }).then(function (x) { prepared.push(x); }, function (e) { App.ui.toast(e.message, 'err'); }); });
+          chain.then(function () {
+            if (!prepared.length) return;
+            App.ui.toast('กำลังแนบ ' + prepared.length + ' ไฟล์…', 'info', 2500);
+            return uploadFiles(id, prepared, null, { kind: 'ACCT', docType: val.type }).then(function (r) {
+              if (r.done) App.ui.toast('แนบ' + val.type + 'แล้ว ' + r.done + ' ไฟล์', 'ok');
+              delete D.dcache[id];
+              var next = val.text && r.done
+                ? D.call('postMessage', { taskId: id, text: val.text, requestId: U.uuid() }).then(function (d) { patchList(d.task); return d; }, function (e) { App.ui.toast('ส่งข้อความไม่สำเร็จ: ' + e.message, 'err', 7000); })
+                : Promise.resolve();
+              return next.then(function () { D.loadMine().catch(noop); if (dr && dr.id === id) D.open(id); });
+            });
+          });
+        }
+      });
+    }, {});
+  }
+  /** ส่งข้อความถึงพนักงานแพ็ก (พนักงานบัญชี / ผู้ดูแล) — แสดงบนการ์ดงาน + แจ้งเตือนผู้ที่ทำงานนี้ */
+  function sendMsg() {
+    var t = dr.d.task;
+    askText('ส่งข้อความถึงพนักงานแพ็ก', 'ข้อความ', { required: true, okText: 'ส่งข้อความ', value: '', placeholder: 'เช่น บิลแนบแล้ว / รอใบกำกับภาษีก่อนส่งของ',
+      sub: 'แสดงบนการ์ดงานให้ทุกคนเห็น และแจ้งเตือนคนที่ทำงานนี้' })
+      .then(function (text) {
+        if (!text) return;
+        if (text.length > 1000) return App.ui.toast('ข้อความยาวเกิน 1,000 ตัวอักษร', 'err');
+        act('postMessage', { taskId: t.id, text: text, version: t.version, requestId: U.uuid() }, 'ส่งข้อความแล้ว');
+      });
+  }
   function deleteFile(id) {
-    var f = (dr.d.files || []).filter(function (x) { return x.id === id; })[0];
+    var f = (dr.d.files || []).concat(dr.d.docs || []).filter(function (x) { return x.id === id; })[0];
     if (!f) return;
     App.ui.confirm({ title: 'ลบไฟล์แนบนี้?', body: '<div class="muted">' + esc(f.name) + '<br>ไฟล์จะย้ายไปถังขยะของ Drive (ประวัติยังบันทึกไว้)</div>', okText: 'ลบไฟล์', okClass: 'danger' }).then(function (y) {
       if (!y) return;
       D.call('deleteAttachment', { fileId: id }).then(function () {
         if (!dr) return;
         dr.d.files = dr.d.files.filter(function (x) { return x.id !== id; });
+        dr.d.docs = (dr.d.docs || []).filter(function (x) { return x.id !== id; });
+        dr.d.task.docCount = dr.d.docs.length;
         dr.d.task.attachCount = dr.d.files.length;
         viewer.close(); renderDetail(); patchList(dr.d.task); delete D.dcache[dr.id];
         App.ui.toast('ลบไฟล์แล้ว', 'ok');
