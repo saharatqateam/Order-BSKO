@@ -1213,13 +1213,14 @@
   function tabsFor() { return isAcct() ? ACCT_TABS : TABS; }
   function groups() {
     var P = ST().PACKED, W = ST().WAITING;
-    var rank = function (t) { return t.status === W ? 0 : t.status === P ? (isShipped(t) ? 3 : 2) : 1; };
+    var PR = ST().PROBLEM, prob = function (t) { return t.status === PR ? 1 : 0; };
+    var rank = function (t) { return t.status === PR ? -1 : t.status === W ? 0 : t.status === P ? (isShipped(t) ? 3 : 2) : 1; };
     var src = D.mine.filter(inCompany);
     var newest = function (k) { return function (a, b) { return (a[k] || '') < (b[k] || '') ? 1 : -1; }; };
     return {
       open: src.filter(canAccept).sort(byUrgency),
       // งานที่กำลังทำของทีม — งานที่ฉันช่วยอยู่ขึ้นก่อน
-      mine: src.filter(canWork).sort(function (a, b) { return ((helped(b) ? 1 : 0) - (helped(a) ? 1 : 0)) || byUrgency(a, b); }),
+      mine: src.filter(canWork).sort(function (a, b) { return (prob(b) - prob(a)) || ((helped(b) ? 1 : 0) - (helped(a) ? 1 : 0)) || byUrgency(a, b); }),
       all: src.slice().sort(function (a, b) { return (rank(a) - rank(b)) || byUrgency(a, b); }),
       packed: src.filter(function (t) { return t.status === P && !isShipped(t); }).sort(newest('packedAt')),
       shipped: src.filter(isShipped).sort(newest('shippedAt'))
@@ -1227,9 +1228,18 @@
   }
   function tasksPage(view, params, offs) {
     view.innerHTML = head('งานแพ็ก', '', '<button class="btn sm" id="dpReload" title="โหลดข้อมูลล่าสุด">' + I('refresh') + '<span class="hide-s"> รีเฟรช</span></button>') +
-      '<div class="dp-tabs" id="dpTabs" role="tablist"></div><div id="dpCards"></div>';
+      '<div id="dpProb"></div><div class="dp-tabs" id="dpTabs" role="tablist"></div><div id="dpCards"></div>';
     function draw() {
       var g = groups(), tabs = tabsFor(), acct = isAcct();
+      // งานที่พบปัญหา → กล่องแดงบนสุด เห็นทุกแท็บ พนักงานแพ็กทุกคนเห็นรายละเอียดปัญหาทันที
+      var probs = acct ? [] : D.mine.filter(inCompany).filter(function (t) { return t.status === ST().PROBLEM; }).sort(byUrgency);
+      U.$('#dpProb', view).innerHTML = probs.length ? '<section class="dp-prob" aria-label="งานที่พบปัญหา"><div class="dp-prob-h">' + I('alert') +
+        '<b>งานที่พบปัญหา · ' + probs.length + '</b><span>ทุกคนช่วยกันดู — แตะเพื่อเปิดงาน</span></div>' + probs.map(function (t) {
+          return '<button type="button" class="dp-prob-i" data-open="' + esc(t.id) + '"><span class="dp-prob-c">' + coTag(t.company) + '<b>' + esc(t.customerName || t.id) + '</b>' +
+            '<small>' + esc(timeAgo(t.updatedAt || t.createdAt)) + '</small></span>' +
+            '<span class="dp-prob-n">' + (t.problemNote ? esc(t.problemNote) : 'ยังไม่ได้ระบุรายละเอียดปัญหา') + '</span>' +
+            '<span class="dp-prob-go">เปิดดูงาน ' + I('chevronRight') + '</span></button>';
+        }).join('') + '</section>' : '';
       // งานที่กำลังทำอยู่สำคัญที่สุดสำหรับคนแพ็ก → เปิดแท็บ "ของฉัน" ก่อน ถ้าไม่มีจึงไป "รอรับ" · พนักงานบัญชี → "แพ็กเสร็จแล้ว"
       if (!D.tab || tabs.every(function (x) { return x[0] !== D.tab; })) D.tab = acct ? 'packed' : g.mine.length ? 'mine' : g.open.length ? 'open' : 'all';
       var sub = acct ? 'แพ็กเสร็จรอจัดส่ง <b>' + g.packed.length + '</b> งาน · จัดส่งแล้ว <b>' + g.shipped.length + '</b> งาน — เปิดงานเพื่อแนบบิล / อินวอยซ์ หรือส่งข้อความถึงพนักงานแพ็ก'
@@ -1261,6 +1271,7 @@
         '<div class="dp-card-h">' + coTag(t.company) + '<span class="muted small">' + esc(timeAgo(t.createdAt)) + '</span></div>' +
         '<div class="dp-tags">' + tags(t, true) + '</div>' + stepsBar(t) + custHtml(t) +
         '<div class="dp-prev">' + esc(t.rawText) + (t.truncated ? '…' : '') + '</div>' +
+        (t.status === ST().PROBLEM && t.problemNote ? '<div class="dp-banner prob sm">' + I('alert') + '<span>' + esc(t.problemNote) + '</span></div>' : '') +
         (t.note ? '<div class="dp-note">' + I('note') + '<span>' + esc(t.note) + '</span></div>' : '') +
         msgHtml(t, false) + noDocHtml(t, false) +
         '<div class="dp-card-f dp-card-end">' + helpersHtml(t, true) + '<span class="dp-badges">' + attachBadge(t) + docBadge(t) + photoBadge(t) + '</span></div>' +
