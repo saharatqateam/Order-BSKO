@@ -69,7 +69,7 @@
       certNo: 'Certificate No.', issued: 'Date of Issue', sample: 'Identification', results: 'Test Results',
       sci: 'Botanical Name', crop: 'Crop (Species)', variety: 'Variety / Cultivar', lot: 'Seed Lot No.', qty: 'Certified Quantity', seeds: 'Number of Seeds Tested',
       testDate: 'Date of Test', days: 'Test Duration', method: 'Test Method', temp: 'Test Temperature', daysU: 'days',
-      phys: 'Physical Purity', gen: 'Genetic Purity', germ: 'Germination', germBreak: 'Germination Analysis',
+      phys: 'Physical Purity', gen: 'Genetic Purity', moist: 'Moisture Content', germ: 'Germination', germBreak: 'Germination Analysis',
       normal: 'Normal Seedlings', abnormal: 'Abnormal Seedlings', fresh: 'Fresh Ungerminated Seeds', hard: 'Hard Seeds', dead: 'Dead Seeds', total: 'Total',
       photos: 'Photographic Record of Test', remarks: 'Remarks', testedBy: 'Seed Analyst', approvedBy: 'Authorized Signatory', date: 'Date',
       foot: 'The results stated in this certificate relate solely to the sample as received and tested. This certificate shall not be reproduced except in full without the written approval of the issuing company.',
@@ -80,7 +80,7 @@
       certNo: 'เลขที่ใบรับรอง', issued: 'วันที่ออกใบรับรอง', sample: 'รายละเอียดเมล็ดพันธุ์', results: 'ผลการตรวจวิเคราะห์',
       sci: 'ชื่อวิทยาศาสตร์', crop: 'ชนิดพืช', variety: 'พันธุ์', lot: 'รุ่นเมล็ดพันธุ์ (Lot No.)', qty: 'ปริมาณที่รับรอง', seeds: 'จำนวนเมล็ดที่ใช้ทดสอบ',
       testDate: 'วันที่ทดสอบ', days: 'ระยะเวลาทดสอบ', method: 'วิธีการทดสอบ', temp: 'อุณหภูมิที่ใช้ทดสอบ', daysU: 'วัน',
-      phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', germ: 'ความงอก', germBreak: 'รายละเอียดผลการทดสอบความงอก',
+      phys: 'ความบริสุทธิ์ทางกายภาพ', gen: 'ความบริสุทธิ์ทางพันธุกรรม', moist: 'ความชื้น', germ: 'ความงอก', germBreak: 'รายละเอียดผลการทดสอบความงอก',
       normal: 'ต้นกล้าปกติ', abnormal: 'ต้นกล้าผิดปกติ', fresh: 'เมล็ดสดไม่งอก', hard: 'เมล็ดแข็ง', dead: 'เมล็ดตาย', total: 'รวม',
       photos: 'ภาพบันทึกผลการทดสอบ', remarks: 'หมายเหตุ', testedBy: 'ผู้ตรวจวิเคราะห์', approvedBy: 'ผู้มีอำนาจลงนาม', date: 'วันที่',
       foot: 'ผลการตรวจวิเคราะห์ในใบรับรองฉบับนี้ใช้รับรองเฉพาะตัวอย่างที่ได้รับและทำการทดสอบเท่านั้น ห้ามทำซ้ำหรือคัดลอกเพียงบางส่วน โดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากบริษัทผู้ออกใบรับรอง',
@@ -199,7 +199,7 @@
     });
     if (held) infoRows += row(held);
     // ผลการตรวจวิเคราะห์หลัก
-    var kpis = [[L.phys, v.purity], [L.gen, v.genPurity], [L.germ, v.germ]].filter(function (k) { return num(k[1]) != null; });
+    var kpis = [[L.phys, v.purity], [L.gen, v.genPurity], [L.moist, v.moisture], [L.germ, v.germ]].filter(function (k) { return num(k[1]) != null; });
     var kpiHtml = kpis.length ? '<div class="kpi" style="grid-template-columns:repeat(' + kpis.length + ',minmax(0,1fr))">' + kpis.map(function (k) {
       return '<div><span' + F(7.6) + '>' + k[0] + '</span><b>' + pctTxt(k[1]) + '</b></div>';
     }).join('') + '</div>' : '';
@@ -391,7 +391,7 @@
       lot: x.lot || '', variety: variety, testDate: x.date || '', days: x.days == null ? '' : String(x.days),
       germ: x.germ == null ? '' : String(Math.round(x.germ * 10) / 10), abnormal: x.abnormal == null ? '' : String(x.abnormal),
       fresh: x.fresh == null ? '' : String(x.fresh), hard: x.hard == null ? '' : String(x.hard), dead: x.dead == null ? '' : String(x.dead),
-      purity: '', genPurity: '', seeds: '', temp: '', qty: '', qtyUnit: 'kg', issueDate: today,
+      purity: '', genPurity: '', moisture: '', seeds: '', temp: '', qty: '', qtyUnit: 'kg', issueDate: today,
       certNo: '', pics: (x.pics || []).slice(0, 1), allPics: x.pics || [],
       methodK: methodByCrop(sp, crop, o.th) || 'BP', methodCrop: methodByCrop(sp, crop, o.th), methodAuto: null,
       byLang: { th: { crop: o.th || sp, remarks: x.note || '' }, en: { crop: sp, remarks: x.note || '' } }
@@ -448,7 +448,7 @@
         '<div class="field"><label for="gcTemp">อุณหภูมิ (°C)</label><div class="gc-unit"><input class="input" id="gcTemp" value="' + esc(f.temp) + '" inputmode="decimal" maxlength="12" placeholder="เช่น 25 หรือ 20-30"><span>°C</span></div></div>' +
         '</div>' +
         '<div class="gc-sec">ผลการวิเคราะห์ (%) · ช่องที่เว้นว่างจะไม่แสดง</div><div class="form-grid c3">' +
-        inp('gcPurity', 'Physical Purity', f.purity, ' inputmode="decimal" maxlength="6"') + inp('gcGenPur', 'Genetic Purity', f.genPurity, ' inputmode="decimal" maxlength="6"') +
+        inp('gcPurity', 'Physical Purity', f.purity, ' inputmode="decimal" maxlength="6"') + inp('gcGenPur', 'Genetic Purity', f.genPurity, ' inputmode="decimal" maxlength="6"') + inp('gcMoist', 'ความชื้น (Moisture content)', f.moisture, ' inputmode="decimal" maxlength="6"') +
         inp('gcGerm', 'ความงอก', f.germ, ' inputmode="decimal" maxlength="6"') +
         inp('gcAbn', 'ต้นกล้าผิดปกติ', f.abnormal, ' inputmode="decimal" maxlength="6"') + inp('gcFresh', 'เมล็ดสดไม่งอก', f.fresh, ' inputmode="decimal" maxlength="6"') +
         inp('gcHard', 'เมล็ดแข็ง', f.hard, ' inputmode="decimal" maxlength="6"') + inp('gcDead', 'เมล็ดตาย', f.dead, ' inputmode="decimal" maxlength="6"') +
@@ -465,7 +465,7 @@
     }
 
     var MAP = { gcCoName: 'coName', gcCoAddr: 'coAddr', gcCertNo: 'certNo', gcIssue: 'issueDate', gcSci: 'sci', gcVariety: 'variety', gcLot: 'lot', gcTest: 'testDate', gcDays: 'days',
-      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity', gcGenPur: 'genPurity', gcQty: 'qty',
+      gcSeeds: 'seeds', gcTemp: 'temp', gcGerm: 'germ', gcAbn: 'abnormal', gcFresh: 'fresh', gcHard: 'hard', gcDead: 'dead', gcPurity: 'purity', gcGenPur: 'genPurity', gcMoist: 'moisture', gcQty: 'qty',
       gcS1n: 'sig1n', gcS1p: 'sig1p', gcS2n: 'sig2n', gcS2p: 'sig2p' };
     var LANGF = { gcCrop: 'crop', gcRemarks: 'remarks' };
     var m, frame, ro, timer = 0, certEdited = false, busy = false;
