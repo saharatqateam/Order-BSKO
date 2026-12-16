@@ -1556,15 +1556,16 @@
     // คนที่กำลังทำงานนี้: รูปหลักฐานอยู่ใต้ข้อความออเดอร์ทันที (ไม่ต้องเลื่อนผ่านข้อมูลอื่น)
     var working = mine && [st.WAITING, st.PACKED, st.CANCELLED].indexOf(t.status) < 0;
     var photoSec = '<section id="dpPhotos">' + photosHtml(d) + '</section>';
+    var hasFiles = (d.files || []).length > 0, filesSec = filesHtml(d);
 
     dr.el.innerHTML = '<header class="dp-dr-h" style="--coc:' + U.coColor(t.company) + '"><div class="dp-tags">' + coTag(t.company) + tags(t, office) + '</div>' +
       '<button class="icon-btn" data-act="close" aria-label="ปิด">' + I('x') + '</button></header>' +
-      '<div class="dp-dr-b">' + stepper(t, d.log) + banners.join('') + custHtml(t) +
+      '<div class="dp-dr-b">' + stepper(t, d.log) + banners.join('') + (hasFiles ? filesSec : '') + custHtml(t) +
       '<div class="dp-order"><div class="dp-order-h"><span>ข้อความจาก LINE</span><button class="btn sm ghost" data-act="copy">' + I('copy') + ' คัดลอก</button></div><pre class="dp-pre">' + esc(t.rawText) + '</pre></div>' +
       (working ? photoSec : '') +
       shipHtml(d, t) +
       (isAcct() ? usageHtml(d, t) + docsHtml(d, t) : docsHtml(d, t) + usageHtml(d, t)) +
-      filesHtml(d) +
+      (hasFiles ? '' : filesSec) +
       '<dl class="dp-kv">' +
       '<div class="w"><dt>ผู้ร่วมทำงาน</dt><dd>' + helpersHtml(t, false) + '</dd></div>' +
       '<div><dt>ลูกค้า</dt><dd>' + (t.customerName ? esc(t.customerName) + (t.customerCode ? ' <span class="mono muted">' + esc(t.customerCode) + '</span>' : '') : '–') + '</dd></div>' +
@@ -1581,6 +1582,7 @@
       '<section><div class="dp-sec-t"><h3>ประวัติ</h3></div>' + timeline(d.log) + '</section>' +
       '</div>' + footerHtml(t, d, mine);
     var b = U.$('.dp-dr-b', dr.el); if (b) b.scrollTop = scroll;
+    loadAttFull();
     if (dr.focus === 'photos') {
       dr.focus = null;
       var ps = U.$('#dpPhotos', dr.el);
@@ -1685,14 +1687,20 @@
   /** จำนวนพร้อมเครื่องหมาย: ใช้ = −, เพิ่ม = + */
   function kQty(u) { var a = u.kind === 'ADD'; return '<b class="du-k ' + (a ? 'add' : 'use') + '">' + (a ? '+' : '−') + U.num(u.qty) + '</b> ' + esc(u.unit); }
   function usagePill(s) { return '<span class="pill nodot ' + (s === 'ตรวจแล้ว' ? 'in' : s === 'ยกเลิก' ? 'out' : 'low') + '">' + esc(s === 'ยกเลิก' ? 'ลบแล้ว' : s) + '</span>'; }
+  /** ไฟล์แนบจากผู้สั่งงาน — มีไฟล์: แสดงบนสุดของรายละเอียด รูปใหญ่ชัด · ยังไม่มี: ช่องแนบเล็ก ๆ ด้านล่าง */
   function filesHtml(d) {
     var files = d.files || [];
     if (!files.length && !d.canAttach) return '';
     var imgs = files.filter(function (f) { return f.isImage; }), docs = files.filter(function (f) { return !f.isImage; });
-    return '<section><div class="dp-sec-t"><h3>ไฟล์แนบจากผู้สั่งงาน' + (files.length ? ' · ' + files.length : '') + '</h3>' +
+    var top = files.length > 0;
+    return '<section class="' + (top ? 'dp-att-top' : '') + '"><div class="dp-sec-t"><h3>' + (top ? I('clip') + ' ' : '') + 'ไฟล์แนบจากผู้สั่งงาน' + (files.length ? ' · ' + files.length : '') + '</h3>' +
       (d.canAttach ? '<button class="btn sm" data-act="addfile">' + I('clip') + ' แนบเพิ่ม</button>' : '') + '</div>' +
       (files.length ? '' : '<p class="muted small">ยังไม่มีไฟล์แนบ</p>') +
-      (imgs.length ? '<div class="dp-thumbs">' + imgs.map(function (f) { return '<button class="dp-th" data-vatt="' + esc(f.id) + '" title="' + esc(f.name) + '"><img data-pid="' + esc(f.id) + '" alt=""' + (D.thumbs[f.id] ? ' class="ld" src="' + D.thumbs[f.id] + '"' : '') + '></button>'; }).join('') + '</div>' : '') +
+      (imgs.length ? '<div class="dp-att-imgs n' + Math.min(imgs.length, 3) + '">' + imgs.map(function (f) {
+        var src = (D.fileCache[f.id] && D.fileCache[f.id].data) || D.thumbs[f.id];
+        return '<button class="dp-att-im" data-vatt="' + esc(f.id) + '" title="' + esc(f.name) + '" aria-label="ดูรูปเต็ม ' + esc(f.name) + '"><img data-pid="' + esc(f.id) + '" data-att="1" alt=""' + (src ? ' class="ld" src="' + src + '"' : '') + '>' +
+          '<span class="dp-att-zoom">' + I('search') + ' แตะเพื่อดูเต็ม</span></button>';
+      }).join('') + '</div>' : '') +
       (docs.length ? '<div class="dp-files">' + docs.map(function (f) {
         return '<div class="dp-file">' + fileBadge(f.name, f.mime) + '<span class="dp-fn"><b>' + esc(f.name) + '</b><small>' + fmtSize(f.size) + ' · ' + esc(f.uploadedByName) + '</small></span>' +
           '<button class="btn sm" data-fopen="' + esc(f.id) + '">' + I('external') + ' เปิด</button>' +
@@ -1732,6 +1740,19 @@
         '<div class="muted small">' + esc(l.actor) + ' · ' + esc(fmtDT(l.at)) + '</div>' +
         (l.detail ? '<div class="dp-tl-x">' + esc(l.detail) + '</div>' : '') + '</div></div>';
     }).join('') + '</div>';
+  }
+  /** รูปแนบด้านบนแสดงใหญ่ → โหลดรูปเต็ม (1600px) มาแทนรูปย่อให้คมชัด (สูงสุด 4 รูป · ใช้แคชเดิม) */
+  function loadAttFull() {
+    var id = dr && dr.d && dr.d.task.id;
+    if (!id) return;
+    U.$$('img[data-att]', dr.el).slice(0, 4).forEach(function (img) {
+      var fid = img.getAttribute('data-pid'), c = D.fileCache[fid];
+      if (c && c.data) return;
+      fetchFile(fid).then(function (f) {
+        if (!dr || dr.id !== id || !/^image\//.test(f.mime)) return;
+        U.$$('img[data-att][data-pid="' + fid + '"]', dr.el).forEach(function (x) { x.onload = function () { x.classList.add('ld'); }; x.src = f.data; });
+      }).catch(noop);
+    });
   }
   function loadThumbs() {
     var d = dr && dr.d;

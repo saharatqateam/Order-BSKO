@@ -1375,6 +1375,21 @@ body.dp-lock { overflow: hidden; }
 .dp-th-x svg.i { width: 13px; height: 13px; }
 .dp-th-sp { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255, 255, 255, .55); }
 .dp-pend { display: flex; justify-content: flex-end; gap: 8px; }
+/* v1.16.74 ไฟล์แนบจากผู้สั่งงาน — อยู่บนสุดของรายละเอียด รูปใหญ่ชัด */
+.dp-att-top { padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--primary) 6%, var(--surface)); border: 1.5px solid color-mix(in srgb, var(--primary) 28%, transparent); }
+.dp-att-top .dp-sec-t h3 { display: flex; align-items: center; gap: 6px; font-size: 15.5px; color: var(--primary); }
+.dp-att-top .dp-sec-t h3 svg.i { width: 17px; height: 17px; }
+.dp-att-imgs { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.dp-att-imgs.n2, .dp-att-imgs.n3 { grid-template-columns: repeat(2, 1fr); }
+.dp-att-im { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; overflow: hidden; cursor: zoom-in; background: #fff; box-shadow: var(--inset); }
+.dp-att-im img { display: block; width: 100%; height: auto; max-height: min(520px, 62vh); object-fit: contain; opacity: 0; transition: opacity .2s; }
+.dp-att-imgs.n1 .dp-att-im img { min-height: 160px; }
+.dp-att-imgs.n2 .dp-att-im, .dp-att-imgs.n3 .dp-att-im { aspect-ratio: 3 / 4; }
+.dp-att-imgs.n2 .dp-att-im img, .dp-att-imgs.n3 .dp-att-im img { height: 100%; max-height: none; }
+.dp-att-im img.ld { opacity: 1; }
+.dp-att-zoom { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #fff; background: rgba(15, 27, 51, .62); pointer-events: none; }
+.dp-att-zoom svg.i { width: 12px; height: 12px; }
+.dp-att-top .dp-files { margin-top: 8px; }
 .dp-tl { display: flex; flex-direction: column; }
 .dp-tl-i { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; position: relative; padding-bottom: 14px; }
 .dp-tl-i::before { content: ""; position: absolute; left: 6px; top: 14px; bottom: 0; width: 2px; background: rgba(15, 27, 51, .07); }
