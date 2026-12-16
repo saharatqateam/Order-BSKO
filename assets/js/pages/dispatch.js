@@ -1470,6 +1470,10 @@
     dr = { id: id, d: null, ov: ov, el: ov.querySelector('.dp-drawer'), pending: {}, uploading: {} };
     ov.addEventListener('click', function (e) { if (e.target === ov) closeDrawer(); });
     ov.addEventListener('click', onDrawerClick);
+    // เลือกสถานะจากรายการ → เริ่มเปลี่ยนสถานะทันที (ไม่ต้องหาปุ่ม "เปลี่ยนสถานะ" อีก)
+    ov.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'dpMSt' && dr && dr.d) setStatus(e.target.value, U.$('[data-act="mgrStatus"]', dr.el));
+    });
     document.addEventListener('keydown', drKey);
   }
   /** เปิดรายละเอียดงาน (แสดงข้อมูลที่มีทันที แล้วโหลดล่าสุด) */
@@ -1823,6 +1827,8 @@
   }
   function setStatus(status, btn) {
     var d = dr.d, t = d.task, st = ST(), id = t.id;
+    // ยกเลิก/ทำไม่สำเร็จ → คืนค่าในรายการเลือกสถานะให้ตรงกับสถานะจริง
+    var resetSel = function () { var s = dr && dr.id === id && U.$('#dpMSt', dr.el); if (s) s.value = t.status; };
     if (status === t.status) return App.ui.toast('สถานะเป็น "' + status + '" อยู่แล้ว', 'info');
     var ask = Promise.resolve('');
     if (status === st.PROBLEM) ask = askText('แจ้งปัญหาให้ผู้สั่งงานและ QC ทราบ', 'รายละเอียดปัญหา', { required: true, placeholder: 'เช่น สินค้าไม่พอ · ของชำรุด · ที่อยู่ไม่ชัดเจน', okText: 'แจ้งปัญหา', cls: 'danger' });
@@ -1833,14 +1839,15 @@
           title: 'ยังปิดงานไม่ได้', okText: 'เข้าใจแล้ว', cancelText: 'ปิด',
           body: '<div class="muted">ต้องแนบรูปหลักฐานให้ครบก่อนกด "แพ็กเสร็จแล้ว"</div><div class="dp-banner warn" style="margin-top:12px">' + I('camera') + '<span>ยังขาด: <b>' + esc(t.missing.join(', ')) + '</b></span></div>' +
             '<div class="muted small" style="margin-top:10px">ถ้างานนี้ไม่มีส่วนนั้นให้ถ่าย (เช่น ซองไม่มีวันหมดอายุ) ให้ถ่าย<b>ส่วนที่สำคัญของงานนี้</b>แทนในหมวดเดียวกัน เช่น ฉลาก ชื่อสินค้า หรือเลข Lot</div>'
-        });
+        }).then(resetSel);
       }
       ask = App.ui.confirm({ title: 'ยืนยันแพ็กเสร็จแล้ว?', okText: I('checkCircle') + ' แพ็กเสร็จแล้ว', okClass: 'success',
         body: '<div class="muted">หลังยืนยัน พนักงานจะแก้ไขสถานะเองไม่ได้<br>"แพ็กเสร็จแล้ว" ไม่ใช่ "จัดส่งแล้ว" — การจัดส่งเป็นขั้นตอนแยก</div>' }).then(function (y) { return y ? '' : null; });
     }
     ask.then(function (note) {
-      if (note === null || !dr || dr.id !== id) return;
-      act('updateStatus', { taskId: id, status: status, note: note, version: t.version }, status, btn);
+      if (note === null) return resetSel();
+      if (!dr || dr.id !== id) return;
+      act('updateStatus', { taskId: id, status: status, note: note, version: t.version }, status, btn).then(function (r) { if (!r) resetSel(); });
     });
   }
   /** เปิดงานที่ยกเลิกแล้วอีกครั้ง → กลับเป็น "รอรับงาน" ให้ทุกคนช่วยกัน */
