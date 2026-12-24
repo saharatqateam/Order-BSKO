@@ -169,6 +169,10 @@
         // ต้องดำเนินการ: รวมเรื่องที่ต้องจัดการจากทุกระบบไว้ที่เดียว
         '<section class="card db-act" id="dbAct" aria-label="เรื่องที่ต้องดำเนินการ"></section>' +
 
+        // ห้องเก็บรักษาเมล็ด 3D: Lot ที่รับเข้าพร้อมระบุที่เก็บเป็นรหัสชั้น (เช่น A-02-3-1) แสดงเป็นกล่อง — ให้พนักงานแพ็กหาเมล็ดได้เร็ว
+        sec('box', 'ห้องเก็บรักษาเมล็ด 3D') +
+        '<section class="card db-room" id="dbRoom" aria-label="ตำแหน่งเมล็ดในห้องเก็บ"></section>' +
+
         // ปฏิทินประจำเดือน: กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
         sec('calendar', 'ปฏิทินประจำเดือน') +
         '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
@@ -269,9 +273,88 @@
       var stock = { low: low.length, out: out.length };
       var stopMods = mods(view, co, stock);
       var stopCal = App.calendar ? App.calendar.mount(U.$('#dbCal', view), co) : function () {};
-      return function () { if (io) { io.disconnect(); io = null; } destroyCharts(); stopMods(); stopCal(); };
+      var stopRoom = roomSection(U.$('#dbRoom', view), (d.shelf || []).filter(function (x) { return co === 'ALL' || x.company === co; }), coLabel);
+      return function () { if (io) { io.disconnect(); io = null; } destroyCharts(); stopMods(); stopCal(); stopRoom(); };
     }
   };
+
+  /* ===================== ห้องเก็บรักษาเมล็ด 3D ===================== */
+  /**
+   * รายการ Lot ที่มีที่เก็บเป็นรหัสชั้น + ช่องค้นหา + ภาพ 3D (โหลดไลบรารีเมื่อเลื่อนมาถึงส่วนนี้เท่านั้น)
+   * แตะรายการ → กล้องเลื่อนไปที่กล่อง · แตะกล่องในภาพ → แสดงรายละเอียด
+   */
+  function roomSection(box, items, coLabel) {
+    if (!box || !App.room3d) return function () {};
+    var R3 = App.room3d, room = null, alive = true, io = null, q = '', picked = null;
+    items = items.slice().sort(function (a, b) { return a.loc < b.loc ? -1 : a.loc > b.loc ? 1 : String(a.name).localeCompare(String(b.name), 'th'); });
+    var nLoc = {}; items.forEach(function (x) { nLoc[x.loc] = 1; });
+    box.innerHTML =
+      '<div class="card-head"><div><h3 class="card-title">ตำแหน่งเมล็ดในห้องเก็บ</h3><div class="card-sub">' +
+      (items.length ? U.int(items.length) + ' Lot · ' + U.int(Object.keys(nLoc).length) + ' ชั้น · ' : 'ยังไม่มี Lot ที่ระบุรหัสชั้น · ') + U.esc(coLabel) +
+      ' · ที่เก็บระบุตอนรับเข้า (รหัสชั้น เช่น A-02-3-1)</div></div></div>' +
+      '<div class="r3-wrap"><div class="r3-stage"><div class="r3-msg muted small">' + (window.THREE ? '' : 'กำลังโหลดภาพ 3D…') + '</div></div>' +
+      '<aside class="r3-side"><input class="input" type="search" id="r3Q" placeholder="ค้นหาสินค้า · Lot · รหัสชั้น" autocomplete="off" aria-label="ค้นหาตำแหน่งเมล็ด">' +
+      '<div class="r3-info" id="r3Info" hidden></div><div class="r3-list" id="r3List"></div></aside></div>';
+    var stage = box.querySelector('.r3-stage'), listEl = box.querySelector('#r3List'), infoEl = box.querySelector('#r3Info');
+
+    function match(x) {
+      if (!q) return true;
+      var hay = U.norm([x.name, x.code, x.lot, x.loc, x.crop, x.variety, x.company].join(' '));
+      return U.norm(q).split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+    }
+    function drawList() {
+      var rows = items.filter(match);
+      listEl.innerHTML = rows.length ? rows.slice(0, 200).map(function (x) {
+        var i = items.indexOf(x);
+        return '<button type="button" class="r3-row' + (x === picked ? ' on' : '') + '" data-i="' + i + '"><span class="r3-loc mono">' + U.esc(x.loc) + '</span>' +
+          '<span class="grow"><span class="t1">' + U.esc(x.name) + '</span><span class="t2">' + U.esc(x.company) + ' · Lot ' + U.esc(x.lot) +
+          ([x.crop, x.variety].filter(Boolean).length ? ' · ' + U.esc([x.crop, x.variety].filter(Boolean).join(' ')) : '') + '</span></span>' +
+          '<span class="num r3-q">' + U.qtyUnit(x.balance, x.unit) + '</span></button>';
+      }).join('') : '<div class="db-empty muted small">' + (items.length ? 'ไม่พบ “' + U.esc(q) + '”' :
+        'เมื่อรับเข้าเมล็ดแล้วกรอก “ที่เก็บ” เป็นรหัสชั้น (เช่น A-02-3-1) กล่องจะขึ้นในห้อง 3D ที่นี่') + '</div>';
+    }
+    function info(x) {
+      picked = x || null;
+      if (!x) { infoEl.hidden = true; drawList(); return; }
+      infoEl.hidden = false;
+      infoEl.innerHTML = '<div class="r3-ih"><b class="mono r3-big">' + U.esc(x.loc) + '</b><button type="button" class="btn sm ghost" data-x aria-label="ปิด">' + I('x') + '</button></div>' +
+        '<div class="muted small">' + U.esc(R3.describe(x.loc)) + '</div>' +
+        '<div class="r3-it"><b>' + U.esc(x.name) + '</b><div class="muted small">' + U.esc(x.company + ' · ' + x.code + ' · Lot ' + x.lot) + '</div>' +
+        ([x.crop, x.variety].filter(Boolean).length ? '<div class="small">' + U.esc([x.crop, x.variety].filter(Boolean).join(' · ')) + '</div>' : '') +
+        '<div class="small">คงเหลือ <b class="num">' + U.qtyUnit(x.balance, x.unit) + '</b>' + (x.receivedDate ? ' · รับเข้า ' + U.date(x.receivedDate) : '') + '</div></div>' +
+        '<a class="btn sm" href="#/product/' + encodeURIComponent(x.company) + '/' + encodeURIComponent(x.code) + '">ดูสินค้า ' + I('chevronRight') + '</a>';
+      infoEl.querySelector('[data-x]').onclick = function () { if (room) room.focus(null); info(null); };
+      drawList();
+    }
+    listEl.onclick = function (e) {
+      var b = e.target.closest('.r3-row'); if (!b) return;
+      var x = items[+b.getAttribute('data-i')];
+      info(x); if (room) room.focus(x);
+      if (window.matchMedia('(max-width:860px)').matches) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    box.querySelector('#r3Q').oninput = function () {
+      q = this.value.trim(); drawList();
+      var rows = items.filter(match);
+      if (q && rows.length === 1) { info(rows[0]); if (room) room.focus(rows[0]); }
+    };
+    drawList();
+
+    function start() {
+      if (room || !alive) return;
+      R3.load().then(function () {
+        if (!alive) return;
+        try {
+          room = R3.mount(stage, { items: items, color: U.coColor, onPick: function (x) { info(x); } });
+          if (picked) room.focus(picked);
+        } catch (e) { stage.innerHTML = '<div class="r3-msg muted small">เปิดภาพ 3D ไม่ได้ — เบราว์เซอร์นี้อาจไม่รองรับ WebGL</div>'; }
+      }, function (e) { if (alive) stage.innerHTML = '<div class="r3-msg muted small">' + U.esc(e.message) + '</div>'; });
+    }
+    if (window.IntersectionObserver) {
+      io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); io = null; start(); } }, { rootMargin: '200px 0px' });
+      io.observe(stage);
+    } else start();
+    return function () { alive = false; if (io) io.disconnect(); if (room) room.destroy(); room = null; };
+  }
 
   /* ===================== สรุประบบกระจายงาน + Germination ===================== */
   function modHead(icon, tone, title, sub, href, linkText) {

@@ -279,7 +279,7 @@
               fld('lePurity', 'ความบริสุทธิ์ %', pct('lePurity', L.purity)) +
               fld('leMoist', 'ความชื้น %', pct('leMoist', L.moisture)) +
               fld('leSupplier', 'ผู้ผลิต / แหล่งที่มา', '<input class="input" id="leSupplier" list="leDlSup" maxlength="120" value="' + v(L.supplier) + '">') +
-              fld('leLoc', 'ที่เก็บ (คลัง / ชั้น)', '<input class="input" id="leLoc" list="leDlLoc" maxlength="80" value="' + v(L.location) + '">') +
+              fld('leLoc', 'ที่เก็บ (รหัสชั้น / คลัง)', App.room3d.locInput('leLoc', L.location, 'leDlLoc'), 'full') +
               fld('leProdDate', 'วันที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdDate" type="date" min="1990-01-01" max="' + U.ymd() + '" value="' + v(L.prodDate) + '">') +
               fld('leProdPlace', 'สถานที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdPlace" maxlength="120" value="' + v(L.prodPlace) + '">') +
               fld('leOp', 'ผู้แก้ไข <span class="req">*</span>', '<input class="input" id="leOp" maxlength="100" value="' + U.esc(S.operator()) + '">') +

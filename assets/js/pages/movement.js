@@ -131,7 +131,7 @@
               field('mvPurity', QL.purity, false, pctIn('mvPurity')) +
               field('mvMoist', QL.moist, false, pctIn('mvMoist')) +
               field('mvSupplier', 'ผู้ผลิต / แหล่งที่มา', false, '<input class="input" id="mvSupplier" list="dlSupplier" maxlength="120" placeholder="ถ้ามี" autocomplete="off">') +
-              field('mvLoc', 'ที่เก็บ (คลัง / ชั้น)', false, '<input class="input" id="mvLoc" list="dlLocation" maxlength="80" placeholder="เช่น ห้องเย็น A-2" autocomplete="off">') +
+              field('mvLoc', 'ที่เก็บ (รหัสชั้น / คลัง)', false, App.room3d.locInput('mvLoc', '', 'dlLocation')) +
               '</div></details>' +
               dl('dlCrop', meta.crops) + dl('dlVariety', meta.varieties) + dl('dlSupplier', meta.suppliers) + dl('dlLocation', meta.locations) + dl('dlProdPlace', meta.prodPlaces) +
               '<datalist id="dlLot">' + lotDlHtml() + '</datalist></div>';
@@ -153,7 +153,7 @@
               field('mvPurity', QL.purity, false, pctIn('mvPurity')) +
               field('mvMoist', QL.moist, false, pctIn('mvMoist')) +
               field('mvSupplier', 'ผู้ผลิต / แหล่งที่มา', false, '<input class="input" id="mvSupplier" list="dlSupplier" maxlength="120" placeholder="ถ้ามี" autocomplete="off">') +
-              field('mvLoc', 'ที่เก็บ (คลัง / ชั้น)', false, '<input class="input" id="mvLoc" list="dlLocation" maxlength="80" placeholder="เช่น ห้องเย็น A-2" autocomplete="off">') +
+              field('mvLoc', 'ที่เก็บ (รหัสชั้น / คลัง)', false, App.room3d.locInput('mvLoc', '', 'dlLocation')) +
               '</div></details>' +
               dl('dlCrop', meta.crops) + dl('dlVariety', meta.varieties) + dl('dlSupplier', meta.suppliers) + dl('dlLocation', meta.locations) +
               '<datalist id="dlLot">' + lotDlHtml() + '</datalist></div>';

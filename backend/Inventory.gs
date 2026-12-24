@@ -377,12 +377,16 @@ function buildDashboard_(products, txns) {
   var info = loadLotInfo_(), today = days[DAYS - 1];
   var addDays = function (n) { return fmtDate_(new Date(now.getTime() + n * 86400000), 'yyyy-MM-dd'); };
   var d30 = addDays(30), d90 = addDays(90);
-  var expiry = {}, expiring = {};
+  var expiry = {}, expiring = {}, shelf = [];
   scopes.forEach(function (s) { expiry[s] = { expired: 0, d30: 0, d90: 0, later: 0, none: 0 }; expiring[s] = []; });
   Object.keys(byProd).forEach(function (k) {
     var p = pmap[k]; if (!p || p.status !== 'ACTIVE') return;
     attachLotInfo_(p.company, p.code, computeLots_(p, byProd[k]), info).forEach(function (L) {
       if (!L.lot || L.balance <= 1e-9) return;
+      // Lot ที่ระบุที่เก็บเป็นรหัสชั้นในห้องเก็บเมล็ด → แสดงเป็นกล่องในผัง 3D หน้าภาพรวม
+      var sc = shelfCode_(L.location);
+      if (sc) shelf.push({ loc: sc, company: p.company, code: p.code, name: p.name, unit: p.unit, lot: L.lot,
+        crop: L.crop, variety: L.variety, balance: L.balance, receivedDate: L.receivedDate, expiry: L.expiry });
       var b = !L.expiry ? 'none' : L.expiry < today ? 'expired' : L.expiry <= d30 ? 'd30' : L.expiry <= d90 ? 'd90' : 'later';
       [expiry.ALL, expiry[p.company]].forEach(function (e) { if (e) e[b]++; });
       if (b === 'expired' || b === 'd30' || b === 'd90') {
@@ -415,7 +419,18 @@ function buildDashboard_(products, txns) {
   });
 
   return { days: days, today: days[DAYS - 1], series: series, topOut: topOut, lotExpiry: expiry, expiring: expiring,
-    month: month, docMonth: docMonth, conversions: conversions };
+    month: month, docMonth: docMonth, conversions: conversions, shelf: shelf };
+}
+
+/**
+ * รหัสชั้นในห้องเก็บเมล็ด = ฝั่ง-ช่อง-ระดับ-ความลึก เช่น A-02-3-1 (ตามผัง 3D หน้าภาพรวม)
+ * ฝั่ง A (ซ้ายทางเดิน) / B (ขวา) · ช่อง 01–05 นับจากประตู · ระดับ 1–4 นับจากพื้น · ความลึก 1 = ชั้นหน้า, 2 = ชั้นหลังติดผนัง (ช่อง 01 มีแต่ 1)
+ * รับรูปแบบที่พิมพ์ต่างกันเล็กน้อย (ตัวเล็ก เว้นวรรค ไม่มี 0 นำหน้า) · ไม่ใช่รหัสชั้น → ''
+ */
+function shelfCode_(s) {
+  var m = str_(s).replace(/^'/, '').toUpperCase().replace(/\s+/g, '').match(/^([AB])-?0?([1-5])-?([1-4])-?([12])$/);
+  if (!m || (m[2] === '1' && m[4] === '2')) return '';
+  return m[1] + '-0' + m[2] + '-' + m[3] + '-' + m[4];
 }
 
 function zeros_(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }

@@ -3286,3 +3286,61 @@ button.dp-acct-done:hover { background: #D1FAE5; }
 .dp-me .dp-av { width: 32px; height: 32px; }
 .dp-av-prev { display: grid; place-items: center; margin: 4px 0 10px; }
 .dp-av-prev img { width: 148px; height: 148px; border-radius: 50%; object-fit: cover; box-shadow: 0 6px 18px rgba(15, 27, 51, .18); border: 3px solid #fff; }
+
+/* ===== ห้องเก็บรักษาเมล็ด 3D (หน้าภาพรวม) ===== */
+.db-room { padding: 14px; }
+.r3-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; margin-top: 10px; }
+.r3-stage { position: relative; height: 480px; border-radius: var(--radius); overflow: hidden; background: #c3cccc; }
+.r3-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; }
+.r3-view { position: absolute; inset: 0; touch-action: none; cursor: grab; outline-offset: -3px; }
+.r3-view:active { cursor: grabbing; }
+.r3-view canvas { display: block; }
+.r3-tags span { position: absolute; left: 0; top: 0; background: #ffc814; color: #10201a; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px #0004; }
+.r3-nav { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; background: #fff; padding: 4px; border-radius: 11px; box-shadow: 0 3px 14px #0003; width: max-content; max-width: calc(100% - 16px); }
+.r3-nav button, .r3-pad button { font: 500 13px/1.2 var(--font); min-height: 36px; border: 0; border-radius: 8px; padding: 0 10px; cursor: pointer; color: #10201a; background: #fff; }
+.r3-nav button[aria-pressed=true] { background: #0b4fc4; color: #fff; }
+.r3-pad { position: absolute; right: 10px; bottom: 62px; display: grid; grid-template-columns: repeat(3, 42px); gap: 4px; }
+.r3-pad button { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; box-shadow: 0 2px 8px #0003; touch-action: none; user-select: none; -webkit-user-select: none; }
+.r3-pad button:first-child { grid-column: 2; }
+.r3-pad button:nth-child(2) { grid-column: 1; }
+.r3-pad svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.r3-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 480px; }
+.r3-list { overflow: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1; }
+.r3-row { display: flex; align-items: center; gap: 8px; text-align: left; width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); color: var(--text); cursor: pointer; font: inherit; }
+.r3-row:hover { border-color: var(--border-strong); }
+.r3-row.on { border-color: #ffc814; background: #fff8dc; }
+.r3-row .grow { min-width: 0; display: flex; flex-direction: column; }
+.r3-row .t1 { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r3-row .t2 { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r3-loc { flex: none; background: #ffc814; color: #10201a; font-weight: 700; font-size: 12px; padding: 3px 6px; border-radius: 6px; }
+.r3-q { flex: none; font-size: 13px; font-weight: 600; }
+.r3-info { border: 2px solid #ffc814; border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: #fffdf3; }
+.r3-ih { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.r3-big { font-size: 22px; line-height: 1.2; }
+.r3-it { display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 860px) {
+  .r3-wrap { grid-template-columns: 1fr; }
+  .r3-stage { height: 62vh; min-height: 340px; }
+  .r3-side { max-height: none; }
+  .r3-list { max-height: 50vh; }
+}
+/* ช่องกรอกที่เก็บ + ผังเลือกชั้น */
+.r3-locin { display: flex; gap: 6px; }
+.r3-locin .input { flex: 1; min-width: 0; }
+.r3-locin .btn { flex: none; white-space: nowrap; }
+.r3-lochint:empty { display: none; }
+.r3-lochint { margin-top: 3px; }
+.r3-map { display: grid; grid-template-columns: 1fr 1fr 34px 1fr 1fr; gap: 5px; }
+.r3-map i { font-style: normal; font-size: 12px; text-align: center; align-self: center; color: var(--muted); }
+.r3-map button, .r3-lv button { min-height: 44px; border: 0; border-radius: 9px; background: #e6ebe9; color: #10201a; font: 600 14px/1.15 var(--font); cursor: pointer; }
+.r3-map button small { display: block; font-size: 11px; font-weight: 400; }
+.r3-map button[aria-pressed=true], .r3-lv button[aria-pressed=true] { background: #ffc814; }
+.r3-lv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.r3-pickout { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: #fff8dc; }
+@media (max-width: 480px) { .r3-locin .btn span { display: none; } }
+.r3-pad[hidden] { display: none; }
+.r3-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.r3-nav::-webkit-scrollbar { display: none; }
+.r3-nav button { flex: none; }
+.r3-tags span.bay { background: #fff; border: 2px solid #ffc814; font-weight: 600; }
+@media (max-width: 560px) { .r3-nav button { padding: 0 8px; font-size: 12.5px; } .r3-pad { bottom: 58px; grid-template-columns: repeat(3, 40px); } .r3-pad button { width: 40px; height: 40px; } }
