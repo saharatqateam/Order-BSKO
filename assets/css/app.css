@@ -3292,7 +3292,7 @@ button.dp-acct-done:hover { background: #D1FAE5; }
 .r3-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; margin-top: 10px; }
 .r3-stage { position: relative; height: 480px; border-radius: var(--radius); overflow: hidden; background: #c3cccc; }
 .r3-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; }
-.r3-view { position: absolute; inset: 0; touch-action: none; cursor: grab; outline-offset: -3px; }
+.r3-view { position: absolute; inset: 0; touch-action: pan-y; cursor: grab; outline-offset: -3px; }
 .r3-view:active { cursor: grabbing; }
 .r3-view canvas { display: block; }
 .r3-tags span { position: absolute; left: 0; top: 0; background: #ffc814; color: #10201a; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px #0004; }
@@ -3320,7 +3320,7 @@ button.dp-acct-done:hover { background: #D1FAE5; }
 .r3-it { display: flex; flex-direction: column; gap: 2px; }
 @media (max-width: 860px) {
   .r3-wrap { grid-template-columns: 1fr; }
-  .r3-stage { height: 62vh; min-height: 340px; }
+  .r3-stage { height: 52vh; min-height: 320px; max-height: 460px; }
   .r3-side { max-height: none; }
   .r3-list { max-height: 50vh; }
 }
@@ -3330,7 +3330,9 @@ button.dp-acct-done:hover { background: #D1FAE5; }
 .r3-locin .btn { flex: none; white-space: nowrap; }
 .r3-lochint:empty { display: none; }
 .r3-lochint { margin-top: 3px; }
-.r3-map { display: grid; grid-template-columns: 1fr 1fr 34px 1fr 1fr; gap: 5px; }
+.r3-map { display: grid; grid-template-columns: 1fr 64px 1fr; gap: 6px; }
+.r3-map button.one { width: 60%; justify-self: start; }
+.r3-map button.one:last-child { justify-self: end; }
 .r3-map i { font-style: normal; font-size: 12px; text-align: center; align-self: center; color: var(--muted); }
 .r3-map button, .r3-lv button { min-height: 44px; border: 0; border-radius: 9px; background: #e6ebe9; color: #10201a; font: 600 14px/1.15 var(--font); cursor: pointer; }
 .r3-map button small { display: block; font-size: 11px; font-weight: 400; }
@@ -3344,3 +3346,6 @@ button.dp-acct-done:hover { background: #D1FAE5; }
 .r3-nav button { flex: none; }
 .r3-tags span.bay { background: #fff; border: 2px solid #ffc814; font-weight: 600; }
 @media (max-width: 560px) { .r3-nav button { padding: 0 8px; font-size: 12.5px; } .r3-pad { bottom: 58px; grid-template-columns: repeat(3, 40px); } .r3-pad button { width: 40px; height: 40px; } }
+.r3-map button { font-size: 20px; font-weight: 700; }
+/* มือถือ: ปัดขึ้นลงบนภาพ 3D = เลื่อนหน้าเว็บ · ปัดซ้ายขวา = หมุน · 2 นิ้ว = ซูม */
+.r3-info[hidden] { display: none; }

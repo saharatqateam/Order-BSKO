@@ -155,6 +155,10 @@
         '<div class="actions"><button class="btn sm" id="dbRefresh" aria-label="รีเฟรช">' + I('refresh') + '<span class="hide-s"> รีเฟรช</span></button>' +
         '<a class="btn sm primary hide-s" href="#/scanner">' + I('scan') + ' สแกน</a></div></div>' +
 
+        // ปฏิทินประจำเดือน (บนสุด): กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
+        sec('calendar', 'ปฏิทินประจำเดือน') +
+        '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
+
         // วันนี้ในคลัง: ตัวเลขสำคัญของทุกระบบในแถวเดียว (สต๊อกแสดงทันที · งานแพ็ก/ความงอกเติมจากข้อมูลในเครื่องแล้วอัปเดตเบื้องหลัง)
         sec('dashboard', 'วันนี้ในคลัง') +
         '<div class="db-today">' +
@@ -169,20 +173,16 @@
         // ต้องดำเนินการ: รวมเรื่องที่ต้องจัดการจากทุกระบบไว้ที่เดียว
         '<section class="card db-act" id="dbAct" aria-label="เรื่องที่ต้องดำเนินการ"></section>' +
 
-        // ห้องเก็บรักษาเมล็ด 3D: Lot ที่รับเข้าพร้อมระบุที่เก็บเป็นรหัสชั้น (เช่น A-02-3-1) แสดงเป็นกล่อง — ให้พนักงานแพ็กหาเมล็ดได้เร็ว
-        sec('box', 'ห้องเก็บรักษาเมล็ด 3D') +
-        '<section class="card db-room" id="dbRoom" aria-label="ตำแหน่งเมล็ดในห้องเก็บ"></section>' +
-
-        // ปฏิทินประจำเดือน: กิจกรรม / ตารางทำความสะอาดคลัง + กำหนดส่งงานแพ็ก (Dead Line จากระบบงานแพ็ก)
-        sec('calendar', 'ปฏิทินประจำเดือน') +
-        '<section class="card db-cal" id="dbCal" aria-label="ปฏิทินกิจกรรมประจำเดือน"></section>' +
-
         // งานแพ็ก (ระบบกระจายงาน) + ผลตรวจความงอก — โหลดแยก ไม่ทำให้หน้าคลังช้าลง
         sec('clipboard', 'งานแพ็ก & ผลตรวจความงอก') +
         '<div class="grid g-2 db-mods">' +
         '<section class="card db-mod" id="dbDp" aria-label="สรุปงานแพ็ก"></section>' +
         '<section class="card db-mod" id="dbGt" aria-label="สรุปผลตรวจความงอก"></section>' +
         '</div>' +
+
+        // ห้องเก็บรักษาเมล็ด 3D: Lot ที่รับเข้าพร้อมระบุที่เก็บเป็นรหัสชั้น (เช่น C2) แสดงเป็นกล่อง — ให้พนักงานแพ็กหาเมล็ดได้เร็ว
+        sec('box', 'ห้องเก็บรักษาเมล็ด 3D') +
+        '<section class="card db-room" id="dbRoom" aria-label="ตำแหน่งเมล็ดในห้องเก็บ"></section>' +
 
         sec('box', 'สต๊อกสินค้า', '#/inventory', 'สินค้าทั้งหมด') +
         '<div class="grid g-4 db-kpi">' +
@@ -291,7 +291,7 @@
     box.innerHTML =
       '<div class="card-head"><div><h3 class="card-title">ตำแหน่งเมล็ดในห้องเก็บ</h3><div class="card-sub">' +
       (items.length ? U.int(items.length) + ' Lot · ' + U.int(Object.keys(nLoc).length) + ' ชั้น · ' : 'ยังไม่มี Lot ที่ระบุรหัสชั้น · ') + U.esc(coLabel) +
-      ' · ที่เก็บระบุตอนรับเข้า (รหัสชั้น เช่น A-02-3-1)</div></div></div>' +
+      ' · ที่เก็บระบุตอนรับเข้า (รหัสชั้น เช่น C2)</div></div></div>' +
       '<div class="r3-wrap"><div class="r3-stage"><div class="r3-msg muted small">' + (window.THREE ? '' : 'กำลังโหลดภาพ 3D…') + '</div></div>' +
       '<aside class="r3-side"><input class="input" type="search" id="r3Q" placeholder="ค้นหาสินค้า · Lot · รหัสชั้น" autocomplete="off" aria-label="ค้นหาตำแหน่งเมล็ด">' +
       '<div class="r3-info" id="r3Info" hidden></div><div class="r3-list" id="r3List"></div></aside></div>';
@@ -311,7 +311,7 @@
           ([x.crop, x.variety].filter(Boolean).length ? ' · ' + U.esc([x.crop, x.variety].filter(Boolean).join(' ')) : '') + '</span></span>' +
           '<span class="num r3-q">' + U.qtyUnit(x.balance, x.unit) + '</span></button>';
       }).join('') : '<div class="db-empty muted small">' + (items.length ? 'ไม่พบ “' + U.esc(q) + '”' :
-        'เมื่อรับเข้าเมล็ดแล้วกรอก “ที่เก็บ” เป็นรหัสชั้น (เช่น A-02-3-1) กล่องจะขึ้นในห้อง 3D ที่นี่') + '</div>';
+        'เมื่อรับเข้าเมล็ดแล้วกรอก “ที่เก็บ” เป็นรหัสชั้น (เช่น C2) กล่องจะขึ้นในห้อง 3D ที่นี่') + '</div>';
     }
     function info(x) {
       picked = x || null;
@@ -353,7 +353,10 @@
       io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); io = null; start(); } }, { rootMargin: '200px 0px' });
       io.observe(stage);
     } else start();
-    return function () { alive = false; if (io) io.disconnect(); if (room) room.destroy(); room = null; };
+    // กันพลาด: บางเบราว์เซอร์ไม่แจ้ง IntersectionObserver (เช่นแท็บอยู่เบื้องหลังตอนวาดหน้า) → ตรวจตอนเลื่อนหน้าด้วย
+    function near() { var r = stage.getBoundingClientRect(); if (r.height && r.top < innerHeight + 200 && r.bottom > -200) { removeEventListener('scroll', near, true); start(); } }
+    addEventListener('scroll', near, { passive: true, capture: true }); setTimeout(near, 600);
+    return function () { alive = false; removeEventListener('scroll', near, true); if (io) io.disconnect(); if (room) room.destroy(); room = null; };
   }
 
   /* ===================== สรุประบบกระจายงาน + Germination ===================== */

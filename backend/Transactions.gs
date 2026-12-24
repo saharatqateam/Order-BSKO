@@ -80,7 +80,7 @@ function validateLotInfo_(raw) {
     out[f[0]] = round4_(n);
   });
   if (str_(raw.supplier)) out.supplier = safeText_(raw.supplier, 120);
-  if (str_(raw.location)) out.location = shelfCode_(raw.location) || safeText_(raw.location, 80);   // รหัสชั้นห้องเก็บเมล็ด → รูปแบบมาตรฐาน A-02-3-1
+  if (str_(raw.location)) out.location = shelfCode_(raw.location) || safeText_(raw.location, 80);   // รหัสชั้นห้องเก็บเมล็ด → รูปแบบมาตรฐาน เช่น C2
   if (str_(raw.note)) out.note = safeText_(raw.note, 500);
   var pd = str_(raw.prodDate);
   if (pd) {

@@ -1,7 +1,9 @@
 /**
  * ห้องเก็บรักษาเมล็ด 3D (ดัดแปลงจากแบบจำลองห้องของบริษัท) — แสดงกล่องตาม Lot ที่ระบุที่เก็บเป็นรหัสชั้น
- * รหัสชั้น = ฝั่ง-ช่อง-ระดับ-ความลึก เช่น A-02-3-1 · ฝั่ง A ซ้ายทางเดิน / B ขวา · ช่อง 01–05 นับจากประตู
- * ระดับ 1–4 นับจากพื้น · ความลึก 1 = ชั้นหน้า (หยิบได้จากทางเดิน) / 2 = ชั้นหลังติดผนัง (ช่อง 01 มีแต่ 1)
+ * รหัสชั้น = อักษรช่อง + เลขระดับ เช่น C2
+ *   ช่อง: ฝั่งซ้ายทางเดิน A–E (A ติดประตู → E ท้ายห้อง) · ฝั่งขวา F–J (F ท้ายห้อง → J ติดประตู) — วนเป็นรูปตัว U
+ *   ระดับ 1–4 นับจากพื้น · ช่อง B–E และ F–I มีชั้นวาง 2 แถว (หน้า/หลัง) ใช้อักษรเดียวกัน
+ *   รหัสแบบเดิม (A-02-3-1) ยังพิมพ์ได้ → แปลงเป็นแบบใหม่ให้อัตโนมัติ
  * ใช้ three.js r147 (assets/vendor/three.min.js) โหลดเมื่อเปิดผังครั้งแรกเท่านั้น
  */
 (function (App) {
@@ -11,30 +13,33 @@
   var loading = null;
 
   /* ---------- รหัสชั้น ---------- */
+  // แถวชั้นวางภายใน (ใช้วาดเท่านั้น): A ติดผนังซ้าย · B ซ้ายด้านทางเดิน · C ขวาด้านทางเดิน · D ติดผนังขวา
   var ROWS = { A: [1, 2, 3, 4, 5], B: [2, 3, 4, 5], C: [2, 3, 4, 5], D: [1, 2, 3, 4, 5] };
-  var SIDE = { A: 'A', B: 'A', C: 'B', D: 'B' };
-  function depthOf(w, b) { return (w === 'A' || w === 'D') && b > 1 ? 2 : 1; }
-  function codeOf(w, b, l) { return SIDE[w] + '-0' + b + '-' + l + '-' + depthOf(w, b); }
-  /** รหัสชั้น → แถวภายใน (A–D) ช่อง ระดับ · ไม่ใช่รหัสชั้น → null */
+  var LEFT = 'ABCDE', RIGHT = 'JIHGF';            // index = ช่องที่ (นับจากประตู) − 1
+  function letterOf(right, b) { return (right ? RIGHT : LEFT)[b - 1]; }
+  /** แถวภายใน (A–D) + ช่อง → อักษรช่อง */
+  function bayLetter(w, b) { return letterOf(w > 'B', b); }
+  /** รหัสชั้น → { L อักษร, right ฝั่งขวา, b ช่องนับจากประตู, l ระดับ, rows แถวชั้นวาง, code } · ไม่ใช่รหัสชั้น → null */
   function parse(code) {
     var c = norm(code); if (!c) return null;
-    var s = c[0], b = +c[3], l = +c[5], d = +c[7];
-    var w = s === 'A' ? (d === 2 || b === 1 ? 'A' : 'B') : (d === 2 || b === 1 ? 'D' : 'C');
-    return { w: w, b: b, l: l, code: c };
+    var L = c[0], right = RIGHT.indexOf(L) >= 0, b = (right ? RIGHT : LEFT).indexOf(L) + 1;
+    return { L: L, right: right, b: b, l: +c[1], rows: right ? (b === 1 ? ['D'] : ['C', 'D']) : (b === 1 ? ['A'] : ['A', 'B']), code: c };
   }
-  /** ปรับรหัสที่พิมพ์ให้เป็นรูปแบบมาตรฐาน (ตรงกับ shelfCode_ ฝั่ง Backend) */
+  /** ปรับที่พิมพ์ให้เป็นรหัสมาตรฐาน (ตรงกับ shelfCode_ ฝั่ง Backend) — "c 2" / "C-2" → C2 · "A-02-3-1" (แบบเดิม) → B3 */
   function norm(s) {
-    var m = String(s == null ? '' : s).toUpperCase().replace(/\s+/g, '').match(/^([AB])-?0?([1-5])-?([1-4])-?([12])$/);
-    if (!m || (m[2] === '1' && m[4] === '2')) return '';
-    return m[1] + '-0' + m[2] + '-' + m[3] + '-' + m[4];
+    var t = String(s == null ? '' : s).toUpperCase().replace(/\s+/g, '');
+    var m = t.match(/^([A-J])-?([1-4])$/);
+    if (m) return m[1] + m[2];
+    m = t.match(/^([AB])-?0?([1-5])-?([1-4])-?([12])$/);
+    if (m && !(m[2] === '1' && m[4] === '2')) return letterOf(m[1] === 'B', +m[2]) + m[3];
+    return '';
   }
   var CODES = [];
-  Object.keys(ROWS).forEach(function (w) { ROWS[w].forEach(function (b) { for (var l = 1; l < 5; l++) CODES.push(codeOf(w, b, l)); }); });
-  CODES.sort();
+  (LEFT + RIGHT).split('').sort().forEach(function (L) { for (var l = 1; l < 5; l++) CODES.push(L + l); });
   function describe(code) {
     var q = parse(code); if (!q) return '';
-    return 'ฝั่ง ' + (q.w < 'C' ? 'A ซ้าย' : 'B ขวา') + 'ทางเดิน · ช่องที่ ' + q.b + ' จากประตู · ระดับ ' + q.l + ' จากพื้น · ' +
-      (depthOf(q.w, q.b) === 2 ? 'ชั้นหลังติดผนัง' : 'ชั้นหน้า หยิบได้จากทางเดิน');
+    return 'ช่อง ' + q.L + ' ' + (q.right ? 'ฝั่งขวา' : 'ฝั่งซ้าย') + 'ทางเดิน · ' + (q.b === 1 ? 'ติดประตู' : q.b === 5 ? 'ท้ายห้อง' : 'ช่องที่ ' + q.b + ' จากประตู') +
+      ' · ระดับ ' + q.l + ' จากพื้น';
   }
 
   function loadThree() {
@@ -175,18 +180,34 @@
     function levels() { return [.09, P.rh * .41, P.rh * .76, P.rh - .09]; }
     function bayAt(w, b) { var half = D().half, d = w < 'C' ? -1 : 1, wall = w === 'A' || w === 'D'; return { d: -d, x: d * (half - WALL - P.dep * (wall ? .5 : 1.5)), z: -(GAP + (b - .5) * P.bay) }; }
 
-    /* ป้ายรหัสชั้น (หน้าคานแต่ละระดับ) และป้ายช่องบนหลังคาชั้น — วาดรวมในแผ่นเดียว */
+    /** จุดกึ่งกลางของช่อง (รวมแถวหน้า/หลัง) ที่อักษร L */
+    function bayCenter(L) { var q = parse(L + '1'), a = bayAt(q.rows[0], q.b), z = q.rows.length > 1 ? bayAt(q.rows[1], q.b) : a; return { x: (a.x + z.x) / 2, z: a.z, n: q.rows.length, rows: q.rows, b: q.b }; }
+
+    /* ป้ายรหัสชั้น (หน้าคานแต่ละระดับ เช่น C2) และป้ายอักษรช่องบนหลังคาชั้น (แสดงจำนวน Lot ในช่องนั้น) — วาดรวมในแผ่นเดียว */
+    var lab = null;
     function labels() {
-      var BAYL = [], ALL = [];
-      Object.keys(ROWS).forEach(function (w) { ROWS[w].forEach(function (b) { BAYL.push([w, b]); for (var l = 1; l < 5; l++) ALL.push([w, b, l]); }); });
-      var CW = 256, CH = 128, AH = 17 * CH, c = document.createElement('canvas'); c.width = 2048; c.height = AH;
+      var ALL = [], BAYS = (LEFT + RIGHT).split('');
+      Object.keys(ROWS).forEach(function (w) { ROWS[w].forEach(function (b) { for (var l = 1; l < 5; l++) ALL.push([w, b, l]); }); });
+      var CW = 256, CH = 128, AH = 13 * CH, c = document.createElement('canvas'); c.width = 2048; c.height = AH;
       var g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
-      function card(x, y, h) { g.fillStyle = '#ffc814'; g.fillRect(x, y, CW, h); g.fillStyle = '#fff'; g.fillRect(x + 9, y + 9, CW - 18, h - 18); g.fillStyle = '#111'; }
+      function card(x, y, h, fill) { g.fillStyle = fill || '#ffc814'; g.fillRect(x, y, CW, h); g.fillStyle = '#fff'; g.fillRect(x + 9, y + 9, CW - 18, h - 18); g.fillStyle = '#111'; }
       function bayCell(i) { return [i % 8 * CW, 9 * CH + (i >> 3) * CW, CW, CW]; }
-      ALL.forEach(function (t, i) { var x = i % 8 * CW, y = (i >> 3) * CH; card(x, y, CH); g.font = '700 50px Arial,sans-serif'; g.fillText(codeOf(t[0], t[1], t[2]), x + CW / 2, y + CH / 2 + 5, CW - 30); });
-      BAYL.forEach(function (t, i) { var r = bayCell(i), x = r[0], y = r[1], p = t[1] === 1 ? '' : depthOf(t[0], t[1]) === 2 ? 'หลัง' : 'หน้า'; card(x, y, CW); g.font = '700 86px Arial,sans-serif'; g.fillText(SIDE[t[0]] + '-0' + t[1], x + CW / 2, y + (p ? 84 : 134), CW - 34); if (p) { g.font = '600 78px "IBM Plex Sans Thai","Noto Sans Thai",Thonburi,sans-serif'; g.fillText(p, x + CW / 2, y + 182); } });
-      Object.keys(ROWS).forEach(function (t, i) { var x = i * CW, y = 15 * CH; g.fillStyle = '#ffc814'; g.fillRect(x, y, CW, CW); g.fillStyle = '#111'; g.font = '700 210px Arial,sans-serif'; g.fillText(SIDE[t], x + CW / 2, y + CW / 2 + 12); });
+      ALL.forEach(function (t, i) { var x = i % 8 * CW, y = (i >> 3) * CH; card(x, y, CH); g.font = '700 78px Arial,sans-serif'; g.fillText(bayLetter(t[0], t[1]) + t[2], x + CW / 2, y + CH / 2 + 5, CW - 30); });
       var map = new T.CanvasTexture(c); map.encoding = T.sRGBEncoding; map.anisotropy = 8;
+      lab = {
+        // ป้ายบนหลังคา: อักษรใหญ่ · ช่องที่มีเมล็ด = กรอบเขียว + "n Lot" + ระดับที่มีของ
+        tops: function (info) {
+          BAYS.forEach(function (L, i) {
+            var r = bayCell(i), x = r[0], y = r[1], f = info[L];
+            g.clearRect(x, y, CW, CW); card(x, y, CW, f ? '#16a34a' : '#ffc814');
+            if (f) { g.fillStyle = '#e8f7ee'; g.fillRect(x + 9, y + 9, CW - 18, CW - 18); g.fillStyle = '#0b3d1f'; }
+            g.font = '700 ' + (f ? 150 : 190) + 'px Arial,sans-serif'; g.fillText(L, x + CW / 2, y + (f ? 100 : 136));
+            if (f) { g.font = '700 50px "IBM Plex Sans Thai","Noto Sans Thai",Thonburi,Arial,sans-serif'; g.fillText(f.n + ' Lot · ชั้น ' + Object.keys(f.lv).sort().join(','), x + CW / 2, y + 206, CW - 26); }
+          });
+          map.needsUpdate = true; need = true;
+        }
+      };
+      lab.tops({});
       var mat = new T.MeshBasicMaterial({ map: map, color: '#e9e9e9', toneMapped: false }), grp = new T.Group(); grp.name = 'names'; root.add(grp);
       function sheet(name) {
         var pos = [], uv = [], ix = [];
@@ -197,8 +218,7 @@
       }
       var face = sheet('tags'), top = sheet('tops'), Y = levels();
       ALL.forEach(function (t, i) { var q = bayAt(t[0], t[1]); face.quad([q.x + q.d * (P.dep / 2 + .012), Y[t[2] - 1], q.z], [0, 0, -q.d], [0, 1, 0], .2, .1, [i % 8 * CW, (i >> 3) * CH, CW, CH]); });
-      BAYL.forEach(function (t, i) { var q = bayAt(t[0], t[1]), k = Math.min(P.dep * .78, .8); top.quad([q.x, P.rh + .03, q.z], [1, 0, 0], [0, 0, -1], k, k, bayCell(i)); });
-      Object.keys(ROWS).forEach(function (w, i) { var q = bayAt(w, ROWS[w][0]); face.quad([q.x, P.rh * .86, q.z + P.bay / 2 + .012], [1, 0, 0], [0, 1, 0], .27, .27, [i * CW, 15 * CH, CW, CW]); });
+      BAYS.forEach(function (L, i) { var q = bayCenter(L), k = q.n > 1 ? 1.05 : .72; top.quad([q.x, P.rh + .03, q.z], [1, 0, 0], [0, 0, -1], k, k, bayCell(i)); });
       face.end(mat, 0); var over = mat.clone(); over.depthTest = false; over.transparent = true; top.end(over, 6);
     }
 
@@ -209,15 +229,22 @@
       if (!root) return;
       clearBoxes();
       boxGeo = boxGeo || new T.BoxGeometry(1, 1, 1);
-      var by = {};
-      items.forEach(function (it) { var q = parse(it.loc); if (q) (by[q.code] = by[q.code] || { q: q, list: [] }).list.push(it); });
+      var by = {}, info = {};
+      items.forEach(function (it) {
+        var q = parse(it.loc); if (!q) return;
+        (by[q.code] = by[q.code] || { q: q, list: [] }).list.push(it);
+        var f = info[q.L] || (info[q.L] = { n: 0, lv: {} }); f.n++; f.lv[q.l] = 1;
+      });
+      if (lab) lab.tops(info);
       var Y = levels();
       Object.keys(by).forEach(function (code) {
-        var g = by[code], q = g.q, at = bayAt(q.w, q.b), list = g.list, n = Math.min(list.length, 4);
+        // แบ่งกล่องลงแถวชั้นวางของช่องนั้น (แถวหน้าก่อน) แถวละไม่เกิน 4 กล่องเรียงตามแนวช่อง
+        var g = by[code], q = g.q, rows = q.rows.slice().reverse(), list = g.list, nr = Math.min(rows.length, list.length);
+        var per = Math.min(4, Math.ceil(list.length / nr));
         var y0 = Y[q.l - 1] + .05, room = q.l < 4 ? Y[q.l] - .05 - y0 - .04 : .42, h = Math.min(.34, room);
-        var slot = (P.bay - .16) / n, w = Math.min(.5, slot - .05), dep = P.dep - .16;
+        var slot = (P.bay - .16) / per, w = Math.min(.5, slot - .05), dep = P.dep - .16;
         list.forEach(function (it, i) {
-          var k = Math.min(i, n - 1), stack = Math.floor(i / n);
+          var at = bayAt(rows[i % nr], q.b), j = Math.floor(i / nr), k = j % per, stack = Math.floor(j / per);
           var mat = M.box.clone(); if (opts.color) mat.color = new T.Color(opts.color(it.company)).lerp(new T.Color('#ffffff'), .55);
           var m = new T.Mesh(boxGeo, mat);
           var hh = Math.max(.12, h * (.75 + ((i * 37) % 25) / 100));
@@ -233,8 +260,8 @@
       var hl = root && root.getObjectByName('hl'); if (!hl) return;
       var q = code && parse(code);
       if (!q) { hl.visible = false; need = true; return; }
-      var at = bayAt(q.w, q.b), Y = levels(), y0 = Y[q.l - 1] + .06, y1 = q.l < 4 ? Y[q.l] - .06 : y0 + .45;
-      hl.position.set(at.x, (y0 + y1) / 2, at.z); hl.scale.set(P.dep - .02, y1 - y0, P.bay - .08); hl.visible = true;
+      var at = bayCenter(q.L), Y = levels(), y0 = Y[q.l - 1] + .06, y1 = q.l < 4 ? Y[q.l] - .06 : y0 + .45;
+      hl.position.set(at.x, (y0 + y1) / 2, at.z); hl.scale.set(P.dep * at.n - .02, y1 - y0, P.bay - .08); hl.visible = true;
       boxes.forEach(function (b) { b.mesh.material.emissive.set(sel && b.item === sel ? '#ff9800' : '#000000'); b.mesh.material.emissiveIntensity = .55; });
       need = true;
     }
@@ -273,23 +300,17 @@
       else { var s = Math.sin(orb.ph); cam.position.set(orb.x + orb.r * s * Math.sin(orb.th), orb.y + orb.r * Math.cos(orb.ph), orb.z + orb.r * s * Math.cos(orb.th)); cam.up.set(0, 1, 0); cam.lookAt(orb.x, orb.y, orb.z); }
       var nm = root.getObjectByName('names'); nm.getObjectByName('tops').visible = !ins;
       R.render(scene, cam);
-      // ป้ายลอย: กล่องที่เลือก · มุมมองจากด้านบน = จำนวน Lot ของแต่ละช่อง (กล่องบนชั้นล่างถูกพื้นชั้นบังเมื่อมองจากด้านบน)
+      // ป้ายลอยเฉพาะกล่องที่เลือก (จำนวน Lot ของแต่ละช่องแสดงบนป้ายอักษรบนหลังคาชั้นแล้ว)
       tagsEl.innerHTML = '';
-      function tag(pos, text, cls) {
-        var p = pos.clone().project(cam); if (p.z >= 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) return;
-        var el = document.createElement('span'); el.textContent = text; if (cls) el.className = cls; tagsEl.appendChild(el);
-        var gx = el.offsetWidth / 2 + 6; el.style.transform = 'translate(' + Math.max(gx, Math.min(w - gx, (p.x + 1) / 2 * w)) + 'px,' + Math.max(24, (1 - p.y) / 2 * h) + 'px) translate(-50%,-100%)';
-      }
       var b = sel && boxes.filter(function (x) { return x.item === sel; })[0];
-      if (!ins) {
-        var bays = {};
-        boxes.forEach(function (x) { var k = x.code.slice(0, 4) + x.code.slice(6), g = bays[k] || (bays[k] = { n: 0, lv: {}, x: x.mesh.position.x, z: x.mesh.position.z, name: x.code.slice(0, 4) }); g.n++; g.lv[x.code[5]] = 1; });
-        Object.keys(bays).forEach(function (k) {
-          var g = bays[k]; if (b && k === b.code.slice(0, 4) + b.code.slice(6)) return;
-          tag(new T.Vector3(g.x, P.rh + .32, g.z), g.name + ' · ' + g.n + ' Lot (ระดับ ' + Object.keys(g.lv).sort().join(',') + ')', 'bay');
-        });
+      if (b) {
+        var pos = b.mesh.position.clone(); if (ins) pos.y += b.mesh.scale.y / 2 + .06; else { var bc = bayCenter(b.code[0]); pos.set(bc.x, P.rh + .03, bc.z - (bc.n > 1 ? .53 : .37)); }
+        var p = pos.project(cam);
+        if (p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05) {
+          var el = document.createElement('span'); el.textContent = b.code + ' · Lot ' + (sel.lot || sel.code); tagsEl.appendChild(el);
+          var gx = el.offsetWidth / 2 + 6; el.style.transform = 'translate(' + Math.max(gx, Math.min(w - gx, (p.x + 1) / 2 * w)) + 'px,' + Math.max(28, (1 - p.y) / 2 * h) + 'px) translate(-50%,-100%)';
+        }
       }
-      if (b) { var pp = b.mesh.position.clone(); pp.y = ins ? pp.y + b.mesh.scale.y / 2 + .06 : P.rh + .32; tag(pp, b.code + ' · Lot ' + (sel.lot || sel.code)); }
     }
 
     /* ---------- เลือกกล่อง ---------- */
@@ -309,7 +330,7 @@
         if (b) {
           var mp = b.mesh.position, d = D(), z = Math.max(-d.len + .5, Math.min(-.3, mp.z)), x = 0;
           if (z > -(d.start - .2)) x = mp.x < 0 ? -.25 : .25;      // ช่อง 01 อยู่ในซอกข้างประตู
-          var dist = Math.abs(mp.x - x), to = { x: x, z: z, yaw: mp.x < 0 ? Math.PI / 2 : -Math.PI / 2, pitch: Math.max(-.9, Math.min(.5, Math.atan2(mp.y - 1.55, dist))) };
+          var dist = Math.abs(mp.x - x), to = { x: x, z: z, yaw: mp.x < 0 ? Math.PI / 2 : -Math.PI / 2, pitch: Math.max(-.9, Math.min(.5, Math.atan2(mp.y - b.mesh.scale.y / 2 - .04 - 1.55, dist))) };
           var from = inside() && !calm ? Object.assign({}, me) : null;
           if (!inside()) Object.assign(me, to, { pitch: to.pitch });
           mode = 'free'; tween = from ? { o: me, from: from, to: to, t: performance.now() } : null; if (!from) Object.assign(me, to);
@@ -344,7 +365,7 @@
 
     function size() { R.setSize(view.clientWidth, view.clientHeight); need = true; }
     var ro = new ResizeObserver(function () { size(); if (!inside() && !sel) setView(mode, true); });
-    build(); size(); setView('over', true); ro.observe(view);
+    build(); size(); setView(view.clientWidth < view.clientHeight * 1.1 ? 'plan' : 'over', true); ro.observe(view);
     var last = performance.now();
     function loop(n) { if (!alive) return; var dt = Math.min(.05, (n - last) / 1000); last = n; step(n, dt); if (need) { need = false; draw(); } raf = requestAnimationFrame(loop); }
     raf = requestAnimationFrame(loop);
@@ -367,25 +388,22 @@
   /** HTML ช่องกรอก: พิมพ์ที่เก็บอื่นได้ตามเดิม · ปุ่ม "เลือกชั้น" เปิดผังห้องเก็บเมล็ด */
   function locInput(id, value, list, placeholder) {
     return '<div class="r3-locin"><input class="input" id="' + id + '" data-shelf' + (list ? ' list="' + list + '"' : '') + ' maxlength="80" autocomplete="off" placeholder="' +
-      U.esc(placeholder || 'รหัสชั้น เช่น A-02-3-1 หรือพิมพ์ที่เก็บอื่น') + '" value="' + U.esc(value || '') + '">' +
+      U.esc(placeholder || 'รหัสชั้น เช่น C2 หรือพิมพ์ที่เก็บอื่น') + '" value="' + U.esc(value || '') + '">' +
       '<button type="button" class="btn" data-shelfpick="' + id + '" title="เลือกชั้นจากผังห้องเก็บรักษาเมล็ด">' + App.icon('layers') + '<span> เลือกชั้น</span></button></div>' +
       '<div class="r3-lochint muted small" data-shelfhint="' + id + '">' + U.esc(describe(value)) + '</div>';
   }
-  /** ผังห้อง (มองจากด้านบน ประตูอยู่ล่าง) → เลือกช่องและระดับ · คืนรหัสชั้นหรือ null */
+  /** ผังห้อง (มองจากด้านบน ประตูอยู่ล่าง) → เลือกช่อง (อักษร) และระดับ · คืนรหัสชั้น เช่น C2 หรือ null */
   function pickShelf(current) {
-    var q = parse(current) || { w: 'A', b: 1, l: 1 }, w = q.w, b = q.b, l = q.l;
+    var q = parse(current), L = q ? q.L : 'A', l = q ? q.l : 1;
     return new Promise(function (done) {
       var res = null;
       App.ui.modal({
         title: 'เลือกชั้นในห้องเก็บรักษาเมล็ด',
-        subtitle: 'มองจากด้านบน · ประตูอยู่ด้านล่าง · ฝั่ง A ซ้ายทางเดิน / B ขวา',
+        subtitle: 'มองจากด้านบน · ประตูอยู่ด้านล่าง · ซ้าย A–E / ขวา F–J',
         body: '<div class="r3-pick"><div class="r3-map">' + [5, 4, 3, 2, 1].map(function (bb) {
-            return ['A', 'B', '', 'C', 'D'].map(function (ww) {
-              if (!ww) return '<i>' + (bb === 1 ? 'ประตู' : '') + '</i>';
-              if (ROWS[ww].indexOf(bb) < 0) return '<i></i>';
-              var p = bb === 1 ? '' : depthOf(ww, bb) === 2 ? 'หลัง' : 'หน้า';
-              return '<button type="button" data-k="' + ww + bb + '">' + SIDE[ww] + '-0' + bb + '<small>' + p + '</small></button>';
-            }).join('');
+            return '<button type="button" data-k="' + LEFT[bb - 1] + '"' + (bb === 1 ? ' class="one"' : '') + '>' + LEFT[bb - 1] + '</button>' +
+              '<i>' + (bb === 1 ? 'ประตู' : bb === 5 ? 'ท้ายห้อง' : '') + '</i>' +
+              '<button type="button" data-k="' + RIGHT[bb - 1] + '"' + (bb === 1 ? ' class="one"' : '') + '>' + RIGHT[bb - 1] + '</button>';
           }).join('') + '</div>' +
           '<div class="small" style="margin:10px 0 4px">ระดับ (นับจากพื้นขึ้นไป)</div><div class="r3-lv">' + [1, 2, 3, 4].map(function (x) { return '<button type="button" data-l="' + x + '">' + x + '</button>'; }).join('') + '</div>' +
           '<div class="r3-pickout"><b class="mono r3-big" id="r3pCode"></b><div class="muted small" id="r3pWhere"></div></div></div>',
@@ -393,14 +411,14 @@
         onOpen: function (m) {
           var $ = function (s) { return m.el.querySelector(s); };
           function sync() {
-            var c = codeOf(w, b, l);
-            U.$$('.r3-map button', m.el).forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-k') === w + b); });
+            var c = L + l;
+            U.$$('.r3-map button', m.el).forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-k') === L); });
             U.$$('.r3-lv button', m.el).forEach(function (x) { x.setAttribute('aria-pressed', +x.getAttribute('data-l') === l); });
             $('#r3pCode').textContent = c; $('#r3pWhere').textContent = describe(c);
           }
-          $('.r3-map').onclick = function (e) { var x = e.target.closest('button'); if (!x) return; var k = x.getAttribute('data-k'); w = k[0]; b = +k.slice(1); sync(); };
+          $('.r3-map').onclick = function (e) { var x = e.target.closest('button'); if (!x) return; L = x.getAttribute('data-k'); sync(); };
           $('.r3-lv').onclick = function (e) { var x = e.target.closest('button'); if (!x) return; l = +x.getAttribute('data-l'); sync(); };
-          $('#r3pOk').onclick = function () { res = codeOf(w, b, l); m.close(true); };
+          $('#r3pOk').onclick = function () { res = L + l; m.close(true); };
           sync();
         },
         onClose: function () { done(res); }
