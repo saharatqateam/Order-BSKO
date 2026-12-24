@@ -99,7 +99,7 @@
         U.$('#pdEdit', view).onclick = function () { editFlow(p); };
         U.$('#pdDelete', view).onclick = function () { deleteFlow(p); };
         U.$$('[data-lotrename]', view).forEach(function (b) {
-          b.onclick = function () { renameLot(p, (data.lots || [])[+b.getAttribute('data-lotrename')]); };
+          b.onclick = function () { editLot(p, (data.lots || [])[+b.getAttribute('data-lotrename')], true); };
         });
         U.$$('[data-rev]', view).forEach(function (b) {
           b.onclick = function () { App.pages.transactions.reverseFlow(data.history.filter(function (t) { return t.id === b.getAttribute('data-rev'); })[0], load); };
@@ -136,7 +136,7 @@
               '<div class="field"><label for="peStatus">สถานะสินค้า</label><select class="select" id="peStatus"><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option></select></div>' +
               '<div class="field"><label for="peOp">ผู้แก้ไข <span class="req">*</span></label><input class="input" id="peOp" maxlength="100" value="' + U.esc(S.operator()) + '"></div>' +
               '<div class="field" id="peReasonF" hidden><label for="peReason">เหตุผลที่เปลี่ยนรหัส <span class="req">*</span></label><input class="input" id="peReason" maxlength="200" placeholder="เช่น รหัสพิมพ์ผิด / ปรับตามมาตรฐานใหม่"></div>' +
-              '</div><div class="hint" style="margin-top:10px">' + I('shield') + ' Lot No. แก้ได้ที่ปุ่ม ' + I('edit') + ' ในตาราง Stock by Lot · การเปลี่ยนรหัสไม่แก้ไขประวัติเดิม (ระบบจับคู่รหัสเดิม → ใหม่ให้อัตโนมัติ) และรหัสเดิมจะนำกลับมาใช้ไม่ได้ · บันทึกผู้แก้ไขและเวลาใน Audit Log</div>' +
+              '</div><div class="hint" style="margin-top:10px">' + I('shield') + ' Lot No. ชนิด สายพันธุ์ วันที่รับเข้า แก้ได้ที่ปุ่ม ' + I('edit') + ' ในตาราง Stock by Lot · การเปลี่ยนรหัสไม่แก้ไขประวัติเดิม (ระบบจับคู่รหัสเดิม → ใหม่ให้อัตโนมัติ) และรหัสเดิมจะนำกลับมาใช้ไม่ได้ · บันทึกผู้แก้ไขและเวลาใน Audit Log</div>' +
               '<datalist id="peDlUnit">' + Object.keys(units).sort().map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>',
             foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="peSave">' + I('check') + ' บันทึก</button>',
             onOpen: function (m) {
@@ -177,45 +177,6 @@
                   S.load(true).catch(function () {});
                 }).catch(function (e) {
                   busy = false; App.ui.btnBusy($('#peSave'), false);
-                  App.ui.toast(e.message, 'err', 5000);
-                });
-              };
-            }
-          });
-        });
-      }
-
-      /** เปลี่ยน Lot No. — ประวัติเดิมไม่ถูกแก้ไข (Backend จับคู่ Lot เดิม → ใหม่ตอนอ่าน) · Lot เดิมนำกลับมาใช้ไม่ได้ */
-      function renameLot(p, L) {
-        if (!L || !L.lot) return;
-        App.ui.requirePermission('lot.edit', 'กรอก PIN เพื่อเปลี่ยน Lot No.').then(function (ok) {
-          if (!ok || !alive) return;
-          var busy = false;
-          App.ui.modal({
-            title: 'เปลี่ยน Lot No.',
-            subtitle: U.esc(p.company + ' · ' + p.code + ' · Lot ' + L.lot) + ' · คงเหลือ ' + U.num(L.balance) + ' ' + U.esc(p.unit),
-            sticky: true,
-            body: '<div class="field"><label for="lrNew">Lot No. ใหม่ <span class="req">*</span></label><input class="input mono" id="lrNew" maxlength="40" value="' + U.esc(L.lot) + '" autocomplete="off"></div>' +
-              '<div class="field"><label for="lrReason">เหตุผล <span class="req">*</span></label><input class="input" id="lrReason" maxlength="200" placeholder="เช่น พิมพ์ Lot ผิด"></div>' +
-              '<div class="field"><label for="lrOp">ผู้แก้ไข <span class="req">*</span></label><input class="input" id="lrOp" maxlength="100" value="' + U.esc(S.operator()) + '"></div>' +
-              '<div class="hint">' + I('shield') + ' ยอดคงเหลือ ข้อมูล Lot และประวัติจะย้ายไปอยู่ใต้ Lot ใหม่ · แถวประวัติเดิมไม่ถูกแก้ไข (แสดง "เดิม …" กำกับ) · Lot เดิมนำกลับมาใช้ไม่ได้</div>',
-            foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="lrSave">' + I('check') + ' เปลี่ยน Lot No.</button>',
-            onOpen: function (m) {
-              var $ = function (s) { return m.el.querySelector(s); };
-              $('#lrSave').onclick = function () {
-                if (busy) return;
-                var nl = $('#lrNew').value.trim(), reason = $('#lrReason').value.trim(), op = $('#lrOp').value.trim();
-                if (!nl || nl === L.lot) { $('#lrNew').focus(); return App.ui.toast('กรุณาระบุ Lot No. ใหม่', 'warn'); }
-                if (!reason) { $('#lrReason').focus(); return App.ui.toast('กรุณาระบุเหตุผล', 'warn'); }
-                if (!op) { $('#lrOp').focus(); return App.ui.toast('กรุณาระบุชื่อผู้แก้ไข', 'warn'); }
-                S.operator(op);
-                busy = true; App.ui.btnBusy($('#lrSave'), true, 'กำลังบันทึก…');
-                App.api.call('renameLot', { token: S.token(), operator: op, company: p.company, code: p.code, lot: L.lot, newLot: nl, reason: reason }).then(function () {
-                  App.ui.toast('เปลี่ยน Lot ' + L.lot + ' → ' + nl + ' แล้ว', 'ok', 4000);
-                  m.close(true);
-                  load();
-                }).catch(function (e) {
-                  busy = false; App.ui.btnBusy($('#lrSave'), false);
                   App.ui.toast(e.message, 'err', 5000);
                 });
               };
@@ -285,8 +246,13 @@
         return a.length ? '<span class="lq-row">' + a.join('') + '</span>' : '';
       }
 
-      /** แก้ไขข้อมูลประจำ Lot (ไม่กระทบยอดสต๊อกหรือประวัติรายการ) */
-      function editLot(p, L) {
+      /**
+       * แก้ไข Lot (Staff / Admin · PIN) — Lot No. · ชนิด · สายพันธุ์ · วันที่รับเข้า · ข้อมูลประจำ Lot
+       * - ไม่แก้ไขแถวประวัติเดิม: เปลี่ยน Lot No. บันทึกใน Code_Changes (จับคู่ Lot เดิม → ใหม่ตอนอ่าน · Lot เดิมนำกลับมาใช้ไม่ได้ · ต้องระบุเหตุผล)
+       *   ชนิด / สายพันธุ์ / วันที่รับเข้า เก็บเป็นค่าแก้ไขในทะเบียน Lot (ล้างช่อง = กลับไปใช้ค่าจากประวัติรับเข้า)
+       * - ไม่กระทบยอดสต๊อก · บันทึกผู้แก้ไขและเวลาใน Audit Log
+       */
+      function editLot(p, L, focusLot) {
         if (!L || !L.lot) return;
         App.ui.requirePermission('lot.edit', 'กรอก PIN เพื่อแก้ไขข้อมูล Lot').then(function (ok) {
           if (!ok || !alive) return;
@@ -295,11 +261,19 @@
           var meta = (S.snapshot && S.snapshot.lotMeta) || {};
           var fld = function (id, label, inner, cls) { return '<div class="field' + (cls ? ' ' + cls : '') + '"><label for="' + id + '">' + label + '</label>' + inner + '</div>'; };
           var pct = function (id, val) { return '<input class="input num" id="' + id + '" inputmode="decimal" maxlength="6" placeholder="0–100" value="' + v(val) + '">'; };
+          var orig = function (k, val, fmt) { return (L.edited || []).indexOf(k) >= 0 ? '<div class="muted small" style="margin-top:3px">จากประวัติรับเข้า: ' + U.esc(fmt ? fmt(val) : val || '–') + '</div>' : ''; };
+          var dl = function (id, list) { return '<datalist id="' + id + '">' + (list || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>'; };
           App.ui.modal({
-            title: 'ข้อมูล Lot ' + L.lot,
-            subtitle: U.esc(p.company + ' · ' + p.code + ' · ' + p.name) + '<br>' + U.esc([L.crop, L.variety].filter(Boolean).join(' · ')) + (L.receivedDate ? ' · รับเข้า ' + U.date(L.receivedDate) : '') + ' · คงเหลือ ' + U.num(L.balance) + ' ' + U.esc(p.unit),
+            title: 'แก้ไข Lot ' + L.lot,
+            subtitle: U.esc(p.company + ' · ' + p.code + ' · ' + p.name) + ' · คงเหลือ ' + U.num(L.balance) + ' ' + U.esc(p.unit),
             wide: true, sticky: true,
             body: '<div class="form-grid c3">' +
+              fld('leLot', 'Lot No. <span class="req">*</span>', '<input class="input mono" id="leLot" maxlength="40" value="' + v(L.lot) + '" autocomplete="off">') +
+              fld('leCrop', 'ชนิด', '<input class="input" id="leCrop" list="leDlCrop" maxlength="80" value="' + v(L.crop) + '">' + orig('crop', L.origCrop)) +
+              fld('leVariety', 'สายพันธุ์', '<input class="input" id="leVariety" list="leDlVar" maxlength="120" value="' + v(L.variety) + '">' + orig('variety', L.origVariety)) +
+              fld('leRcv', 'วันที่รับเข้า', '<input class="input" id="leRcv" type="date" min="2000-01-01" max="' + U.ymd() + '" value="' + v(L.receivedDate) + '">' + orig('receivedDate', L.origReceivedDate, function (d) { return d ? U.date(d) : '–'; })) +
+              '<div class="field full" id="leReasonF" hidden><label for="leReason">เหตุผลที่เปลี่ยน Lot No. <span class="req">*</span></label><input class="input" id="leReason" maxlength="200" placeholder="เช่น พิมพ์ Lot ผิด"></div>' +
+              '</div><div class="section-title" style="margin:14px 0 6px">ข้อมูลประจำ Lot</div><div class="form-grid c3">' +
               fld('leExp', 'วันหมดอายุ / ตรวจซ้ำ', '<input class="input" id="leExp" type="date" min="2000-01-01" value="' + v(L.expiry) + '">') +
               fld('leGerm', bio ? 'ความมีชีวิต (Viability) %' : 'ความงอก %', pct('leGerm', L.germination)) +
               fld('lePurity', 'ความบริสุทธิ์ %', pct('lePurity', L.purity)) +
@@ -308,36 +282,68 @@
               fld('leLoc', 'ที่เก็บ (คลัง / ชั้น)', '<input class="input" id="leLoc" list="leDlLoc" maxlength="80" value="' + v(L.location) + '">') +
               fld('leProdDate', 'วันที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdDate" type="date" min="1990-01-01" max="' + U.ymd() + '" value="' + v(L.prodDate) + '">') +
               fld('leProdPlace', 'สถานที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdPlace" maxlength="120" value="' + v(L.prodPlace) + '">') +
+              fld('leOp', 'ผู้แก้ไข <span class="req">*</span>', '<input class="input" id="leOp" maxlength="100" value="' + U.esc(S.operator()) + '">') +
               fld('leNote', 'หมายเหตุ Lot', '<input class="input" id="leNote" maxlength="500" value="' + v(L.note) + '">', 'full') +
-              '</div><div class="hint" style="margin-top:10px">' + I('shield') + ' แก้ไขเฉพาะข้อมูลประจำ Lot — ไม่กระทบยอดสต๊อกหรือประวัติรายการ · บันทึกผู้แก้ไขและเวลาใน Audit Log</div>' +
-              '<datalist id="leDlSup">' + (meta.suppliers || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>' +
-              '<datalist id="leDlLoc">' + (meta.locations || []).map(function (x) { return '<option value="' + U.esc(x) + '">'; }).join('') + '</datalist>',
-            foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="leSave">' + I('check') + ' บันทึกข้อมูล Lot</button>',
+              '</div><div class="hint" style="margin-top:10px">' + I('shield') + ' ไม่กระทบยอดสต๊อก และไม่แก้ไขแถวประวัติเดิม — ชนิด / สายพันธุ์ / วันที่รับเข้า ที่แก้จะแสดงแทนค่าจากประวัติ (ล้างช่องเพื่อกลับไปใช้ค่าเดิม) · เปลี่ยน Lot No. แล้วประวัติจะแสดง "เดิม …" กำกับ และ Lot เดิมนำกลับมาใช้ไม่ได้ · บันทึกผู้แก้ไขและเวลาใน Audit Log</div>' +
+              dl('leDlCrop', meta.crops) + dl('leDlVar', meta.varieties) + dl('leDlSup', meta.suppliers) + dl('leDlLoc', meta.locations),
+            foot: '<button class="btn" data-close>ยกเลิก</button><button class="btn primary" id="leSave">' + I('check') + ' บันทึก</button>',
             onOpen: function (m) {
               var $ = function (s) { return m.el.querySelector(s); };
+              var lotChanged = function () { var nl = $('#leLot').value.trim(); return !!nl && nl !== L.lot; };
+              $('#leLot').oninput = function () { $('#leReasonF').hidden = !lotChanged(); };
+              if (focusLot) setTimeout(function () { $('#leLot').focus(); $('#leLot').select(); }, 50);
               $('#leSave').onclick = function () {
                 if (busy) return;
+                var nl = $('#leLot').value.trim(), reason = $('#leReason').value.trim(), op = $('#leOp').value.trim();
                 var info = {
                   expiry: $('#leExp').value.trim(), germination: $('#leGerm').value.trim(), purity: $('#lePurity').value.trim(), moisture: $('#leMoist').value.trim(),
                   supplier: $('#leSupplier').value.trim(), location: $('#leLoc').value.trim(), note: $('#leNote').value.trim(),
                   prodDate: $('#leProdDate').value.trim(), prodPlace: $('#leProdPlace').value.trim()
                 };
+                if (!nl) { $('#leLot').focus(); return App.ui.toast('กรุณาระบุ Lot No.', 'warn'); }
+                if (lotChanged() && !reason) { $('#leReason').focus(); return App.ui.toast('กรุณาระบุเหตุผลที่เปลี่ยน Lot No.', 'warn'); }
+                if (!op) { $('#leOp').focus(); return App.ui.toast('กรุณาระบุชื่อผู้แก้ไข', 'warn'); }
                 if (p.company === 'PAR' && (!info.prodDate || !info.prodPlace)) return App.ui.toast('Lot พ่อแม่พันธุ์ต้องระบุวันที่ผลิตและสถานที่ผลิต', 'warn');
                 var bad = ['germination', 'purity', 'moisture'].filter(function (k) { var n = Number(info[k]); return info[k] !== '' && !(n >= 0 && n <= 100); })[0];
                 if (bad) return App.ui.toast('เปอร์เซ็นต์ต้องอยู่ระหว่าง 0–100', 'warn');
+                var rcv = $('#leRcv').value.trim();
+                if (rcv && rcv > U.ymd()) return App.ui.toast('วันที่รับเข้าต้องไม่เป็นวันในอนาคต', 'warn');
+                S.operator(op);
                 busy = true; App.ui.btnBusy($('#leSave'), true, 'กำลังบันทึก…');
-                App.api.call('updateLot', { token: S.token(), company: p.company, code: p.code, lot: L.lot, info: info, operator: S.operator() }).then(function () {
-                  App.ui.toast('บันทึกข้อมูล Lot ' + L.lot + ' แล้ว', 'ok');
+                // เปลี่ยน Lot No. ก่อน (ถ้าไม่ผ่าน จะยังไม่มีอะไรถูกบันทึก) แล้วบันทึกข้อมูลอื่นที่ Lot ใหม่
+                var step = lotChanged()
+                  ? App.api.call('renameLot', { token: S.token(), operator: op, company: p.company, code: p.code, lot: L.lot, newLot: nl, reason: reason })
+                  : Promise.resolve(null);
+                step.then(function (r) {
+                  var lot = r ? (r.lot || nl) : L.lot;
+                  return App.api.call('updateLot', {
+                    token: S.token(), company: p.company, code: p.code, lot: lot, info: info, operator: op,
+                    crop: $('#leCrop').value.trim(), variety: $('#leVariety').value.trim(), receivedDate: rcv
+                  }).then(function () { return lot; }, function (e) {
+                    if (r) { e.message = 'เปลี่ยน Lot No. เป็น ' + lot + ' แล้ว แต่บันทึกข้อมูลอื่นไม่สำเร็จ: ' + e.message; }
+                    throw e;
+                  });
+                }).then(function (lot) {
+                  App.ui.toast('บันทึก Lot ' + lot + ' แล้ว' + (lot !== L.lot ? ' (เดิม ' + L.lot + ')' : ''), 'ok', 4000);
                   m.close(true);
                   load();
                 }).catch(function (e) {
                   busy = false; App.ui.btnBusy($('#leSave'), false);
-                  App.ui.toast(e.message, 'err', 5000);
+                  App.ui.toast(e.message, 'err', 6000);
+                  if (/Lot No\. เป็น .* แล้ว/.test(e.message)) { m.close(true); load(); }
                 });
               };
             }
           });
         });
+      }
+
+      /** ป้ายกำกับค่าที่แก้ไขแล้ว (ค่าเดิมจากประวัติรับเข้าแสดงใน tooltip) */
+      function edMark(L, keys) {
+        var e = (L.edited || []).filter(function (k) { return keys.indexOf(k) >= 0; });
+        if (!e.length) return '';
+        var was = e.map(function (k) { return k === 'receivedDate' ? (L.origReceivedDate ? U.date(L.origReceivedDate) : '–') : (k === 'crop' ? L.origCrop : L.origVariety) || '–'; }).join(' · ');
+        return ' <span class="muted small" title="ค่าจากประวัติรับเข้า: ' + U.esc(was) + '">(แก้ไขแล้ว)</span>';
       }
 
       function lotsSection(p, lots) {
@@ -348,13 +354,13 @@
             live.map(function (L) {
               var ix = lots.indexOf(L);
               return '<tr><td data-m="title">' + U.lotLabel(L, true) + '</td>' +
-                '<td data-m="meta">' + U.esc([L.crop, L.variety].filter(Boolean).join(' · ') || '–') + '</td>' +
-                '<td data-m="meta" class="nowrap">' + (L.receivedDate ? 'รับเข้า ' + U.date(L.receivedDate) : '–') + '</td>' +
+                '<td data-m="meta">' + U.esc([L.crop, L.variety].filter(Boolean).join(' · ') || '–') + edMark(L, ['crop', 'variety']) + '</td>' +
+                '<td data-m="meta" class="nowrap">' + (L.receivedDate ? 'รับเข้า ' + U.date(L.receivedDate) : '–') + edMark(L, ['receivedDate']) + '</td>' +
                 '<td data-m="meta">' + (qualityHtml(p, L) || '<span class="muted">–</span>') + '</td>' +
                 '<td data-m="hide" class="r num">' + U.num(L.opening + L.inQty) + '</td><td data-m="hide" class="r num">' + U.num(L.outQty) + '</td>' +
                 '<td data-m="right" class="r num">' + U.qtyUnit(L.balance, p.unit) + '</td>' +
-                '<td data-m="acts" class="r nowrap">' + (L.lot ? '<button class="btn sm" data-lotedit="' + ix + '" title="แก้ไขข้อมูล Lot">' + I('tag') + ' ข้อมูล Lot</button> ' +
-                  '<button class="btn sm ghost" data-lotrename="' + ix + '" title="เปลี่ยน Lot No. (ประวัติเดิมไม่ถูกแก้ไข)">' + I('edit') + '</button> ' : '') +
+                '<td data-m="acts" class="r nowrap">' + (L.lot ? '<button class="btn sm" data-lotedit="' + ix + '" title="แก้ไข Lot No. ชนิด สายพันธุ์ วันที่รับเข้า และข้อมูล Lot">' + I('tag') + ' ข้อมูล Lot</button> ' +
+                  '<button class="btn sm ghost" data-lotrename="' + ix + '" title="แก้ไข Lot (Lot No. ชนิด สายพันธุ์ วันที่รับเข้า)">' + I('edit') + '</button> ' : '') +
                 (L.balance > 0 ? '<a class="btn sm" href="#/stock-out?company=' + p.company + '&code=' + encodeURIComponent(p.code) + '&lot=' + encodeURIComponent(L.lot) + '">' + I('out') + ' ตัด</a>' : '') + '</td></tr>';
             }).join('') + '</tbody></table></div>'
             : App.ui.empty('ยังไม่มี Lot คงเหลือ', 'รับสินค้าเข้าพร้อมระบุ Lot No. เพื่อติดตามสต๊อกแยกตาม Lot', 'layers')) + '</div>';
