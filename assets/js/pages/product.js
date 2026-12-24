@@ -279,7 +279,7 @@
               fld('lePurity', 'ความบริสุทธิ์ %', pct('lePurity', L.purity)) +
               fld('leMoist', 'ความชื้น %', pct('leMoist', L.moisture)) +
               fld('leSupplier', 'ผู้ผลิต / แหล่งที่มา', '<input class="input" id="leSupplier" list="leDlSup" maxlength="120" value="' + v(L.supplier) + '">') +
-              fld('leLoc', 'ที่เก็บ (รหัสชั้น / คลัง)', App.room3d.locInput('leLoc', L.location, 'leDlLoc'), 'full') +
+              fld('leLoc', 'ที่เก็บ (รหัสชั้น / คลัง)', App.room3d.locInput('leLoc', L.location, 'leDlLoc', '', L.pack), 'full') +
               fld('leProdDate', 'วันที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdDate" type="date" min="1990-01-01" max="' + U.ymd() + '" value="' + v(L.prodDate) + '">') +
               fld('leProdPlace', 'สถานที่ผลิต' + (p.company === 'PAR' ? ' <span class="req">*</span>' : ''), '<input class="input" id="leProdPlace" maxlength="120" value="' + v(L.prodPlace) + '">') +
               fld('leOp', 'ผู้แก้ไข <span class="req">*</span>', '<input class="input" id="leOp" maxlength="100" value="' + U.esc(S.operator()) + '">') +
@@ -297,7 +297,7 @@
                 var nl = $('#leLot').value.trim(), reason = $('#leReason').value.trim(), op = $('#leOp').value.trim();
                 var info = {
                   expiry: $('#leExp').value.trim(), germination: $('#leGerm').value.trim(), purity: $('#lePurity').value.trim(), moisture: $('#leMoist').value.trim(),
-                  supplier: $('#leSupplier').value.trim(), location: $('#leLoc').value.trim(), note: $('#leNote').value.trim(),
+                  supplier: $('#leSupplier').value.trim(), location: $('#leLoc').value.trim(), pack: $('#leLocPack').value, note: $('#leNote').value.trim(),
                   prodDate: $('#leProdDate').value.trim(), prodPlace: $('#leProdPlace').value.trim()
                 };
                 if (!nl) { $('#leLot').focus(); return App.ui.toast('กรุณาระบุ Lot No.', 'warn'); }

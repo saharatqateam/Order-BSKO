@@ -109,8 +109,15 @@
       M.white = std('#f5f6f6', .4); M.alu = std('#c9cecf', .35, .6); M.steel = std('#d5d8da', .2, .9); M.black = std('#17191b', .6);
       M.lamp = new T.MeshBasicMaterial({ color: '#ffffff' }); M.out = std('#9da5a3', .9);
       M.box = std('#c79a5b', .78, 0, { map: canvasTex(128, 128, function (g) { g.fillStyle = '#c99c5d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#b5874a'; g.fillRect(0, 58, 128, 12); g.fillStyle = '#00000010'; for (var i = 0; i < 400; i++) g.fillRect(Math.random() * 128, Math.random() * 128, 2, 1); }) });
-      // กระสอบสาน: ลายตารางถี่ + แถบพิมพ์กลางกระสอบ
-      M.sack = std('#ffffff', .92, 0, { map: canvasTex(128, 128, function (g) { g.fillStyle = '#efe9d8'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#00000014'; for (var i = 0; i < 128; i += 4) { g.fillRect(i, 0, 1, 128); g.fillRect(0, i, 128, 1); } g.fillStyle = '#3d6b4f55'; g.fillRect(0, 50, 128, 28); }) });
+      // กระสอบพลาสติกสาน วางนอน: ลายสานสีขาว · หน้าบนมีแถบพิมพ์สีน้ำเงินและวงกลมบอกน้ำหนัก (ไม่มีชื่อแบรนด์)
+      var weave = function (g, w, h) { g.fillStyle = '#f3f3ef'; g.fillRect(0, 0, w, h); g.fillStyle = '#0000000d'; for (var i = 0; i < Math.max(w, h); i += 3) { g.fillRect(i, 0, 1, h); g.fillRect(0, i, w, 1); } };
+      M.sack = std('#ffffff', .88, 0, { map: canvasTex(64, 64, function (g) { weave(g, 64, 64); }) });
+      M.sackTop = std('#ffffff', .85, 0, { map: canvasTex(128, 256, function (g) {
+        weave(g, 128, 256);
+        g.fillStyle = '#1d4fa8'; g.fillRect(30, 110, 68, 10); g.fillRect(22, 128, 84, 16); g.fillRect(36, 152, 56, 6);
+        g.beginPath(); g.arc(94, 44, 20, 0, 7); g.fill();
+        g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = 'bold 15px sans-serif'; g.fillText('50', 94, 46); g.font = 'bold 7px sans-serif'; g.fillText('KG.', 94, 56);
+      }) });
     }
 
     function build() {
@@ -241,17 +248,24 @@
 
     /* ---------- กล่อง / กระสอบสินค้า ---------- */
     var boxGeo = null, sackGeo = null;
-    function clearBoxes() { boxes.forEach(function (b) { root.remove(b.mesh); b.mesh.material.dispose(); }); boxes = []; }
-    /** กระสอบ: ทรงหมอนโค้งมน (ทรงกลมดัดให้เหลี่ยมขึ้น) */
+    function clearBoxes() { boxes.forEach(function (b) { root.remove(b.mesh); [].concat(b.mesh.material).forEach(function (m) { m.dispose(); }); }); boxes = []; }
+    /** กระสอบวางนอน: ก้นแบนติดชั้น หน้าบนพองตรงกลาง ขอบตะเข็บบาง ปลายสองด้านจีบเล็กน้อย (แกนยาว = แนวชั้น แกน z) */
     function makeSackGeo() {
-      var s = new T.SphereGeometry(.5, 24, 16), p = s.attributes.position;
+      var s = new T.BoxGeometry(1, 1, 1, 10, 2, 20), p = s.attributes.position;
       for (var i = 0; i < p.count; i++) {
-        var v = [p.getX(i), p.getY(i), p.getZ(i)].map(function (c) { return (c < 0 ? -1 : 1) * .5 * Math.pow(Math.abs(c * 2), .55); });
-        p.setXYZ(i, v[0], v[1], v[2]);
+        var x = p.getX(i), y = p.getY(i), z = p.getZ(i), ex = Math.pow(2 * Math.abs(x), 3), ez = Math.pow(2 * Math.abs(z), 4);
+        var f = Math.sqrt(Math.max(0, (1 - ex) * (1 - ez)));
+        p.setXYZ(i, x * (1 - .1 * ez), y < 0 ? -.5 + (y + .5) * .2 : -.4 + (y + .4) * (.12 + .88 * f), z);
       }
       s.computeVertexNormals(); return s;
     }
-    function isSack(it) { return /กระสอบ|กส\.|ถุง|sack|bag|kg|กก\./i.test(String(it.unit || '')) || /กระสอบ|sack/i.test(String(it.name || '')); }
+    /** กล่อง / กระสอบ ตามที่เลือกไว้ใน Lot (BOX / SACK) · ยังไม่ได้เลือก = กล่อง */
+    function isSack(it) { return String(it.pack || '').toUpperCase() === 'SACK'; }
+    function tintOf(it, sack) { return opts.color ? new T.Color(opts.color(it.company)).lerp(new T.Color('#ffffff'), sack ? .86 : .55) : null; }
+    function matOf(it, sack) {
+      var t = tintOf(it, sack), c = function (x) { x = x.clone(); if (t) x.color = t; return x; };
+      return sack ? [M.sack, M.sack, M.sackTop, M.sack, M.sack, M.sack].map(c) : c(M.box);
+    }
     function placeBoxes() {
       if (!root) return;
       clearBoxes();
@@ -275,11 +289,11 @@
         list.forEach(function (it, i) {
           var ri = i % nr, per = Math.min(6, cnt[ri]), slot = L / per, w = slot - .012;
           var at = bayAt(rows[ri], q.b), j = Math.floor(i / nr), k = j % per, stack = Math.floor(j / per), sack = isSack(it);
-          var mat = (sack ? M.sack : M.box).clone(); if (opts.color) mat.color = new T.Color(opts.color(it.company)).lerp(new T.Color('#ffffff'), sack ? .72 : .55);
-          var m = new T.Mesh(sack ? (sackGeo = sackGeo || makeSackGeo()) : boxGeo, mat);
-          var hh = sack ? h * .82 : Math.max(.12, h * (.86 + ((i * 37) % 15) / 100));
+          var m = new T.Mesh(sack ? (sackGeo = sackGeo || makeSackGeo()) : boxGeo, matOf(it, sack));
+          // กระสอบวางนอนแบน (หนาราว 15 ซม.) ซ้อนเป็นตั้ง · กล่องสูงตามที่ว่างของชั้น
+          var hh = sack ? Math.min(.16, h * .9) : Math.max(.12, h * (.86 + ((i * 37) % 15) / 100)), step = sack ? hh * .9 : h;
           m.scale.set(dep, hh, w + (sack ? .01 : 0));
-          m.position.set(at.x, y0 + stack * h + hh / 2, at.z + L / 2 - slot * (k + .5));
+          m.position.set(at.x, y0 + stack * step + hh / 2, at.z + L / 2 - slot * (k + .5));
           m.castShadow = m.receiveShadow = true; m.userData.item = it;
           root.add(m); boxes.push({ mesh: m, item: it, code: code });
         });
@@ -292,7 +306,7 @@
       if (!q) { hl.visible = false; need = true; return; }
       var at = bayCenter(q.L), Y = levels(), y0 = Y[q.l - 1] + .06, y1 = q.l < 4 ? Y[q.l] - .06 : y0 + .45;
       hl.position.set(at.x, (y0 + y1) / 2, at.z); hl.scale.set(P.dep * at.n - .02, y1 - y0, P.bay - .08); hl.visible = true;
-      boxes.forEach(function (b) { b.mesh.material.emissive.set(sel && b.item === sel ? '#ff9800' : '#000000'); b.mesh.material.emissiveIntensity = .55; });
+      boxes.forEach(function (b) { [].concat(b.mesh.material).forEach(function (m) { m.emissive.set(sel && b.item === sel ? '#ff9800' : '#000000'); m.emissiveIntensity = .55; }); });
       need = true;
     }
 
@@ -418,12 +432,31 @@
 
   /* ---------- ช่องกรอกที่เก็บ + ปุ่มเลือกชั้นจากผังห้อง (ใช้ในหน้ารับเข้า / แก้ไข Lot) ---------- */
   /** HTML ช่องกรอก: พิมพ์ที่เก็บอื่นได้ตามเดิม · ปุ่ม "เลือกชั้น" เปิดผังห้องเก็บเมล็ด */
-  function locInput(id, value, list, placeholder) {
+  function locInput(id, value, list, placeholder, pack) {
+    pack = String(pack || '').toUpperCase();
     return '<div class="r3-locin"><input class="input" id="' + id + '" data-shelf' + (list ? ' list="' + list + '"' : '') + ' maxlength="80" autocomplete="off" placeholder="' +
       U.esc(placeholder || 'รหัสชั้น เช่น C2 หรือพิมพ์ที่เก็บอื่น') + '" value="' + U.esc(value || '') + '">' +
       '<button type="button" class="btn" data-shelfpick="' + id + '" title="เลือกชั้นจากผังห้องเก็บรักษาเมล็ด">' + App.icon('layers') + '<span> เลือกชั้น</span></button></div>' +
+      // ลักษณะที่วางบนชั้น (ใช้วาดในห้อง 3D) · ค่าเก็บใน hidden input id + 'Pack'
+      '<div class="r3-pack" role="radiogroup" aria-label="ลักษณะที่วางบนชั้น"><span class="muted small">วางเป็น</span>' +
+      [['BOX', 'กล่อง'], ['SACK', 'กระสอบ']].map(function (o) {
+        return '<button type="button" role="radio" data-pack="' + o[0] + '" data-packfor="' + id + 'Pack" aria-checked="' + (pack === o[0]) + '">' + o[1] + '</button>';
+      }).join('') + '<input type="hidden" id="' + id + 'Pack" value="' + (pack === 'BOX' || pack === 'SACK' ? pack : '') + '"></div>' +
       '<div class="r3-lochint muted small" data-shelfhint="' + id + '">' + U.esc(describe(value)) + '</div>';
   }
+  /** ตั้งปุ่ม กล่อง / กระสอบ ให้ตรงกับค่าใน hidden input (ใช้หลังเติมค่าฟอร์มคืน) */
+  function syncPack(scope) {
+    U.$$('[data-packfor]', scope || document).forEach(function (b) {
+      var h = document.getElementById(b.getAttribute('data-packfor'));
+      b.setAttribute('aria-checked', !!h && h.value === b.getAttribute('data-pack'));
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-packfor]'); if (!b) return;
+    var h = document.getElementById(b.getAttribute('data-packfor')); if (!h) return;
+    h.value = b.getAttribute('aria-checked') === 'true' ? '' : b.getAttribute('data-pack');   // กดซ้ำ = ยกเลิกการเลือก
+    syncPack(b.parentNode);
+  });
   /** ผังห้อง (มองจากด้านบน ประตูอยู่ล่าง) → เลือกช่อง (อักษร) และระดับ · คืนรหัสชั้น เช่น C2 หรือ null */
   function pickShelf(current) {
     var q = parse(current), L = q ? q.L : 'A', l = q ? q.l : 1;
@@ -475,5 +508,5 @@
     hint(t);
   });
 
-  App.room3d = { load: loadThree, mount: mount, codes: CODES, norm: norm, describe: describe, locInput: locInput, pickShelf: pickShelf };
+  App.room3d = { load: loadThree, mount: mount, codes: CODES, norm: norm, describe: describe, locInput: locInput, syncPack: syncPack, pickShelf: pickShelf };
 })(window.App);

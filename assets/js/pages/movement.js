@@ -7,10 +7,10 @@
   'use strict';
   var U = App.util, I = App.icon, S = App.store;
 
-  var LINE_FIELDS = ['mvCrop', 'mvVariety', 'mvLot', 'mvQty', 'mvLotFind', 'mvExp', 'mvGerm', 'mvPurity', 'mvMoist', 'mvSupplier', 'mvLoc', 'mvProdDate', 'mvProdPlace'];
+  var LINE_FIELDS = ['mvCrop', 'mvVariety', 'mvLot', 'mvQty', 'mvLotFind', 'mvExp', 'mvGerm', 'mvPurity', 'mvMoist', 'mvSupplier', 'mvLoc', 'mvLocPack', 'mvProdDate', 'mvProdPlace'];
   var HEAD_FIELDS = ['mvDate', 'mvDoc', 'mvDocNo', 'mvPartner', 'mvOp', 'mvSales', 'mvRemark'];
   var FIELDS = LINE_FIELDS.concat(HEAD_FIELDS);
-  var QFIELDS = { mvExp: 'expiry', mvGerm: 'germination', mvPurity: 'purity', mvMoist: 'moisture', mvSupplier: 'supplier', mvLoc: 'location', mvProdDate: 'prodDate', mvProdPlace: 'prodPlace' };
+  var QFIELDS = { mvExp: 'expiry', mvGerm: 'germination', mvPurity: 'purity', mvMoist: 'moisture', mvSupplier: 'supplier', mvLoc: 'location', mvLocPack: 'pack', mvProdDate: 'prodDate', mvProdPlace: 'prodPlace' };
   var PARENT_CO = 'PAR';   // สต๊อกเมล็ดพ่อแม่พันธุ์: บังคับ สายพันธุ์ Lot วันที่ผลิต สถานที่ผลิต
   var MAX_LINES = 60;
   function qLabels(p) {
@@ -95,7 +95,7 @@
 
         /* keep typed values across re-renders */
         function save() { FIELDS.forEach(function (id) { var el = U.$('#' + id, view); if (el) st.keep[id] = el.value; }); }
-        function restore() { FIELDS.forEach(function (id) { var el = U.$('#' + id, view); if (el && st.keep[id] != null) el.value = st.keep[id]; }); }
+        function restore() { FIELDS.forEach(function (id) { var el = U.$('#' + id, view); if (el && st.keep[id] != null) el.value = st.keep[id]; }); if (App.room3d) App.room3d.syncPack(view); }
 
         function field(id, label, req, inner, cls, hint) {
           return '<div class="field' + (cls ? ' ' + cls : '') + '"><label for="' + id + '">' + label + (req ? ' <span class="req">*</span>' : '') + '</label>' + inner +

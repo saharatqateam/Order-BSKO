@@ -82,6 +82,8 @@ function validateLotInfo_(raw) {
   if (str_(raw.supplier)) out.supplier = safeText_(raw.supplier, 120);
   if (str_(raw.location)) out.location = shelfCode_(raw.location) || safeText_(raw.location, 80);   // รหัสชั้นห้องเก็บเมล็ด → รูปแบบมาตรฐาน เช่น C2
   if (str_(raw.note)) out.note = safeText_(raw.note, 500);
+  var pk = str_(raw.pack).toUpperCase();
+  if (pk) { if (pk !== 'BOX' && pk !== 'SACK') throw appError_('BAD_REQUEST', 'ลักษณะการวางต้องเป็นกล่องหรือกระสอบ'); out.pack = pk; }
   var pd = str_(raw.prodDate);
   if (pd) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(pd) || isNaN(new Date(pd + 'T00:00:00Z').getTime()) || pd < '1990-01-01') throw appError_('BAD_REQUEST', 'วันที่ผลิตไม่ถูกต้อง');
@@ -139,7 +141,7 @@ function ensureProductCols_(sh) {
 }
 
 var LOT_INFO_COL_ = { expiry: 7, germination: 8, purity: 9, moisture: 10, supplier: 11, location: 12, note: 13, prodDate: 17, prodPlace: 18,
-  editCrop: 19, editVariety: 20, editReceived: 21 };
+  editCrop: 19, editVariety: 20, editReceived: 21, pack: 22 };
 
 /** ชีต Lots เดิมมี 16 คอลัมน์ → เพิ่มคอลัมน์ วันที่ผลิต / สถานที่ผลิต ให้อัตโนมัติ (ไม่แตะข้อมูลเดิม) */
 var LOT_COLS_OK_ = false;
@@ -159,7 +161,7 @@ function ensureLotCols_(sh) {
 function upsertLotInfo_(company, code, lot, base, info, by, fillBlankOnly) {
   if (!lot) return null;
   var sh = sheet_(CONFIG.SHEETS.LOTS);
-  if ('prodDate' in info || 'prodPlace' in info || 'editCrop' in info || 'editVariety' in info || 'editReceived' in info) ensureLotCols_(sh);
+  if ('prodDate' in info || 'prodPlace' in info || 'editCrop' in info || 'editVariety' in info || 'editReceived' in info || 'pack' in info) ensureLotCols_(sh);
   var rows = readRows_(CONFIG.SHEETS.LOTS), found = null;
   for (var i = 0; i < rows.length; i++) {
     if (str_(rows[i][0]).toUpperCase() === company && normCode_(rows[i][1]) === code && lotKey_(rows[i][2]) === lotKey_(lot)) { found = lotInfoFromRow_(rows[i], i); break; }
@@ -169,13 +171,14 @@ function upsertLotInfo_(company, code, lot, base, info, by, fillBlankOnly) {
     var r = [company, code, lot, base.crop || '', base.variety || '', base.receivedDate || '',
       info.expiry || '', info.germination != null ? info.germination : '', info.purity != null ? info.purity : '',
       info.moisture != null ? info.moisture : '', info.supplier || '', info.location || '', info.note || '', now, now, safeText_(by, 100)];
-    var edits = info.editCrop || info.editVariety || info.editReceived;
-    if (info.prodDate || info.prodPlace || edits) r.push(info.prodDate || '', info.prodPlace || '');
-    if (edits) r.push(info.editCrop || '', info.editVariety || '', info.editReceived || '');
+    // คอลัมน์ 17–22 (วันที่ผลิต … ลักษณะการวาง) เติมเท่าที่มีค่า ตัดช่องว่างท้ายแถวออก
+    var extra = [info.prodDate || '', info.prodPlace || '', info.editCrop || '', info.editVariety || '', info.editReceived || '', info.pack || ''];
+    while (extra.length && extra[extra.length - 1] === '') extra.pop();
+    r = r.concat(extra);
     var at = sh.getLastRow() + 1;
     sh.getRange(at, 1, 1, 7).setNumberFormat('@');
     if (r.length > 16) sh.getRange(at, 17).setNumberFormat('@');
-    if (r.length > 18) sh.getRange(at, 19, 1, 3).setNumberFormat('@');
+    if (r.length > 18) sh.getRange(at, 19, 1, Math.min(3, r.length - 18)).setNumberFormat('@');
     sh.getRange(at, 1, 1, r.length).setValues([r]);
     return { created: true };
   }

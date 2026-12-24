@@ -272,7 +272,7 @@
       } else drawCharts(chartData);
       var stock = { low: low.length, out: out.length };
       var stopMods = mods(view, co, stock);
-      var stopCal = App.calendar ? App.calendar.mount(U.$('#dbCal', view), co) : function () {};
+      var stopCal = App.calendar ? App.calendar.mount(U.$('#dbCal', view), 'ALL') : function () {};   // ปฏิทินรวมทุกบริษัทเสมอ (ไม่กรองตามบริษัทที่เลือก)
       var stopRoom = roomSection(U.$('#dbRoom', view), (d.shelf || []).filter(function (x) { return co === 'ALL' || x.company === co; }), coLabel);
       return function () { if (io) { io.disconnect(); io = null; } destroyCharts(); stopMods(); stopCal(); stopRoom(); };
     }

@@ -3349,3 +3349,8 @@ button.dp-acct-done:hover { background: #D1FAE5; }
 .r3-map button { font-size: 20px; font-weight: 700; }
 /* มือถือ: ปัดขึ้นลงบนภาพ 3D = เลื่อนหน้าเว็บ · ปัดซ้ายขวา = หมุน · 2 นิ้ว = ซูม */
 .r3-info[hidden] { display: none; }
+
+/* ที่เก็บ: เลือกว่าวางเป็นกล่องหรือกระสอบ (ใช้วาดในห้อง 3D) */
+.r3-pack { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.r3-pack button { flex: none; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--line, #d8dde3); background: var(--surface, #fff); font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
+.r3-pack button[aria-checked="true"] { background: #1d4fa8; border-color: #1d4fa8; color: #fff; font-weight: 600; }

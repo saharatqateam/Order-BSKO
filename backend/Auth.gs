@@ -96,7 +96,7 @@ function checkPinAttempt_(p, roles) {
 function apiVerifyPin_(p) {
   var client = clientId_(p), cache = cache_();
   var role = checkPinAttempt_(p);
-  var minutes = settingNum_('SESSION_MINUTES', CONFIG.SESSION_MINUTES);
+  var minutes = role === 'STAFF' ? settingNum_('STAFF_SESSION_MINUTES', CONFIG.STAFF_SESSION_MINUTES) : settingNum_('SESSION_MINUTES', CONFIG.SESSION_MINUTES);
   var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   var expiresAt = Date.now() + minutes * 60000;
   cache.put('sess_' + token, JSON.stringify({ role: role, client: client, expiresAt: expiresAt }), Math.min(21600, minutes * 60));

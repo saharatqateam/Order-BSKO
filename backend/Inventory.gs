@@ -150,7 +150,7 @@ function computeLots_(product, txns) {
 }
 
 /* ---------- ทะเบียน Lot (ข้อมูลคุณภาพ/รายละเอียดประจำ Lot) ---------- */
-var LOT_INFO_FIELDS_ = ['expiry', 'germination', 'purity', 'moisture', 'supplier', 'location', 'note', 'prodDate', 'prodPlace'];
+var LOT_INFO_FIELDS_ = ['expiry', 'germination', 'purity', 'moisture', 'supplier', 'location', 'note', 'prodDate', 'prodPlace', 'pack'];
 
 function lotInfoFromRow_(r, i) {
   return {
@@ -161,7 +161,8 @@ function lotInfoFromRow_(r, i) {
     supplier: str_(r[10]), location: str_(r[11]), note: str_(r[12]),
     updatedAt: toDate_(r[14]) ? toDate_(r[14]).toISOString() : '', updatedBy: str_(r[15]),
     prodDate: dayStr_(r[16]), prodPlace: str_(r[17]),
-    editCrop: str_(r[18]).replace(/^'/, ''), editVariety: str_(r[19]).replace(/^'/, ''), editReceived: dayStr_(r[20])
+    editCrop: str_(r[18]).replace(/^'/, ''), editVariety: str_(r[19]).replace(/^'/, ''), editReceived: dayStr_(r[20]),
+    pack: /^(BOX|SACK)$/.test(str_(r[21]).toUpperCase()) ? str_(r[21]).toUpperCase() : ''
   };
 }
 
@@ -385,7 +386,7 @@ function buildDashboard_(products, txns) {
       if (!L.lot || L.balance <= 1e-9) return;
       // Lot ที่ระบุที่เก็บเป็นรหัสชั้นในห้องเก็บเมล็ด → แสดงเป็นกล่องในผัง 3D หน้าภาพรวม
       var sc = shelfCode_(L.location);
-      if (sc) shelf.push({ loc: sc, company: p.company, code: p.code, name: p.name, unit: p.unit, lot: L.lot,
+      if (sc) shelf.push({ loc: sc, pack: L.pack || '', company: p.company, code: p.code, name: p.name, unit: p.unit, lot: L.lot,
         crop: L.crop, variety: L.variety, balance: L.balance, receivedDate: L.receivedDate, expiry: L.expiry });
       var b = !L.expiry ? 'none' : L.expiry < today ? 'expired' : L.expiry <= d30 ? 'd30' : L.expiry <= d90 ? 'd90' : 'later';
       [expiry.ALL, expiry[p.company]].forEach(function (e) { if (e) e[b]++; });

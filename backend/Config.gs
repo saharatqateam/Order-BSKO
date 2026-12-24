@@ -38,6 +38,7 @@ var CONFIG = {
   PIN_LOCK_MINUTES: 15,       // ล็อกนานกี่นาที
   PIN_GLOBAL_MAX: 30,         // ผิดรวมทุกเครื่องเกินกี่ครั้งใน 15 นาที จึงล็อกทั้งระบบ
   SESSION_MINUTES: 30,        // อายุ session หลังกรอก PIN ถูก
+  STAFF_SESSION_MINUTES: 60,  // อายุ session ของ Staff (ทำงานต่อเนื่องในคลังได้นานขึ้น)
 
   CACHE_SECONDS: 900,         // snapshot cache (ผูกกับ DATA_VERSION — ทุกการทำรายการล้าง cache ทันที)
   LOCK_WAIT_MS: 25000,
@@ -110,7 +111,8 @@ var CONFIG = {
       'Germination %', 'Purity %', 'Moisture %', 'Supplier / Source', 'Storage Location', 'Note', 'Created At', 'Updated At', 'Updated By',
       'Production Date', 'Production Place',   // วันที่ผลิต / สถานที่ผลิต (บังคับเมื่อรับเข้าพ่อแม่พันธุ์ PAR)
       // ค่าที่ Staff แก้ไข (ทับค่าจากประวัติรับเข้าตอนแสดงผล · ประวัติเดิมไม่ถูกแก้) — ว่าง = ใช้ค่าจากประวัติ
-      'Edited Crop', 'Edited Variety', 'Edited Received Date'],
+      'Edited Crop', 'Edited Variety', 'Edited Received Date',
+      'Storage Packaging'],   // ลักษณะที่วางบนชั้น: BOX = กล่อง / SACK = กระสอบ (ใช้วาดในห้องเก็บ 3D)
     // ไฟล์แนบของออเดอร์ (1 แถว = 1 ไฟล์ ผูกกับทุกธุรกรรมในออเดอร์) — ตัวไฟล์อยู่ใน Google Drive
     Attachments: ['File ID', 'Order Request ID', 'Txn IDs', 'Company Code', 'Reference No.', 'Type',
       'File Name', 'Mime Type', 'Size (bytes)', 'Thumbnail', 'Attached At', 'Operator', 'Role'],
