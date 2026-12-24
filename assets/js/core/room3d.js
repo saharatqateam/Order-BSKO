@@ -16,6 +16,7 @@
   // แถวชั้นวางภายใน (ใช้วาดเท่านั้น): A ติดผนังซ้าย · B ซ้ายด้านทางเดิน · C ขวาด้านทางเดิน · D ติดผนังขวา
   var ROWS = { A: [1, 2, 3, 4, 5], B: [2, 3, 4, 5], C: [2, 3, 4, 5], D: [1, 2, 3, 4, 5] };
   var LEFT = 'ABCDE', RIGHT = 'JIHGF';            // index = ช่องที่ (นับจากประตู) − 1
+  var FIXED = { code: 'C1', row: 'A', name: 'เครื่องลดความชื้น' };   // ชั้นล่างช่อง C ฝั่งติดผนัง = ที่ตั้งเครื่องลดความชื้น (วางของได้แถวด้านทางเดิน)
   function letterOf(right, b) { return (right ? RIGHT : LEFT)[b - 1]; }
   /** แถวภายใน (A–D) + ช่อง → อักษรช่อง */
   function bayLetter(w, b) { return letterOf(w > 'B', b); }
@@ -39,7 +40,7 @@
   function describe(code) {
     var q = parse(code); if (!q) return '';
     return 'ช่อง ' + q.L + ' ' + (q.right ? 'ฝั่งขวา' : 'ฝั่งซ้าย') + 'ทางเดิน · ' + (q.b === 1 ? 'ติดประตู' : q.b === 5 ? 'ท้ายห้อง' : 'ช่องที่ ' + q.b + ' จากประตู') +
-      ' · ระดับ ' + q.l + ' จากพื้น';
+      ' · ระดับ ' + q.l + ' จากพื้น' + (q.code === FIXED.code ? ' · มี' + FIXED.name + 'ฝั่งผนัง วางแถวด้านทางเดิน' : '');
   }
 
   function loadThree() {
@@ -108,6 +109,8 @@
       M.white = std('#f5f6f6', .4); M.alu = std('#c9cecf', .35, .6); M.steel = std('#d5d8da', .2, .9); M.black = std('#17191b', .6);
       M.lamp = new T.MeshBasicMaterial({ color: '#ffffff' }); M.out = std('#9da5a3', .9);
       M.box = std('#c79a5b', .78, 0, { map: canvasTex(128, 128, function (g) { g.fillStyle = '#c99c5d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#b5874a'; g.fillRect(0, 58, 128, 12); g.fillStyle = '#00000010'; for (var i = 0; i < 400; i++) g.fillRect(Math.random() * 128, Math.random() * 128, 2, 1); }) });
+      // กระสอบสาน: ลายตารางถี่ + แถบพิมพ์กลางกระสอบ
+      M.sack = std('#ffffff', .92, 0, { map: canvasTex(128, 128, function (g) { g.fillStyle = '#efe9d8'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#00000014'; for (var i = 0; i < 128; i += 4) { g.fillRect(i, 0, 1, 128); g.fillRect(0, i, 128, 1); } g.fillStyle = '#3d6b4f55'; g.fillRect(0, 50, 128, 28); }) });
     }
 
     function build() {
@@ -172,7 +175,7 @@
 
       var ub = new T.BoxGeometry(1, 1, 1);
       Object.keys(batches).forEach(function (m) { var a = batches[m], im = new T.InstancedMesh(ub, M[m], a.length); a.forEach(function (x, k) { im.setMatrixAt(k, x); }); im.castShadow = m !== 'white'; im.receiveShadow = true; im.frustumCulled = false; root.add(im); });
-      labels();
+      labels(); dehumidifier();
       var hl = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffc814', transparent: true, opacity: .38, depthWrite: false, toneMapped: false }));
       hl.name = 'hl'; hl.renderOrder = 4; hl.visible = false; root.add(hl);
       placeBoxes();
@@ -222,9 +225,33 @@
       face.end(mat, 0); var over = mat.clone(); over.depthTest = false; over.transparent = true; top.end(over, 6);
     }
 
-    /* ---------- กล่องสินค้า ---------- */
-    var boxGeo = null;
+    /* ---------- เครื่องลดความชื้น (ตั้งบนชั้นล่างสุดช่อง C ฝั่งติดผนัง) ---------- */
+    function dehumidifier() {
+      var q = parse(FIXED.code), at = bayAt(FIXED.row, q.b), Y = levels(), g = new T.Group(), d = at.d;
+      var W = .44, H = .62, DP = .34, y0 = Y[0] + .05;
+      var body = new T.Mesh(new T.BoxGeometry(DP, H, W), std('#eef1f2', .35, .05)); body.position.y = H / 2;
+      var top = new T.Mesh(new T.BoxGeometry(DP * .9, .03, W * .9), std('#2b3236', .4)); top.position.y = H + .012;
+      var grille = new T.Mesh(new T.PlaneGeometry(W * .78, H * .45), std('#ffffff', .6, 0, { map: canvasTex(64, 64, function (c) { c.fillStyle = '#c9d0d3'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#7d878c'; for (var i = 2; i < 64; i += 6) c.fillRect(0, i, 64, 3); }) }));
+      grille.position.set(d * (DP / 2 + .002), H * .62, 0); grille.rotation.y = d * Math.PI / 2;
+      var tank = new T.Mesh(new T.PlaneGeometry(W * .78, H * .26), std('#b9c3c7', .45)); tank.position.set(d * (DP / 2 + .002), H * .2, 0); tank.rotation.y = d * Math.PI / 2;
+      var led = new T.Mesh(new T.PlaneGeometry(.05, .02), new T.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false })); led.position.set(d * (DP / 2 + .003), H * .92, W * .28); led.rotation.y = d * Math.PI / 2;
+      [body, top, grille, tank, led].forEach(function (o) { o.castShadow = o !== led; o.receiveShadow = true; g.add(o); });
+      g.position.set(at.x, y0, at.z); g.name = 'dehum'; root.add(g);
+    }
+
+    /* ---------- กล่อง / กระสอบสินค้า ---------- */
+    var boxGeo = null, sackGeo = null;
     function clearBoxes() { boxes.forEach(function (b) { root.remove(b.mesh); b.mesh.material.dispose(); }); boxes = []; }
+    /** กระสอบ: ทรงหมอนโค้งมน (ทรงกลมดัดให้เหลี่ยมขึ้น) */
+    function makeSackGeo() {
+      var s = new T.SphereGeometry(.5, 24, 16), p = s.attributes.position;
+      for (var i = 0; i < p.count; i++) {
+        var v = [p.getX(i), p.getY(i), p.getZ(i)].map(function (c) { return (c < 0 ? -1 : 1) * .5 * Math.pow(Math.abs(c * 2), .55); });
+        p.setXYZ(i, v[0], v[1], v[2]);
+      }
+      s.computeVertexNormals(); return s;
+    }
+    function isSack(it) { return /กระสอบ|กส\.|ถุง|sack|bag|kg|กก\./i.test(String(it.unit || '')) || /กระสอบ|sack/i.test(String(it.name || '')); }
     function placeBoxes() {
       if (!root) return;
       clearBoxes();
@@ -238,18 +265,21 @@
       if (lab) lab.tops(info);
       var Y = levels();
       Object.keys(by).forEach(function (code) {
-        // แบ่งกล่องลงแถวชั้นวางของช่องนั้น (แถวหน้าก่อน) แถวละไม่เกิน 4 กล่องเรียงตามแนวช่อง
-        var g = by[code], q = g.q, rows = q.rows.slice().reverse(), list = g.list, nr = Math.min(rows.length, list.length);
-        var per = Math.min(4, Math.ceil(list.length / nr));
-        var y0 = Y[q.l - 1] + .05, room = q.l < 4 ? Y[q.l] - .05 - y0 - .04 : .42, h = Math.min(.34, room);
-        var slot = (P.bay - .16) / per, w = Math.min(.5, slot - .05), dep = P.dep - .16;
+        // แบ่งลงแถวชั้นวางของช่องนั้น (แถวหน้าก่อน) แล้ววางชิดกันเต็มความยาวและความลึกของชั้น · เกิน 6 ชิ้นต่อแถว → ซ้อนชั้นที่ 2
+        var g = by[code], q = g.q, rows = q.rows.slice().reverse(), list = g.list;
+        if (code === FIXED.code && rows.length > 1) rows = rows.filter(function (r) { return r !== FIXED.row; });   // ฝั่งผนังมีเครื่องลดความชื้น
+        var nr = Math.min(rows.length, list.length), cnt = [];
+        for (var r = 0; r < nr; r++) cnt.push(Math.floor(list.length / nr) + (r < list.length % nr ? 1 : 0));   // จำนวนชิ้นของแต่ละแถว
+        var y0 = Y[q.l - 1] + .05, room = q.l < 4 ? Y[q.l] - .05 - y0 - .04 : .5, layers = Math.ceil(cnt[0] / 6);
+        var h = Math.min(.42, room * .8 / layers), L = P.bay - .1, dep = P.dep - .06;
         list.forEach(function (it, i) {
-          var at = bayAt(rows[i % nr], q.b), j = Math.floor(i / nr), k = j % per, stack = Math.floor(j / per);
-          var mat = M.box.clone(); if (opts.color) mat.color = new T.Color(opts.color(it.company)).lerp(new T.Color('#ffffff'), .55);
-          var m = new T.Mesh(boxGeo, mat);
-          var hh = Math.max(.12, h * (.75 + ((i * 37) % 25) / 100));
-          m.scale.set(dep * (.82 + ((i * 13) % 15) / 100), hh, w);
-          m.position.set(at.x, y0 + hh / 2 + stack * .002, at.z + P.bay / 2 - .08 - slot * (k + .5));
+          var ri = i % nr, per = Math.min(6, cnt[ri]), slot = L / per, w = slot - .012;
+          var at = bayAt(rows[ri], q.b), j = Math.floor(i / nr), k = j % per, stack = Math.floor(j / per), sack = isSack(it);
+          var mat = (sack ? M.sack : M.box).clone(); if (opts.color) mat.color = new T.Color(opts.color(it.company)).lerp(new T.Color('#ffffff'), sack ? .72 : .55);
+          var m = new T.Mesh(sack ? (sackGeo = sackGeo || makeSackGeo()) : boxGeo, mat);
+          var hh = sack ? h * .82 : Math.max(.12, h * (.86 + ((i * 37) % 15) / 100));
+          m.scale.set(dep, hh, w + (sack ? .01 : 0));
+          m.position.set(at.x, y0 + stack * h + hh / 2, at.z + L / 2 - slot * (k + .5));
           m.castShadow = m.receiveShadow = true; m.userData.item = it;
           root.add(m); boxes.push({ mesh: m, item: it, code: code });
         });
@@ -328,8 +358,9 @@
         // ยืนกลางทางเดินตรงช่องนั้น หันหน้าเข้าหาชั้น แล้วก้ม/เงยตามระดับ
         var b = boxes.filter(function (x) { return x.item === sel; })[0];
         if (b) {
-          var mp = b.mesh.position, d = D(), z = Math.max(-d.len + .5, Math.min(-.3, mp.z)), x = 0;
-          if (z > -(d.start - .2)) x = mp.x < 0 ? -.25 : .25;      // ช่อง 01 อยู่ในซอกข้างประตู
+          var mp = b.mesh.position, d = D(), z = Math.max(-d.len + .5, Math.min(-.3, bayCenter(b.code[0]).z)), x = 0;
+          x = mp.x < 0 ? P.aisle / 2 - .22 : -(P.aisle / 2 - .22);   // ยืนชิดชั้นฝั่งตรงข้าม → เห็นทั้งช่อง
+          if (z > -(d.start - .2)) x = mp.x < 0 ? .1 : -.1;      // ช่อง A / J อยู่ในซอกข้างประตู
           var dist = Math.abs(mp.x - x), to = { x: x, z: z, yaw: mp.x < 0 ? Math.PI / 2 : -Math.PI / 2, pitch: Math.max(-.9, Math.min(.5, Math.atan2(mp.y - b.mesh.scale.y / 2 - .04 - 1.55, dist))) };
           var from = inside() && !calm ? Object.assign({}, me) : null;
           if (!inside()) Object.assign(me, to, { pitch: to.pitch });
@@ -369,6 +400,7 @@
     var last = performance.now();
     function loop(n) { if (!alive) return; var dt = Math.min(.05, (n - last) / 1000); last = n; step(n, dt); if (need) { need = false; draw(); } raf = requestAnimationFrame(loop); }
     raf = requestAnimationFrame(loop);
+    if (location.hostname === 'localhost') window.__r3 = { me: me, orb: orb, set: function (m) { mode = m; tween = null; ui(); }, redraw: function () { need = true; } };   // ใช้ทดสอบในเครื่องเท่านั้น
 
     return {
       setItems: function (list) { items = list || []; if (sel && items.indexOf(sel) < 0) sel = null; placeBoxes(); highlight(sel ? norm(sel.loc) : null); },
