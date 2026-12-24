@@ -160,7 +160,8 @@ function lotInfoFromRow_(r, i) {
     expiry: dayStr_(r[6]), germination: num_(r[7]), purity: num_(r[8]), moisture: num_(r[9]),
     supplier: str_(r[10]), location: str_(r[11]), note: str_(r[12]),
     updatedAt: toDate_(r[14]) ? toDate_(r[14]).toISOString() : '', updatedBy: str_(r[15]),
-    prodDate: dayStr_(r[16]), prodPlace: str_(r[17])
+    prodDate: dayStr_(r[16]), prodPlace: str_(r[17]),
+    editCrop: str_(r[18]).replace(/^'/, ''), editVariety: str_(r[19]).replace(/^'/, ''), editReceived: dayStr_(r[20])
   };
 }
 
@@ -184,6 +185,11 @@ function attachLotInfo_(company, code, lots, infoMap) {
   lots.forEach(function (L) {
     var x = L.lot ? infoMap[lotInfoKey_(company, code, L.lot)] : null;
     LOT_INFO_FIELDS_.forEach(function (f) { L[f] = x ? x[f] : (f === 'germination' || f === 'purity' || f === 'moisture' ? null : ''); });
+    // ชนิด / สายพันธุ์ / วันที่รับเข้า ที่ Staff แก้ไข → แสดงแทนค่าจากประวัติรับเข้า (orig* = ค่าเดิมจากประวัติ)
+    L.origCrop = L.crop; L.origVariety = L.variety; L.origReceivedDate = L.receivedDate; L.edited = [];
+    if (x && x.editCrop) { L.crop = x.editCrop; L.edited.push('crop'); }
+    if (x && x.editVariety) { L.variety = x.editVariety; L.edited.push('variety'); }
+    if (x && x.editReceived) { L.receivedDate = x.editReceived; L.edited.push('receivedDate'); }
   });
   return lots;
 }

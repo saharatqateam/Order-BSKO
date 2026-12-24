@@ -108,7 +108,9 @@ var CONFIG = {
     // ทะเบียน Lot (ข้อมูลประจำ Lot — ไม่ใช่ยอดสต๊อก ยอดคำนวณจาก Transactions เสมอ)
     Lots: ['Company Code', 'Product Code', 'Lot No.', 'Crop / Type', 'Variety', 'Received Date', 'Expiry / Retest Date',
       'Germination %', 'Purity %', 'Moisture %', 'Supplier / Source', 'Storage Location', 'Note', 'Created At', 'Updated At', 'Updated By',
-      'Production Date', 'Production Place'],   // วันที่ผลิต / สถานที่ผลิต (บังคับเมื่อรับเข้าพ่อแม่พันธุ์ PAR)
+      'Production Date', 'Production Place',   // วันที่ผลิต / สถานที่ผลิต (บังคับเมื่อรับเข้าพ่อแม่พันธุ์ PAR)
+      // ค่าที่ Staff แก้ไข (ทับค่าจากประวัติรับเข้าตอนแสดงผล · ประวัติเดิมไม่ถูกแก้) — ว่าง = ใช้ค่าจากประวัติ
+      'Edited Crop', 'Edited Variety', 'Edited Received Date'],
     // ไฟล์แนบของออเดอร์ (1 แถว = 1 ไฟล์ ผูกกับทุกธุรกรรมในออเดอร์) — ตัวไฟล์อยู่ใน Google Drive
     Attachments: ['File ID', 'Order Request ID', 'Txn IDs', 'Company Code', 'Reference No.', 'Type',
       'File Name', 'Mime Type', 'Size (bytes)', 'Thumbnail', 'Attached At', 'Operator', 'Role'],
